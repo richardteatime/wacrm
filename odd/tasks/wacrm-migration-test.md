@@ -17,8 +17,8 @@ S5: "comunque io ho bisongo di questo crm perchè voglio gestire il mio info bus
 ## Tasks
 
 T1 | S1,S2 | parent | 02772e0 | done | Verify the imported wacrm baseline, path-safe tests, and migration specification.
-T2 | S1,S2,S5 | parent | commit pending | done | Map the smallest VendiOra business flows and synthetic data contract needed by the migration test.
-T3 | S1,S3,S4 | parent + independent verifier | commit pending | in_progress | Provision an isolated self-hosted Supabase and wacrm test environment on Coolify without changing VendiOra.
+T2 | S1,S2,S5 | parent | 9d5e4e1 | done | Map the smallest VendiOra business flows and synthetic data contract needed by the migration test.
+T3 | S1,S3,S4 | parent + independent verifier | commit pending | done | Provision an isolated self-hosted Supabase and wacrm test environment on Coolify without changing VendiOra.
 T4 | S1,S5 | parent | commit pending | pending | Implement Meta multi-form lead intake with idempotency, deduplication, source mapping, and form-specific routing.
 T5 | S1,S2,S5 | parent | commit pending | pending | Implement the approved lightweight sales pipeline and segmented WhatsApp automation using official Meta constraints.
 T6 | S1,S2,S5 | parent | commit pending | pending | Port only the essential VendiOra playbooks and integrations selected for the test scope.
@@ -35,3 +35,9 @@ L3: allora supabase non mi serve a niente possiamo usare postgress ufficiale opp
 L4: Imported wacrm main at 183b310; Node dependency installation, TypeScript, ESLint with pre-existing warnings, production build with placeholder environment, and 2027 tests passed. Fixed Vitest alias resolution for workspace paths containing spaces.
 
 L5: T2 evidence is recorded in docs/migration-test-scope.md. The first test uses synthetic forms and mocked Meta sends, excludes secondary VendiOra modules, and leaves real form mappings, template wording, final pipeline policy, and repeat-submission behavior for explicit business input.
+
+L6: T3 isolated Coolify resources created without touching VendiOra: project `wacrm-test` (`xttfanoe07xslzvqbtaejvna`), Supabase service (`w20uas9eshogdgbcwosli83v`), and wacrm application (`oka3gvn9cie6henfmueq7uaj`). The app has no deployment yet. Template dry-run is enabled and fresh app secrets were generated directly in Coolify without printing them. Supabase startup and health verification are running before migrations or application deployment.
+
+L7: Supabase is healthy on PostgreSQL 17.6 with HTTPS Auth health HTTP 200. All 68 migrations plus `verify-schema.sql` and `tenant-write-checks.sql` passed against the isolated service. The effective Coolify key aliases `SERVICE_SUPABASEANON_KEY` and `SERVICE_SUPABASESERVICE_KEY` were linked directly to the app without exposing values; legacy aliases were rejected by Kong. Temporary migration tasks were removed. The first wacrm application deployment is running with Meta template dry-run enabled.
+
+L8: T3 complete. Deployment `hzhdowczc7nfnupox0ulrfrx` finished with the Coolify HTTP health check preserved and corrected to IPv4 `127.0.0.1`. Public `/api/health` returned HTTP 200 with database `ok`; the authenticated dashboard loaded with a synthetic account. Enabled `wacrm-automations-cron` and `wacrm-flows-cron`; both manual probes passed using the runtime cron secret without exposing it. Real SMTP, backup/restore, real Meta delivery, and cutover gates remain unverified and are deferred to their scoped tasks. VendiOra was not modified.
