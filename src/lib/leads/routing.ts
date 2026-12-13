@@ -1,0 +1,64 @@
+import { canonKey } from './intake';
+
+// Deterministic form → segment/tag routing for the migration test.
+// Form IDs and answers are SYNTHETIC test configuration (see
+// docs/migration-test-scope.md); real form IDs replace them once the
+// business mapping is approved. Routing only applies tags: deals and
+// WhatsApp sends belong to T5.
+
+interface AnswerRule {
+  /** Canonical answer field name, e.g. "punto_di_partenza". */
+  field: string;
+  /** Canonical answer values that select `segment`. */
+  equals: string[];
+  segment: string;
+}
+
+interface FormRoute {
+  /** Stable short key used in the `form:<key>` tag. */
+  formKey: string;
+  defaultSegment: string;
+  answerRules?: AnswerRule[];
+}
+
+export const UNROUTED_SEGMENT = 'unrouted';
+
+export const LEAD_FORM_ROUTES: Readonly<Record<string, FormRoute>> = {
+  'synthetic-form-ecommerce': { formKey: 'ecommerce-a', defaultSegment: 'ecommerce' },
+  'synthetic-form-scale': {
+    formKey: 'scale-b',
+    defaultSegment: 'ecommerce',
+    answerRules: [
+      {
+        field: 'punto_di_partenza',
+        equals: ['negozio_esistente_poche_vendite'],
+        segment: 'scale',
+      },
+    ],
+  },
+  'synthetic-form-sito': { formKey: 'sito-c', defaultSegment: 'sito' },
+};
+
+export interface LeadRoute {
+  segment: string;
+  tags: string[];
+}
+
+export function routeLead(
+  formId: string | undefined,
+  answers: Record<string, string>
+): LeadRoute {
+  const route = formId ? LEAD_FORM_ROUTES[formId] : undefined;
+  if (!route) {
+    return { segment: UNROUTED_SEGMENT, tags: [`segment:${UNROUTED_SEGMENT}`] };
+  }
+  let segment = route.defaultSegment;
+  for (const rule of route.answerRules ?? []) {
+    const answer = answers[rule.field];
+    if (answer && rule.equals.includes(canonKey(answer))) {
+      segment = rule.segment;
+      break;
+    }
+  }
+  return { segment, tags: [`form:${route.formKey}`, `segment:${segment}`] };
+}

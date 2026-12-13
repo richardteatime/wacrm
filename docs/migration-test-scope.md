@@ -19,6 +19,39 @@ The test must not write to VendiOra, call its APIs, or send messages to real lea
 - Represent follow-up stop reasons explicitly with tags such as `stop`, `booked`, and `lost`.
 - Mock Meta sending in the automated migration tests. A real Meta test number is a separate later check.
 
+## Lead intake setup (T4)
+
+`POST /api/leads/intake` receives Meta Instant Forms leads from Make.
+
+Environment variable names (values are never stored in the repository):
+
+- `LEAD_INTAKE_SECRET` — shared secret, at least 32 characters. Make sends it in the `X-Lead-Secret` header, or as `Authorization: Bearer <secret>`. The comparison is constant-time.
+- `LEAD_INTAKE_ACCOUNT_ID` — UUID of the single wacrm test account that receives every lead.
+- The service-role Supabase variables wacrm already uses (`NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`).
+
+If either intake variable is missing or invalid, the endpoint returns `503 {"ok":false,"error":"intake_not_configured"}` and records nothing.
+
+Apply migration `supabase/migrations/071_lead_intakes.sql` before enabling the Make scenario.
+
+Make setup: an HTTP module sends `POST` with a JSON body to `https://<test-host>/api/leads/intake` and the secret header. The endpoint accepts three body shapes:
+
+- Graph: `field_data: [{ "name": "...", "values": ["..."] }]`;
+- Make answers: `answers: [{ "question": "...", "answer": "..." }]`;
+- Make flat fields: form fields as top-level keys.
+
+Top-level `leadgen_id` (or `lead_id`, `id`), `form_id`, `form_name`, `page_id`, `campaign_id`, `campaign_name`, `adset_id`, `adset_name`, `ad_id`, `ad_name`, `platform`, and `created_time` are stored as attribution. Every answer is stored by its normalized field name, and the full body is stored as received.
+
+Behavior:
+
+- A national phone number without a country code is read as Italian (`+39`). A lead needs a usable phone or an email; otherwise the endpoint returns `422` with `missing_contact` or `invalid_phone`.
+- The lead key is the Meta lead id. Without one, the key is a deterministic SHA-256 of form, phone, email, and answers. The database enforces one intake per account and key.
+- A new lead returns `201`. A retry of the same lead returns `200` with `"duplicate":true` and the stored result, and writes nothing.
+- The person is the wacrm contact for that account and phone. A new lead for an existing phone adds a second intake linked to the same contact and does not change the contact's name or email. An email-only lead is recorded without a contact or tags.
+- Routing tags are `form:<key>` and `segment:<segment>`. The synthetic mapping is in `src/lib/leads/routing.ts`: `synthetic-form-ecommerce` → `ecommerce`; `synthetic-form-scale` → `scale` when `punto_di_partenza` is `negozio_esistente_poche_vendite`, otherwise `ecommerce`; `synthetic-form-sito` → `sito`. Any other form gets only `segment:unrouted`.
+- Intake does not create deals, send messages, or start tag automations. Those belong to T5.
+
+Response body: `{ "ok": true, "duplicate": <bool>, "intake_id": "...", "contact_id": "..." | null, "segment": "...", "tags": ["..."] }`. Errors are `{ "ok": false, "error": "unauthorized" | "invalid_body" | "payload_too_large" | "missing_contact" | "invalid_phone" | "server_error" }`, using status 401, 400, 413, 422, or 500. Bodies are limited to 64 KB. Make retries a `5xx` safely.
+
 ## Synthetic lead contract
 
 Each payload contains:
