@@ -16,9 +16,9 @@ S5: "comunque io ho bisongo di questo crm perchè voglio gestire il mio info bus
 
 ## Tasks
 
-T1 | S1,S2 | parent | commit pending | done | Verify the imported wacrm baseline, path-safe tests, and migration specification.
-T2 | S1,S2,S5 | parent | commit pending | pending | Map the smallest VendiOra business flows and synthetic data contract needed by the migration test.
-T3 | S1,S3,S4 | parent + independent verifier | commit pending | pending | Provision an isolated self-hosted Supabase and wacrm test environment on Coolify without changing VendiOra.
+T1 | S1,S2 | parent | 02772e0 | done | Verify the imported wacrm baseline, path-safe tests, and migration specification.
+T2 | S1,S2,S5 | parent | commit pending | done | Map the smallest VendiOra business flows and synthetic data contract needed by the migration test.
+T3 | S1,S3,S4 | parent + independent verifier | commit pending | in_progress | Provision an isolated self-hosted Supabase and wacrm test environment on Coolify without changing VendiOra.
 T4 | S1,S5 | parent | commit pending | pending | Implement Meta multi-form lead intake with idempotency, deduplication, source mapping, and form-specific routing.
 T5 | S1,S2,S5 | parent | commit pending | pending | Implement the approved lightweight sales pipeline and segmented WhatsApp automation using official Meta constraints.
 T6 | S1,S2,S5 | parent | commit pending | pending | Port only the essential VendiOra playbooks and integrations selected for the test scope.
@@ -33,3 +33,5 @@ L2: si allora ti dico gia che poi questa app andrà hostata ufficialmente sul mi
 L3: allora supabase non mi serve a niente possiamo usare postgress ufficiale oppure un supabase su coolify ma non so quanto sia utile comunque io ho bisongo di questo crm perchè voglio gestire il mio info business e quinid ho delle campagne meta attive dove arrivano i lead e poi abbiamo bisongo di gestirli sia con risposte automatiche sia poi con il chiudere il cliente quindi automatistmi e pipeline e messaggi automatici in base al tipo di cliente poi su meta ho anche dei form diversi allora ti posso far collegare al mio coolify così vedi il progetto attuale a cui sto lavorando ma devo dire che mi trovo malissimo però puoi capire meglio magari
 
 L4: Imported wacrm main at 183b310; Node dependency installation, TypeScript, ESLint with pre-existing warnings, production build with placeholder environment, and 2027 tests passed. Fixed Vitest alias resolution for workspace paths containing spaces.
+
+L5: T2 evidence is recorded in docs/migration-test-scope.md. The first test uses synthetic forms and mocked Meta sends, excludes secondary VendiOra modules, and leaves real form mappings, template wording, final pipeline policy, and repeat-submission behavior for explicit business input.
