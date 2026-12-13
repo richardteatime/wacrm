@@ -1,0 +1,35 @@
+# Test migrazione wacrm
+Build an isolated, lightweight CRM based on wacrm and verify it with synthetic business data.
+Keep the current VendiOra production system unchanged throughout the migration test.
+
+## Specs
+
+S1: "allora voglio fare un test a migrare a wacrm per vedere se funziona tanto possiamo modificarlo e integrare con ciò che ci serve"
+
+S2: "quindi un crm completmente nuovo ma voglio che sia leggero e che funzioni bene fa niente se ora ci mettiamo tanto tempo a settarlo ma deve sìfunzionare"
+
+S3: "si allora ti dico gia che poi questa app andrà hostata ufficialmente sul mio ambiente coolify nel mio server hetzner quindi"
+
+S4: "allora supabase non mi serve a niente possiamo usare postgress ufficiale oppure un supabase su coolify ma non so quanto sia utile"
+
+S5: "comunque io ho bisongo di questo crm perchè voglio gestire il mio info business e quinid ho delle campagne meta attive dove arrivano i lead e poi abbiamo bisongo di gestirli sia con risposte automatiche sia poi con il chiudere il cliente quindi automatistmi e pipeline e messaggi automatici in base al tipo di cliente poi su meta ho anche dei form diversi"
+
+## Tasks
+
+T1 | S1,S2 | parent | commit pending | done | Verify the imported wacrm baseline, path-safe tests, and migration specification.
+T2 | S1,S2,S5 | parent | commit pending | pending | Map the smallest VendiOra business flows and synthetic data contract needed by the migration test.
+T3 | S1,S3,S4 | parent + independent verifier | commit pending | pending | Provision an isolated self-hosted Supabase and wacrm test environment on Coolify without changing VendiOra.
+T4 | S1,S5 | parent | commit pending | pending | Implement Meta multi-form lead intake with idempotency, deduplication, source mapping, and form-specific routing.
+T5 | S1,S2,S5 | parent | commit pending | pending | Implement the approved lightweight sales pipeline and segmented WhatsApp automation using official Meta constraints.
+T6 | S1,S2,S5 | parent | commit pending | pending | Port only the essential VendiOra playbooks and integrations selected for the test scope.
+T7 | S1,S2,S3,S5 | parent + independent verifier | commit pending | pending | Run synthetic end-to-end, reliability, and performance verification and produce a cutover-readiness report.
+
+## Log
+
+L1: allora voglio fare un test a migrare a wacrm per vedere se funziona tanto possiamo modificarlo e integrare con ciò che ci serve quindi un crm completmente nuovo ma voglio che sia leggero e che funzioni bene fa niente se ora ci mettiamo tanto tempo a settarlo ma deve sìfunzionare
+
+L2: si allora ti dico gia che poi questa app andrà hostata ufficialmente sul mio ambiente coolify nel mio server hetzner quindi
+
+L3: allora supabase non mi serve a niente possiamo usare postgress ufficiale oppure un supabase su coolify ma non so quanto sia utile comunque io ho bisongo di questo crm perchè voglio gestire il mio info business e quinid ho delle campagne meta attive dove arrivano i lead e poi abbiamo bisongo di gestirli sia con risposte automatiche sia poi con il chiudere il cliente quindi automatistmi e pipeline e messaggi automatici in base al tipo di cliente poi su meta ho anche dei form diversi allora ti posso far collegare al mio coolify così vedi il progetto attuale a cui sto lavorando ma devo dire che mi trovo malissimo però puoi capire meglio magari
+
+L4: Imported wacrm main at 183b310; Node dependency installation, TypeScript, ESLint with pre-existing warnings, production build with placeholder environment, and 2027 tests passed. Fixed Vitest alias resolution for workspace paths containing spaces.
