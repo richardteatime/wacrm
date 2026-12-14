@@ -51,6 +51,20 @@ async function findIntake(
 }
 
 /**
+ * The stored result for an already-recorded lead, or null. Lets a caller
+ * skip upstream work (e.g. a Graph retrieval) on a retry; `ingestLead`
+ * stays the authority for idempotency.
+ */
+export async function findIngestedLead(
+  db: SupabaseClient,
+  accountId: string,
+  externalId: string
+): Promise<IngestResult | null> {
+  const existing = await findIntake(db, accountId, externalId);
+  return existing ? toResult(existing, true) : null;
+}
+
+/**
  * Apply routing tags with the shared tag resolver (case-insensitive,
  * created when missing) and the idempotent join writer. Deliberately
  * does NOT dispatch `tag_added` automations: sending is T5 scope.

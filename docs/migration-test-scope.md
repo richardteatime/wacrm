@@ -19,25 +19,49 @@ The test must not write to VendiOra, call its APIs, or send messages to real lea
 - Represent follow-up stop reasons explicitly with tags such as `stop`, `booked`, and `lost`.
 - Mock Meta sending in the automated migration tests. A real Meta test number is a separate later check.
 
-## Lead intake setup (T4)
+## Meta Lead Ads webhook (T4B, recommended path)
 
-`POST /api/leads/intake` receives Meta Instant Forms leads from Make.
+Meta calls wacrm directly. Make is not part of the plan.
 
-Environment variable names (values are never stored in the repository):
+Callback URL: `https://<test-host>/api/meta/leadgen/webhook`, subscribed to the Page `leadgen` field of the Meta app.
 
-- `LEAD_INTAKE_SECRET` — shared secret, at least 32 characters. Make sends it in the `X-Lead-Secret` header, or as `Authorization: Bearer <secret>`. The comparison is constant-time.
+Environment variable names (values are never stored in the repository or logged):
+
+- `META_LEAD_VERIFY_TOKEN` — hub verify token entered in the Meta webhook setup, at least 16 characters.
+- `META_PAGE_ACCESS_TOKEN` — page access token with permission to read the Page's leads (`leads_retrieval`).
+- `META_APP_SECRET` — the existing wacrm app secret, used to verify `x-hub-signature-256`.
+- `META_API_VERSION` — optional Graph version (`vNN.N`), shared with the rest of wacrm.
 - `LEAD_INTAKE_ACCOUNT_ID` — UUID of the single wacrm test account that receives every lead.
 - The service-role Supabase variables wacrm already uses (`NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`).
 
-If either intake variable is missing or invalid, the endpoint returns `503 {"ok":false,"error":"intake_not_configured"}` and records nothing.
+If any of these is missing or invalid, both methods return `503 {"ok":false,"error":"webhook_not_configured"}` and nothing is called or recorded.
 
-Apply migration `supabase/migrations/071_lead_intakes.sql` before enabling the Make scenario.
+Apply migration `supabase/migrations/071_lead_intakes.sql` before subscribing the Page.
 
-Make setup: an HTTP module sends `POST` with a JSON body to `https://<test-host>/api/leads/intake` and the secret header. The endpoint accepts three body shapes:
+`GET` verification: with `hub.mode=subscribe` and a matching `hub.verify_token`, the endpoint returns `hub.challenge` as plain text. A wrong token returns `403 forbidden`; missing or malformed parameters return `400 invalid_verification`.
+
+`POST` delivery:
+
+- The raw body is limited to 256 KB (`413 payload_too_large`) and must carry a valid `x-hub-signature-256` over the exact bytes (`401 invalid_signature`). Only then is it parsed.
+- The body must be a `page` object with `entry[].changes[]`. A malformed envelope or a `leadgen` change without `leadgen_id` returns `400 invalid_body`. Changes for other fields are ignored and counted.
+- Each distinct `leadgen_id` is first checked against recorded intakes. A recorded lead is a duplicate and is not fetched again. Otherwise the lead is retrieved once from Graph with the page token in the `Authorization: Bearer` header and a 10-second timeout, requesting `id`, `created_time`, `field_data`, form, ad, ad set, campaign, `platform`, and `is_organic`.
+- Graph values win. The change's `form_id`, `page_id`, `ad_id`, `adgroup_id` (stored as `adset_id`), and `created_time` fill fields that Graph omits. The merged lead then goes through the same normalization, routing, contact deduplication, and idempotent ingest as T4.
+- A lead without a usable phone or email is acknowledged as `rejected` and not recorded, because a retry cannot fix it.
+- If any Graph retrieval or ingest in the delivery fails, the response is `503 {"ok":false,"error":"retry_later", ...counts, "failed": n}` so Meta retries. Leads already recorded in that delivery come back as duplicates on the retry.
+- Success is `200 {"ok":true,"received":n,"ingested":n,"duplicates":n,"rejected":n,"ignored":n}`.
+- Logs contain error categories only: no tokens, signatures, lead data, or Graph URLs.
+
+## Compatibility intake (T4)
+
+`POST /api/leads/intake` remains for compatibility and synthetic tests. It is not the recommended path for real leads.
+
+It uses `LEAD_INTAKE_SECRET` (at least 32 characters, sent as `X-Lead-Secret` or `Authorization: Bearer <secret>`, compared in constant time) and `LEAD_INTAKE_ACCOUNT_ID`. If either is missing or invalid, it returns `503 {"ok":false,"error":"intake_not_configured"}` and records nothing.
+
+The endpoint accepts three JSON body shapes:
 
 - Graph: `field_data: [{ "name": "...", "values": ["..."] }]`;
-- Make answers: `answers: [{ "question": "...", "answer": "..." }]`;
-- Make flat fields: form fields as top-level keys.
+- answers list: `answers: [{ "question": "...", "answer": "..." }]`;
+- flat fields: form fields as top-level keys.
 
 Top-level `leadgen_id` (or `lead_id`, `id`), `form_id`, `form_name`, `page_id`, `campaign_id`, `campaign_name`, `adset_id`, `adset_name`, `ad_id`, `ad_name`, `platform`, and `created_time` are stored as attribution. Every answer is stored by its normalized field name, and the full body is stored as received.
 
@@ -50,7 +74,7 @@ Behavior:
 - Routing tags are `form:<key>` and `segment:<segment>`. The synthetic mapping is in `src/lib/leads/routing.ts`: `synthetic-form-ecommerce` → `ecommerce`; `synthetic-form-scale` → `scale` when `punto_di_partenza` is `negozio_esistente_poche_vendite`, otherwise `ecommerce`; `synthetic-form-sito` → `sito`. Any other form gets only `segment:unrouted`.
 - Intake does not create deals, send messages, or start tag automations. Those belong to T5.
 
-Response body: `{ "ok": true, "duplicate": <bool>, "intake_id": "...", "contact_id": "..." | null, "segment": "...", "tags": ["..."] }`. Errors are `{ "ok": false, "error": "unauthorized" | "invalid_body" | "payload_too_large" | "missing_contact" | "invalid_phone" | "server_error" }`, using status 401, 400, 413, 422, or 500. Bodies are limited to 64 KB. Make retries a `5xx` safely.
+Response body: `{ "ok": true, "duplicate": <bool>, "intake_id": "...", "contact_id": "..." | null, "segment": "...", "tags": ["..."] }`. Errors are `{ "ok": false, "error": "unauthorized" | "invalid_body" | "payload_too_large" | "missing_contact" | "invalid_phone" | "server_error" }`, using status 401, 400, 413, 422, or 500. Bodies are limited to 64 KB. A caller can retry a `5xx` safely.
 
 ## Synthetic lead contract
 
