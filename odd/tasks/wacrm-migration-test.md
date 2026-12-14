@@ -28,7 +28,7 @@ T4A | S1,S5 | parent | n/a | dropped | Connect Make to the deployed test intake 
 T4B | S1,S5 | worker + independent verifier | 68e793f | done | Implement a direct signed Meta leadgen webhook and Graph API lead retrieval without WhatsApp sends.
 T4C | S1,S5,S7 | parent | n/a | blocked | Configure the Meta app/page, real webhook credentials, and a controlled Lead Ads test without WhatsApp sends.
 T5 | S1,S2,S5,S6 | parent | commit pending | pending | Implement the approved lightweight sales pipeline and segmented WhatsApp automation using official Meta constraints.
-T5A | S6 | parent + independent verifier | commit pending | pending | Choose an official WhatsApp number strategy that preserves existing conversations before any Cloud API registration.
+T5A | S6 | parent + independent verifier | commit pending | blocked | Choose an official WhatsApp number strategy that preserves existing conversations before any Cloud API registration.
 T6 | S1,S2,S5 | parent | commit pending | pending | Port only the essential VendiOra playbooks and integrations selected for the test scope.
 T7 | S1,S2,S3,S5 | parent + independent verifier | commit pending | pending | Run synthetic end-to-end, reliability, and performance verification and produce a cutover-readiness report.
 
@@ -67,3 +67,7 @@ L15: T4B commit `68e793f` published and deployed as `rddxpfkcmw9myokqnytmvdki`. 
 
 L16: allora perfetto procediamo con il tutto anche con il collegamento di facebook però ti dico gia che o ci connettiamo con un connettore ufficiale oppure mi devi dare istruzioni e link perchè posso accedere al mio profilo meta solo da un browser con proxy e poi anche per whatsapp ho un numero ma non vorrei perdere le conversazioni che ho gia
 Only official Meta Leadgen/Graph/Cloud API connectors are approved. The user configures Meta through a proxied browser with guided official links; credentials must not be pasted into chat. The existing WhatsApp number must not be deleted, deregistered, or registered for Cloud API before an approved history-preservation strategy. Use a Meta test or separate number for initial Cloud API tests. VendiOra/Appwrite history export is separate from WhatsApp app history migration.
+
+L17: User selected `whatsapp-messenger`, then `research-same-number`. Research only: determine whether an official Messenger-to-Business-App transition followed by supported Business App/Cloud API coexistence can preserve the existing number and conversations. No account, app, number, or production data changes are authorized by this research selection.
+
+L18: Official-source research completed in docs/whatsapp-number-migration.md. A possible supported chain is Messenger -> Business App -> coexistence through a Solution Partner/Tech Provider. Direct self-hosted Cloud API onboarding is not documented as supporting coexistence. Business App history can be preserved, but API synchronization is limited to one-to-one messages from 180 days, excludes groups, and provides media IDs only for the most recent 14 days. Sync is one-time and must start within 24 hours of onboarding. Full Messenger-originated history eligibility for API sync is not explicitly guaranteed. No number/account changes were made. T5A waits for a human strategy decision.
