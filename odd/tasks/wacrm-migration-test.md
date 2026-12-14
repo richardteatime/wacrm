@@ -14,6 +14,10 @@ S4: "allora supabase non mi serve a niente possiamo usare postgress ufficiale op
 
 S5: "comunque io ho bisongo di questo crm perchè voglio gestire il mio info business e quinid ho delle campagne meta attive dove arrivano i lead e poi abbiamo bisongo di gestirli sia con risposte automatiche sia poi con il chiudere il cliente quindi automatistmi e pipeline e messaggi automatici in base al tipo di cliente poi su meta ho anche dei form diversi"
 
+S6: "per whatsapp ho un numero ma non vorrei perdere le conversazioni che ho gia"
+
+S7: "posso accedere al mio profilo meta solo da un browser con proxy"
+
 ## Tasks
 
 T1 | S1,S2 | parent | 02772e0 | done | Verify the imported wacrm baseline, path-safe tests, and migration specification.
@@ -22,8 +26,9 @@ T3 | S1,S3,S4 | parent + independent verifier | bb794f0 | done | Provision an is
 T4 | S1,S5 | worker + independent verifier | aa6bb18 | done | Implement Meta multi-form lead intake with idempotency, deduplication, source mapping, and form-specific routing.
 T4A | S1,S5 | parent | n/a | dropped | Connect Make to the deployed test intake and run a controlled real Meta lead test without WhatsApp sends.
 T4B | S1,S5 | worker + independent verifier | 68e793f | done | Implement a direct signed Meta leadgen webhook and Graph API lead retrieval without WhatsApp sends.
-T4C | S1,S5 | parent | n/a | blocked | Configure the Meta app/page, real webhook credentials, and a controlled Lead Ads test without WhatsApp sends.
-T5 | S1,S2,S5 | parent | commit pending | pending | Implement the approved lightweight sales pipeline and segmented WhatsApp automation using official Meta constraints.
+T4C | S1,S5,S7 | parent | n/a | blocked | Configure the Meta app/page, real webhook credentials, and a controlled Lead Ads test without WhatsApp sends.
+T5 | S1,S2,S5,S6 | parent | commit pending | pending | Implement the approved lightweight sales pipeline and segmented WhatsApp automation using official Meta constraints.
+T5A | S6 | parent + independent verifier | commit pending | pending | Choose an official WhatsApp number strategy that preserves existing conversations before any Cloud API registration.
 T6 | S1,S2,S5 | parent | commit pending | pending | Port only the essential VendiOra playbooks and integrations selected for the test scope.
 T7 | S1,S2,S3,S5 | parent + independent verifier | commit pending | pending | Run synthetic end-to-end, reliability, and performance verification and produce a cutover-readiness report.
 
@@ -59,3 +64,6 @@ User selected `direct-meta-webhook`: remove Make from the plan and implement a n
 L14: T4B code implemented `/api/meta/leadgen/webhook` with constant-time hub verification, exact-raw-body HMAC, bounded streaming body reads, Graph Bearer-token retrieval with timeout and lead-id binding, pre-Graph duplicate lookup, and retryable partial-batch handling. No deals, messages, automations, or WhatsApp calls. Worker: 38 new route tests, 74 lead tests, TypeScript/lint clean, 2101 full-suite tests passed with AppleDouble files excluded. Independent verifier against `9e83c12807e42a72df27ea918ef3a84b148ab7dd`: all authorized checks and 14 extra probes passed, no blockers, S1/S5 met for code and commit-ready. Native review unavailable (`candidate-owner-preparation-failed`), no lineage/retry. Advisories deferred: digit-only Graph lead IDs, overall batch deadline, permanent-failure observability, and expected-page allowlisting for production. Real Meta configuration and controlled delivery remain unverified.
 
 L15: T4B commit `68e793f` published and deployed as `rddxpfkcmw9myokqnytmvdki`. App health remains HTTP 200/database ok; deployed GET webhook fails closed with HTTP 503 `webhook_not_configured` until real Meta settings are supplied. T4C waits for the user to sign in to Meta for Business in the opened browser. No Meta app/page settings have been changed yet.
+
+L16: allora perfetto procediamo con il tutto anche con il collegamento di facebook però ti dico gia che o ci connettiamo con un connettore ufficiale oppure mi devi dare istruzioni e link perchè posso accedere al mio profilo meta solo da un browser con proxy e poi anche per whatsapp ho un numero ma non vorrei perdere le conversazioni che ho gia
+Only official Meta Leadgen/Graph/Cloud API connectors are approved. The user configures Meta through a proxied browser with guided official links; credentials must not be pasted into chat. The existing WhatsApp number must not be deleted, deregistered, or registered for Cloud API before an approved history-preservation strategy. Use a Meta test or separate number for initial Cloud API tests. VendiOra/Appwrite history export is separate from WhatsApp app history migration.

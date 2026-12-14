@@ -131,6 +131,25 @@ VendiOra packages, contracts, offers, health score, upsell, referrals, Cal.com s
 
 These exclusions keep the test focused on acquisition and sales reliability. They are not permanent product decisions.
 
+## Meta access and WhatsApp number safety
+
+Use only official Meta connectors: the direct Leadgen webhook and Graph API for leads, and WhatsApp Business Cloud API for messaging. Make and Baileys are not part of the target architecture.
+
+The user performs Meta dashboard operations in their own proxied browser with guided official links. Access tokens, app secrets, and verify tokens must be entered directly into the isolated Coolify environment, never pasted into chat or committed to the repository.
+
+The existing WhatsApp number must not be deleted, deregistered, or registered for Cloud API before a history-preservation strategy is explicitly approved. Initial Cloud API tests use a Meta test number or a separate number.
+
+Meta's standard migration documentation warns that deleting a WhatsApp Business app account and registering that number for Cloud API loses existing messaging history. Business App + Cloud API coexistence requires a supported business-app onboarding flow through a solution provider; installing self-hosted wacrm does not enable it automatically.
+
+VendiOra/Appwrite conversation export is a separate migration concern from preserving chat history inside the WhatsApp Business app. Neither migration is considered complete without a dedicated verification.
+
+Official references:
+
+- https://developers.facebook.com/docs/whatsapp/cloud-api/get-started/migrate-existing-whatsapp-number-to-a-business-account/
+- https://developers.facebook.com/docs/whatsapp/cloud-api/get-started
+- https://developers.facebook.com/docs/whatsapp/embedded-signup/onboarding-business-app-users
+- https://developers.facebook.com/docs/marketing-api/guides/lead-ads/webhooks-for-leadgen
+
 ## Business inputs required before real-lead testing
 
 - Real form IDs and their segment mapping.
