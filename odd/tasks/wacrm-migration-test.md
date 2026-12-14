@@ -14,7 +14,7 @@ S4: "allora supabase non mi serve a niente possiamo usare postgress ufficiale op
 
 S5: "comunque io ho bisongo di questo crm perchè voglio gestire il mio info business e quinid ho delle campagne meta attive dove arrivano i lead e poi abbiamo bisongo di gestirli sia con risposte automatiche sia poi con il chiudere il cliente quindi automatistmi e pipeline e messaggi automatici in base al tipo di cliente poi su meta ho anche dei form diversi"
 
-S6: "per whatsapp ho un numero ma non vorrei perdere le conversazioni che ho gia"
+S6: "allora per i dati su whatsapp fa niente basta che procediamo troppe domande e troppa perdita di tempo ancora non abbiamo niente di funzionante"
 
 S7: "posso accedere al mio profilo meta solo da un browser con proxy"
 
@@ -27,8 +27,8 @@ T4 | S1,S5 | worker + independent verifier | aa6bb18 | done | Implement Meta mul
 T4A | S1,S5 | parent | n/a | dropped | Connect Make to the deployed test intake and run a controlled real Meta lead test without WhatsApp sends.
 T4B | S1,S5 | worker + independent verifier | 68e793f | done | Implement a direct signed Meta leadgen webhook and Graph API lead retrieval without WhatsApp sends.
 T4C | S1,S5,S7 | parent | n/a | blocked | Configure the Meta app/page, real webhook credentials, and a controlled Lead Ads test without WhatsApp sends.
-T5 | S1,S2,S5,S6 | parent | commit pending | pending | Implement the approved lightweight sales pipeline and segmented WhatsApp automation using official Meta constraints.
-T5A | S6 | parent + independent verifier | commit pending | blocked | Choose an official WhatsApp number strategy that preserves existing conversations before any Cloud API registration.
+T5 | S1,S2,S5,S6 | parent | commit pending | in_progress | Implement the approved lightweight sales pipeline and segmented WhatsApp automation using official Meta constraints.
+T5A | S6 | parent + independent verifier | n/a | dropped | Choose an official WhatsApp number strategy that preserves existing conversations before any Cloud API registration.
 T6 | S1,S2,S5 | parent | commit pending | pending | Port only the essential VendiOra playbooks and integrations selected for the test scope.
 T7 | S1,S2,S3,S5 | parent + independent verifier | commit pending | pending | Run synthetic end-to-end, reliability, and performance verification and produce a cutover-readiness report.
 
@@ -71,3 +71,8 @@ Only official Meta Leadgen/Graph/Cloud API connectors are approved. The user con
 L17: User selected `whatsapp-messenger`, then `research-same-number`. Research only: determine whether an official Messenger-to-Business-App transition followed by supported Business App/Cloud API coexistence can preserve the existing number and conversations. No account, app, number, or production data changes are authorized by this research selection.
 
 L18: Official-source research completed in docs/whatsapp-number-migration.md. A possible supported chain is Messenger -> Business App -> coexistence through a Solution Partner/Tech Provider. Direct self-hosted Cloud API onboarding is not documented as supporting coexistence. Business App history can be preserved, but API synchronization is limited to one-to-one messages from 180 days, excludes groups, and provides media IDs only for the most recent 14 days. Sync is one-time and must start within 24 hours of onboarding. Full Messenger-originated history eligibility for API sync is not explicitly guaranteed. No number/account changes were made. T5A waits for a human strategy decision.
+
+L19: allora per i dati su whatsapp fa niente basta che procediamo troppe domande e troppa perdita di tempo ancora non abbiamo niente di funzionante
+The WhatsApp-history preservation requirement is withdrawn and S6 is replaced accordingly. T5A is obsolete and dropped. Proceed without further optional research/questions. No destructive WhatsApp account deletion or number registration is inferred; implementation continues with pipeline and segmented automation while real Meta credentials are configured separately.
+
+L20: T5 first slice adds optional automatic deal creation for both intake routes using `LEAD_PIPELINE_ID` and `LEAD_PIPELINE_STAGE_NEW_ID`. Migration 072 adds a nullable, database-unique `deals.lead_intake_id` with account and role guards. Retries converge on one deal and self-heal a missing deal; repeat lead IDs on one phone intentionally create one deal per intake. No messages, WhatsApp sends, or tag automation dispatch. Worker: 29 new pipeline tests, 103 lead tests, TypeScript/lint clean, 2130 full-suite tests passed with AppleDouble excluded; worker-reported isolated PG16 replay passed. Independent verifier against `dc070a5eb48994168d0ecff19c59ac053732b192`: S1/S2/S5 met for this slice, all authorized checks and 12 extra probes passed, no blockers, commit-ready; migration replay not independently rerun. Native review unavailable (`candidate-owner-preparation-failed`), no lineage/retry. T5 messaging and segment automation remain incomplete.

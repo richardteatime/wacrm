@@ -6,15 +6,19 @@ import { resolveImportTagIds } from '@/lib/contacts/resolve-import-tags';
 import { addContactTagIfAbsent } from '@/lib/contacts/tag-write';
 
 import type { NormalizedLead } from './intake';
+import { assertLeadPipeline, ensureLeadDeal, type LeadPipelineConfig } from './pipeline';
 import { routeLead } from './routing';
 
-const INTAKE_SELECT = 'id, contact_id, segment, tags';
+const INTAKE_SELECT = 'id, contact_id, segment, tags, name, phone, answers';
 
 interface IntakeRow {
   id: string;
   contact_id: string | null;
   segment: string;
   tags: string[];
+  name: string | null;
+  phone: string | null;
+  answers: Record<string, unknown> | null;
 }
 
 export interface IngestResult {
@@ -23,16 +27,27 @@ export interface IngestResult {
   contactId: string | null;
   segment: string;
   tags: string[];
+  /** Pipeline mode only: the intake's deal id, or null without a contact. */
+  dealId?: string | null;
 }
 
-function toResult(row: IntakeRow, duplicate: boolean): IngestResult {
-  return {
+async function toResult(
+  db: SupabaseClient,
+  accountId: string,
+  row: IntakeRow,
+  duplicate: boolean,
+  pipeline: LeadPipelineConfig | null
+): Promise<IngestResult> {
+  const result: IngestResult = {
     duplicate,
     intakeId: row.id,
     contactId: row.contact_id ?? null,
     segment: row.segment,
     tags: row.tags ?? [],
   };
+  // Also on duplicates: repairs an intake whose deal write failed earlier.
+  if (pipeline) result.dealId = await ensureLeadDeal(db, accountId, pipeline, row);
+  return result;
 }
 
 async function findIntake(
@@ -61,7 +76,21 @@ export async function findIngestedLead(
   externalId: string
 ): Promise<IngestResult | null> {
   const existing = await findIntake(db, accountId, externalId);
-  return existing ? toResult(existing, true) : null;
+  return existing ? toResult(db, accountId, existing, true, null) : null;
+}
+
+/**
+ * Like `findIngestedLead`, and in pipeline mode also ensures the
+ * recorded lead's single deal exists (self-healing a failed deal write).
+ */
+export async function resumeIngestedLead(
+  db: SupabaseClient,
+  accountId: string,
+  externalId: string,
+  pipeline: LeadPipelineConfig | null
+): Promise<IngestResult | null> {
+  const existing = await findIntake(db, accountId, externalId);
+  return existing ? toResult(db, accountId, existing, true, pipeline) : null;
 }
 
 /**
@@ -98,14 +127,22 @@ async function applyTags(
  * after a partial failure re-runs only idempotent steps (contact
  * find-or-create, tag joins). A concurrent duplicate that loses the
  * insert race resolves to the winner's row via the unique violation.
+ *
+ * Pipeline mode (`pipeline` set): the configured stage is checked before
+ * any write, and after the intake exists — new, raced, or duplicate —
+ * its single deal is ensured (see ./pipeline). A failure after the
+ * intake insert is repaired by the caller's retry.
  */
 export async function ingestLead(
   db: SupabaseClient,
   accountId: string,
-  lead: NormalizedLead
+  lead: NormalizedLead,
+  pipeline: LeadPipelineConfig | null = null
 ): Promise<IngestResult> {
   const existing = await findIntake(db, accountId, lead.externalId);
-  if (existing) return toResult(existing, true);
+  if (existing) return toResult(db, accountId, existing, true, pipeline);
+
+  if (pipeline) await assertLeadPipeline(db, accountId, pipeline);
 
   const route = routeLead(lead.attribution.form_id, lead.answers);
 
@@ -144,9 +181,9 @@ export async function ingestLead(
   if (error || !data) {
     if (isUniqueViolation(error)) {
       const raced = await findIntake(db, accountId, lead.externalId);
-      if (raced) return toResult(raced, true);
+      if (raced) return toResult(db, accountId, raced, true, pipeline);
     }
     throw new Error(`lead intake insert failed: ${error?.message ?? 'no row'}`);
   }
-  return toResult(data as IntakeRow, false);
+  return toResult(db, accountId, data as IntakeRow, false, pipeline);
 }

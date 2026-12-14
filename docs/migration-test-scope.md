@@ -72,9 +72,29 @@ Behavior:
 - A new lead returns `201`. A retry of the same lead returns `200` with `"duplicate":true` and the stored result, and writes nothing.
 - The person is the wacrm contact for that account and phone. A new lead for an existing phone adds a second intake linked to the same contact and does not change the contact's name or email. An email-only lead is recorded without a contact or tags.
 - Routing tags are `form:<key>` and `segment:<segment>`. The synthetic mapping is in `src/lib/leads/routing.ts`: `synthetic-form-ecommerce` → `ecommerce`; `synthetic-form-scale` → `scale` when `punto_di_partenza` is `negozio_esistente_poche_vendite`, otherwise `ecommerce`; `synthetic-form-sito` → `sito`. Any other form gets only `segment:unrouted`.
-- Intake does not create deals, send messages, or start tag automations. Those belong to T5.
+- Intake does not send messages or start tag automations. Deals are created only in pipeline mode (see "Automatic pipeline deal (T5, first slice)").
 
-Response body: `{ "ok": true, "duplicate": <bool>, "intake_id": "...", "contact_id": "..." | null, "segment": "...", "tags": ["..."] }`. Errors are `{ "ok": false, "error": "unauthorized" | "invalid_body" | "payload_too_large" | "missing_contact" | "invalid_phone" | "server_error" }`, using status 401, 400, 413, 422, or 500. Bodies are limited to 64 KB. A caller can retry a `5xx` safely.
+Response body: `{ "ok": true, "duplicate": <bool>, "intake_id": "...", "contact_id": "..." | null, "segment": "...", "tags": ["..."] }`. In pipeline mode it also contains `"deal_id": "..." | null`. Errors are `{ "ok": false, "error": "unauthorized" | "invalid_body" | "payload_too_large" | "missing_contact" | "invalid_phone" | "server_error" }`, using status 401, 400, 413, 422, or 500. Bodies are limited to 64 KB. A caller can retry a `5xx` safely.
+
+## Automatic pipeline deal (T5, first slice)
+
+Optional environment variable names (values are never stored in the repository or logged):
+
+- `LEAD_PIPELINE_ID` — UUID of the test pipeline in the `LEAD_INTAKE_ACCOUNT_ID` account.
+- `LEAD_PIPELINE_STAGE_NEW_ID` — UUID of that pipeline's `Nuovo` stage.
+
+Apply migration `supabase/migrations/072_lead_pipeline.sql` before setting them. It adds a nullable `deals.lead_intake_id` with a partial unique index (one deal per intake), an account check, and a trigger that lets only the service role set or change the link. It has no backfill and changes no existing rows.
+
+Behavior on both `POST /api/leads/intake` and `POST /api/meta/leadgen/webhook`:
+
+- Both variables absent: pipeline mode is off and intake behaves exactly as T4 (no deal, no `deal_id`).
+- Only one variable set, or a value that is not a UUID: the endpoint fails closed before any write or Graph call (`503 intake_not_configured` / `503 webhook_not_configured`). The webhook `GET` verification is not affected.
+- A stage that is not in the pipeline, or a pipeline outside the account: `500 server_error` / `503 retry_later` before any write.
+- Each recorded intake with a contact gets exactly one deal: configured pipeline and stage, the intake's contact, status `open`, currency `EUR`, title `Lead <segment> · <name>` (the `+<phone>` when there is no name), value from a plain numeric `budget` answer (`1500`, `1250,50`, `€ 800`) and otherwise `0`. Set the test account's default currency to EUR so manual deals match.
+- Exact retries and concurrent duplicates converge on the same single deal; the database unique index decides races. A retry of a lead whose intake was stored but whose deal write failed creates the missing deal (self-healing) and returns the duplicate result; the webhook does this without a new Graph call.
+- Repeat-lead policy for this test: one deal per intake. A new lead id for a phone that already exists links to the same contact, adds a second intake, and adds a second deal on that contact. The contact's name, email, and tags behave as in T4. An email-only lead has no contact and no deal.
+- No WhatsApp message is sent and no tag automation is started. Segment templates and follow-ups are later T5 slices.
+- Known limit: if a user deletes an automatic deal and the same lead is delivered again, the deal is recreated.
 
 ## Synthetic lead contract
 

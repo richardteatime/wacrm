@@ -13,12 +13,15 @@
 // as a duplicate without a Graph call. Any Graph or ingest failure
 // returns 503 so Meta retries the delivery; leads already recorded in
 // the failed delivery are harmless duplicates on that retry.
-// Records intake + contact + routing tags only: no deal, message,
-// automation, or WhatsApp call. Logs carry error categories only.
+// Records intake + contact + routing tags. In pipeline mode
+// (LEAD_PIPELINE_ID + LEAD_PIPELINE_STAGE_NEW_ID, both UUIDs, else POST
+// fails closed) each recorded phone lead gets exactly one deal; a
+// duplicate delivery repairs a missing deal without a Graph call. No
+// message, automation, or WhatsApp call. Logs carry error categories only.
 // ============================================================
 
 import { supabaseAdmin } from '@/lib/automations/admin-client';
-import { findIngestedLead, ingestLead } from '@/lib/leads/ingest';
+import { ingestLead, resumeIngestedLead } from '@/lib/leads/ingest';
 import { normalizeLeadPayload } from '@/lib/leads/intake';
 import {
   GraphLeadError,
@@ -30,6 +33,7 @@ import {
   type LeadgenEvent,
   type MetaLeadgenConfig,
 } from '@/lib/leads/meta-leadgen';
+import { readLeadPipelineConfig, type LeadPipelineConfig } from '@/lib/leads/pipeline';
 import { readCappedBody } from '@/lib/whatsapp/webhook-body';
 import {
   verifyMetaWebhookSignature,
@@ -64,10 +68,16 @@ export async function GET(request: Request) {
 
 type Outcome = 'ingested' | 'duplicate' | 'rejected' | 'failed';
 
-async function processLead(config: MetaLeadgenConfig, event: LeadgenEvent): Promise<Outcome> {
+async function processLead(
+  config: MetaLeadgenConfig,
+  pipeline: LeadPipelineConfig | null,
+  event: LeadgenEvent
+): Promise<Outcome> {
   const db = supabaseAdmin();
   try {
-    if (await findIngestedLead(db, config.accountId, event.leadgenId)) return 'duplicate';
+    if (await resumeIngestedLead(db, config.accountId, event.leadgenId, pipeline)) {
+      return 'duplicate';
+    }
 
     const graphLead = await fetchGraphLead(event.leadgenId, config.pageAccessToken);
     const lead = normalizeLeadPayload(buildLeadgenPayload(event, graphLead));
@@ -78,7 +88,7 @@ async function processLead(config: MetaLeadgenConfig, event: LeadgenEvent): Prom
       return 'rejected';
     }
 
-    const result = await ingestLead(db, config.accountId, lead);
+    const result = await ingestLead(db, config.accountId, lead, pipeline);
     return result.duplicate ? 'duplicate' : 'ingested';
   } catch (error) {
     // Category only: messages could echo lead data or upstream details.
@@ -90,7 +100,9 @@ async function processLead(config: MetaLeadgenConfig, event: LeadgenEvent): Prom
 
 export async function POST(request: Request) {
   const config = readMetaLeadgenConfig(process.env);
-  if (!config) return fail('webhook_not_configured', 503);
+  const pipelineSetting = readLeadPipelineConfig(process.env);
+  if (!config || !pipelineSetting.ok) return fail('webhook_not_configured', 503);
+  const { pipeline } = pipelineSetting;
 
   const rawBody = await readCappedBody(request, MAX_LEADGEN_WEBHOOK_BYTES);
   if (rawBody === null) return fail('payload_too_large', 413);
@@ -113,7 +125,7 @@ export async function POST(request: Request) {
   // Sequential on purpose: deliveries are small, and it keeps Graph and
   // database load bounded per request.
   for (const event of parsed.events) {
-    const outcome = await processLead(config, event);
+    const outcome = await processLead(config, pipeline, event);
     if (outcome === 'ingested') counts.ingested += 1;
     else if (outcome === 'duplicate') counts.duplicates += 1;
     else if (outcome === 'rejected') counts.rejected += 1;

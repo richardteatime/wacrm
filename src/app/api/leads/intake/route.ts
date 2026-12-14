@@ -8,8 +8,11 @@
 //
 // Idempotent on the Meta lead id (or a deterministic content hash):
 // a new lead returns 201, a retry returns 200 with `duplicate: true`
-// and the stored result. Records intake + contact + routing tags only;
-// no deal is created and no message is sent here.
+// and the stored result. Records intake + contact + routing tags. With
+// LEAD_PIPELINE_ID + LEAD_PIPELINE_STAGE_NEW_ID configured (both UUIDs,
+// else fail closed), it also ensures exactly one deal per intake with a
+// contact and returns `deal_id`. No message is sent and no automation
+// is started here.
 // ============================================================
 
 import { supabaseAdmin } from '@/lib/automations/admin-client';
@@ -20,6 +23,7 @@ import {
   normalizeLeadPayload,
   readLeadIntakeConfig,
 } from '@/lib/leads/intake';
+import { readLeadPipelineConfig } from '@/lib/leads/pipeline';
 
 function fail(error: string, status: number) {
   return Response.json({ ok: false, error }, { status });
@@ -35,7 +39,9 @@ function presentedSecret(request: Request): string | null {
 
 export async function POST(request: Request) {
   const config = readLeadIntakeConfig(process.env);
-  if (!config) return fail('intake_not_configured', 503);
+  const pipelineSetting = readLeadPipelineConfig(process.env);
+  if (!config || !pipelineSetting.ok) return fail('intake_not_configured', 503);
+  const { pipeline } = pipelineSetting;
 
   if (!checkIntakeSecret(presentedSecret(request), config.secret)) {
     return fail('unauthorized', 401);
@@ -64,13 +70,14 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await ingestLead(supabaseAdmin(), config.accountId, lead);
+    const result = await ingestLead(supabaseAdmin(), config.accountId, lead, pipeline);
     return Response.json(
       {
         ok: true,
         duplicate: result.duplicate,
         intake_id: result.intakeId,
         contact_id: result.contactId,
+        ...(pipeline ? { deal_id: result.dealId ?? null } : {}),
         segment: result.segment,
         tags: result.tags,
       },
