@@ -19,9 +19,30 @@ The test must not write to VendiOra, call its APIs, or send messages to real lea
 - Represent follow-up stop reasons explicitly with tags such as `stop`, `booked`, and `lost`.
 - Mock Meta sending in the automated migration tests. A real Meta test number is a separate later check.
 
-## Meta Lead Ads webhook (T4B, recommended path)
+## Meta Lead Ads in the CRM (T4D, recommended setup)
 
-Meta calls wacrm directly. Make is not part of the plan.
+Open **Lead Ads** in the sidebar (`/lead-ads`, signed-in members only).
+
+- **Meta connection** (admins and owners edit; other members see only the App ID and Page ID): App ID, Page ID, App Secret, Page Access Token, and Webhook Verify Token (at least 16 characters). The page shows the callback URL `https://<test-host>/api/meta/leadgen/webhook` to enter in the Meta app with the same verify token.
+- **Save** encrypts the three secrets with the wacrm AES keys (`ENCRYPTION_KEYS`/`ENCRYPTION_KEY`) and stores them in `meta_lead_ads_configs`. No API ever returns a saved secret. Secret inputs are empty after saving; leaving one blank on a later save keeps the stored value.
+- **Test connection** reads `GET /{page_id}?fields=id,name` from Graph with the stored page token (Bearer header, 10-second timeout) and shows the Page name.
+- **Lead forms on Meta** (admins) lists `GET /{page_id}/leadgen_forms?fields=id,name,status`.
+- **Received leads** (all members) lists the latest 100 `lead_intakes`: submitted time, form and campaign, contact, segment, and the linked deal. Answers and raw payloads are not shown.
+- Meta errors appear as categories (`not_configured`, `graph_error`, `graph_timeout`, `graph_invalid`) and never include tokens.
+
+Apply `supabase/migrations/073_meta_lead_ads.sql` **before** deploying this version. It adds `meta_lead_ads_configs` with one configuration per account and per Page (a Page delivers to exactly one account). Its RLS lets members read it and only admins insert or update. Column grants keep the `*_encrypted` columns unreadable to browser roles. The webhook and the Graph APIs read secrets only with the service role.
+
+Webhook behaviour with saved configurations:
+
+- `GET` verification accepts any saved verify token or `META_LEAD_VERIFY_TOKEN`.
+- `POST` signatures are checked against every saved App Secret and `META_APP_SECRET` before parsing. Each `leadgen` change is then bound by `page_id`. A saved Page uses its account and page token and must be signed with its own App Secret. Any other Page uses the env fallback below and must be signed with an env secret. Anything else is acknowledged as `rejected` without a Graph call.
+- If the saved configurations cannot be read, `POST` returns `503 retry_later` so a lead is never sent to the wrong account. `GET` falls back to the env token.
+- `LEAD_PIPELINE_ID`/`LEAD_PIPELINE_STAGE_NEW_ID` apply only to leads of the `LEAD_INTAKE_ACCOUNT_ID` account. Leads of other saved accounts get no automatic deal and never fail because of those ids.
+- Limits: one Page per account. A rotated `ENCRYPTION_KEY` that no longer decrypts a saved configuration makes the webhook ignore it until the admin saves it again.
+
+## Meta Lead Ads webhook (T4B, env fallback)
+
+Meta calls wacrm directly. Make is not part of the plan. The environment variables below remain a fallback for a single account when no configuration is saved in the CRM.
 
 Callback URL: `https://<test-host>/api/meta/leadgen/webhook`, subscribed to the Page `leadgen` field of the Meta app.
 
@@ -34,7 +55,7 @@ Environment variable names (values are never stored in the repository or logged)
 - `LEAD_INTAKE_ACCOUNT_ID` — UUID of the single wacrm test account that receives every lead.
 - The service-role Supabase variables wacrm already uses (`NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`).
 
-If any of these is missing or invalid, both methods return `503 {"ok":false,"error":"webhook_not_configured"}` and nothing is called or recorded.
+If any of these is missing or invalid and no configuration is saved in the CRM, both methods return `503 {"ok":false,"error":"webhook_not_configured"}` and nothing is called or recorded.
 
 Apply migration `supabase/migrations/071_lead_intakes.sql` before subscribing the Page.
 

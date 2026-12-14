@@ -31,6 +31,7 @@ class FakeDb {
     lead_intakes: [],
     deals: [],
     messages: [],
+    meta_lead_ads_configs: [],
   };
   insertAttempts: string[] = [];
 

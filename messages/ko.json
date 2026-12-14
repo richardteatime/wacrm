@@ -28,6 +28,7 @@
     "automations": "자동화",
     "flows": "플로우",
     "aiAgents": "AI 에이전트",
+    "leadAds": "리드 광고",
     "settings": "설정",
     "beta": "베타",
     "unreadConversations": "읽지 않은 대화 {count}건",
@@ -3035,6 +3036,67 @@
       "submitFailed": "템플릿을 제출하지 못했습니다.",
       "metaApiStatus": "Meta API 오류: {status}",
       "syncFailed": "템플릿을 동기화하지 못했습니다"
+    }
+  },
+  "LeadAds": {
+    "title": "Meta 리드 광고",
+    "description": "Facebook 페이지를 연결하고, 리드 양식을 확인하고, CRM이 받은 리드를 검토하세요.",
+    "connection": {
+      "title": "Meta 연결",
+      "notConfigured": "아직 연결되지 않았습니다. Meta 앱과 페이지 자격 증명을 입력하세요.",
+      "savedNotTested": "저장되었습니다. 연결 테스트로 페이지 토큰을 확인하세요.",
+      "connectedTo": "페이지 {name}에 연결되었습니다.",
+      "callbackUrl": "웹훅 콜백 URL",
+      "callbackHelp": "Meta 앱에서 아래 확인 토큰과 함께 이 URL로 페이지 leadgen 필드를 구독하세요.",
+      "secretSaved": "저장됨 — 유지하려면 비워 두세요",
+      "save": "저장",
+      "saving": "저장 중…",
+      "saved": "Meta 연결이 저장되었습니다.",
+      "test": "연결 테스트",
+      "testing": "테스트 중…",
+      "testOk": "연결이 정상입니다: {name}.",
+      "adminOnly": "계정 관리자만 Meta 연결을 설정할 수 있습니다.",
+      "readOnly": "연결된 앱 {appId}, 페이지 {pageId}. 관리자만 변경할 수 있습니다."
+    },
+    "fields": {
+      "app_id": "앱 ID",
+      "page_id": "페이지 ID",
+      "app_secret": "앱 시크릿",
+      "page_access_token": "페이지 액세스 토큰",
+      "verify_token": "웹훅 확인 토큰"
+    },
+    "forms": {
+      "title": "Meta 리드 양식",
+      "description": "Meta Graph API에서 읽어 온 연결된 페이지의 양식입니다.",
+      "loading": "양식을 불러오는 중…",
+      "empty": "이 페이지에서 리드 양식을 찾을 수 없습니다.",
+      "formId": "양식 ID {id}",
+      "refresh": "양식 새로 고침"
+    },
+    "submissions": {
+      "title": "받은 리드",
+      "description": "CRM에 기록된 최신 리드입니다(최신순).",
+      "submitted": "제출 시간",
+      "source": "양식 / 캠페인",
+      "contact": "연락처",
+      "segment": "세그먼트",
+      "deal": "거래",
+      "noDeal": "거래 없음",
+      "empty": "아직 받은 리드가 없습니다.",
+      "error": "받은 리드를 불러올 수 없습니다.",
+      "refresh": "리드 새로 고침"
+    },
+    "errors": {
+      "invalid_field": "{field} 값을 확인하세요.",
+      "page_already_connected": "이 페이지는 이미 다른 계정에 연결되어 있습니다.",
+      "save_failed": "Meta 연결을 저장할 수 없습니다.",
+      "not_configured": "먼저 연결을 저장하세요.",
+      "config_unreadable": "저장된 자격 증명을 읽을 수 없습니다. 다시 입력하고 저장하세요.",
+      "graph_timeout": "Meta가 제때 응답하지 않았습니다. 다시 시도하세요.",
+      "graph_error": "Meta가 요청을 거부했습니다. 페이지 ID와 페이지 액세스 토큰 권한을 확인하세요.",
+      "graph_invalid": "Meta가 예상치 못한 응답을 반환했습니다. 페이지 ID를 확인하세요.",
+      "load_failed": "Meta 연결을 불러올 수 없습니다.",
+      "generic": "문제가 발생했습니다. 다시 시도하세요."
     }
   }
 }

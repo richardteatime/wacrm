@@ -18,6 +18,8 @@ S6: "allora per i dati su whatsapp fa niente basta che procediamo troppe domande
 
 S7: "posso accedere al mio profilo meta solo da un browser con proxy"
 
+S8: "si ma io voglio che sia collegato meta anche per vedere i form che arrivano"
+
 ## Tasks
 
 T1 | S1,S2 | parent | 02772e0 | done | Verify the imported wacrm baseline, path-safe tests, and migration specification.
@@ -26,7 +28,8 @@ T3 | S1,S3,S4 | parent + independent verifier | bb794f0 | done | Provision an is
 T4 | S1,S5 | worker + independent verifier | aa6bb18 | done | Implement Meta multi-form lead intake with idempotency, deduplication, source mapping, and form-specific routing.
 T4A | S1,S5 | parent | n/a | dropped | Connect Make to the deployed test intake and run a controlled real Meta lead test without WhatsApp sends.
 T4B | S1,S5 | worker + independent verifier | 68e793f | done | Implement a direct signed Meta leadgen webhook and Graph API lead retrieval without WhatsApp sends.
-T4C | S1,S5,S7 | parent | n/a | blocked | Configure the Meta app/page, real webhook credentials, and a controlled Lead Ads test without WhatsApp sends.
+T4C | S1,S5,S7 | parent | n/a | dropped | Configure the Meta app/page, real webhook credentials, and a controlled Lead Ads test without WhatsApp sends.
+T4D | S1,S5,S8 | worker + independent verifier | commit pending | in_progress | Add an in-CRM Meta Lead Ads connection UI, connection test, forms list, and received-submissions view.
 T5 | S1,S2,S5,S6 | parent | commit pending | blocked | Implement the approved lightweight sales pipeline and segmented WhatsApp automation using official Meta constraints.
 T5A | S6 | parent + independent verifier | n/a | dropped | Choose an official WhatsApp number strategy that preserves existing conversations before any Cloud API registration.
 T6 | S1,S2,S5 | parent | commit pending | pending | Port only the essential VendiOra playbooks and integrations selected for the test scope.
@@ -78,3 +81,8 @@ The WhatsApp-history preservation requirement is withdrawn and S6 is replaced ac
 L20: T5 first slice adds optional automatic deal creation for both intake routes using `LEAD_PIPELINE_ID` and `LEAD_PIPELINE_STAGE_NEW_ID`. Migration 072 adds a nullable, database-unique `deals.lead_intake_id` with account and role guards. Retries converge on one deal and self-heal a missing deal; repeat lead IDs on one phone intentionally create one deal per intake. No messages, WhatsApp sends, or tag automation dispatch. Worker: 29 new pipeline tests, 103 lead tests, TypeScript/lint clean, 2130 full-suite tests passed with AppleDouble excluded; worker-reported isolated PG16 replay passed. Independent verifier against `dc070a5eb48994168d0ecff19c59ac053732b192`: S1/S2/S5 met for this slice, all authorized checks and 12 extra probes passed, no blockers, commit-ready; migration replay not independently rerun. Native review unavailable (`candidate-owner-preparation-failed`), no lineage/retry. T5 messaging and segment automation remain incomplete.
 
 L21: T5 pipeline slice commit `b79068f` published; migration 072 applied before pipeline configuration. Reused Sales Pipeline / New Lead and set EUR. Deployment `eeyyz4wu6izcmrlhwifymynu` finished. Live synthetic lead `synthetic-live-pipeline-001` returned 201 with a deal; exact retry returned 200 duplicate with the same deal ID. Service-role readback verified one open EUR 1500 deal in New Lead. Browser readback of `/pipelines` showed Total Deals 1, Pipeline Value EUR 1500, and the Synthetic Pipeline Lead card in New Lead. Pipeline slice is functional. Segmented real WhatsApp messages wait for Meta app/template configuration in the user's proxied browser; no real sends occurred.
+
+L22: si ma io voglio che sia collegato meta anche per vedere i form che arrivano
+The WhatsApp settings connector alone is insufficient. Add an in-CRM Meta Lead Ads connector and submissions/forms view. T4C manual environment-only configuration is replaced by T4D; no existing Meta credentials or production forms are modified during implementation.
+
+L23: T4D code adds authenticated `/lead-ads`, encrypted account/page configuration, admin config/test/forms/submissions APIs, Graph forms list, received-leads table, sidebar/locales, and stored-config webhook signing/account/token binding with env fallback. Migration 073 adds RLS and column grants. Worker focused suite 276 tests; full suite after blocker fix 2190 tests. Independent verification found B1: unreadable stored secrets could drop the page binding and fall back to the env account. Worker added unreadable-page tracking and fail-closed 503 behavior plus regressions; independent recheck confirmed B1 closed with 94 focused tests and 3 extra probes, no remaining blocker, commit-ready. Native review unavailable (`candidate-owner-preparation-failed`), no lineage/retry. Real DB replay, browser UI, and real Meta connection still require deployment verification.

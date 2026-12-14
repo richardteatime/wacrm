@@ -147,16 +147,18 @@ export class GraphLeadError extends Error {
 }
 
 /**
- * Retrieve one lead from the Graph API. The token travels only in the
- * Authorization header, never in the URL. Bounded by `timeoutMs`.
+ * One bounded Graph GET returning a JSON object. The token travels only
+ * in the Authorization header, never in the URL. `path` segments must
+ * already be validated ids. Errors carry a category only.
  */
-export async function fetchGraphLead(
-  leadgenId: string,
+export async function graphGetJson(
+  path: string,
+  params: Record<string, string>,
   accessToken: string,
   timeoutMs: number = GRAPH_LEAD_TIMEOUT_MS
 ): Promise<Dict> {
-  const url = new URL(`${metaApiBase()}/${encodeURIComponent(leadgenId)}`);
-  url.searchParams.set('fields', GRAPH_LEAD_FIELDS.join(','));
+  const url = new URL(`${metaApiBase()}/${path}`);
+  for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
 
   const controller = new AbortController();
   let timedOut = false;
@@ -183,13 +185,32 @@ export async function fetchGraphLead(
     } catch {
       throw new GraphLeadError(timedOut ? 'graph_timeout' : 'graph_invalid');
     }
-    if (!isDict(data) || asId(data.id) !== leadgenId || !Array.isArray(data.field_data)) {
-      throw new GraphLeadError('graph_invalid');
-    }
+    if (!isDict(data)) throw new GraphLeadError('graph_invalid');
     return data;
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * Retrieve one lead from the Graph API. The token travels only in the
+ * Authorization header, never in the URL. Bounded by `timeoutMs`.
+ */
+export async function fetchGraphLead(
+  leadgenId: string,
+  accessToken: string,
+  timeoutMs: number = GRAPH_LEAD_TIMEOUT_MS
+): Promise<Dict> {
+  const data = await graphGetJson(
+    encodeURIComponent(leadgenId),
+    { fields: GRAPH_LEAD_FIELDS.join(',') },
+    accessToken,
+    timeoutMs
+  );
+  if (asId(data.id) !== leadgenId || !Array.isArray(data.field_data)) {
+    throw new GraphLeadError('graph_invalid');
+  }
+  return data;
 }
 
 /**

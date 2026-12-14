@@ -45,6 +45,7 @@ export class FakeLeadDb {
       pipeline_stages: [],
       deals: [],
       messages: [],
+      meta_lead_ads_configs: [],
     };
   }
 

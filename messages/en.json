@@ -28,6 +28,7 @@
     "automations": "Automations",
     "flows": "Flows",
     "aiAgents": "AI Agents",
+    "leadAds": "Lead Ads",
     "settings": "Settings",
     "beta": "Beta",
     "unreadConversations": "{count} unread {count, plural, =1 {conversation} other {conversations}}",
@@ -3035,6 +3036,67 @@
       "submitFailed": "Failed to submit template.",
       "metaApiStatus": "Meta API error: {status}",
       "syncFailed": "Failed to sync templates"
+    }
+  },
+  "LeadAds": {
+    "title": "Meta Lead Ads",
+    "description": "Connect your Facebook Page, see its lead forms, and review the leads the CRM received.",
+    "connection": {
+      "title": "Meta connection",
+      "notConfigured": "Not connected yet. Enter your Meta app and Page credentials.",
+      "savedNotTested": "Saved. Run a connection test to check the Page token.",
+      "connectedTo": "Connected to the Page {name}.",
+      "callbackUrl": "Webhook callback URL",
+      "callbackHelp": "In your Meta app, subscribe the Page leadgen field to this URL with the verify token below.",
+      "secretSaved": "Saved — leave blank to keep",
+      "save": "Save",
+      "saving": "Saving…",
+      "saved": "Meta connection saved.",
+      "test": "Test connection",
+      "testing": "Testing…",
+      "testOk": "Connection works: {name}.",
+      "adminOnly": "Only account admins can set up the Meta connection.",
+      "readOnly": "Connected app {appId}, Page {pageId}. Only admins can change it."
+    },
+    "fields": {
+      "app_id": "App ID",
+      "page_id": "Page ID",
+      "app_secret": "App Secret",
+      "page_access_token": "Page Access Token",
+      "verify_token": "Webhook Verify Token"
+    },
+    "forms": {
+      "title": "Lead forms on Meta",
+      "description": "Forms on the connected Page, read from the Meta Graph API.",
+      "loading": "Loading forms…",
+      "empty": "No lead forms found for this Page.",
+      "formId": "Form ID {id}",
+      "refresh": "Refresh forms"
+    },
+    "submissions": {
+      "title": "Received leads",
+      "description": "The latest leads recorded by the CRM, newest first.",
+      "submitted": "Submitted",
+      "source": "Form / campaign",
+      "contact": "Contact",
+      "segment": "Segment",
+      "deal": "Deal",
+      "noDeal": "No deal",
+      "empty": "No leads received yet.",
+      "error": "Could not load received leads.",
+      "refresh": "Refresh leads"
+    },
+    "errors": {
+      "invalid_field": "Check the {field} value.",
+      "page_already_connected": "This Page is already connected to another account.",
+      "save_failed": "Could not save the Meta connection.",
+      "not_configured": "Save the connection first.",
+      "config_unreadable": "The saved credentials cannot be read. Enter them again and save.",
+      "graph_timeout": "Meta did not answer in time. Try again.",
+      "graph_error": "Meta rejected the request. Check the Page ID and the Page Access Token permissions.",
+      "graph_invalid": "Meta returned an unexpected answer. Check the Page ID.",
+      "load_failed": "Could not load the Meta connection.",
+      "generic": "Something went wrong. Try again."
     }
   }
 }

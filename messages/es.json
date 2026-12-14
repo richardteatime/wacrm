@@ -28,6 +28,7 @@
     "automations": "Automatizaciones",
     "flows": "Flujos",
     "aiAgents": "Agentes de IA",
+    "leadAds": "Lead Ads",
     "settings": "Configuración",
     "beta": "Beta",
     "unreadConversations": "{count} {count, plural, =1 {conversación sin leer} other {conversaciones sin leer}}",
@@ -3035,6 +3036,67 @@
       "submitFailed": "Error al enviar la plantilla.",
       "metaApiStatus": "Error de la API de Meta: {status}",
       "syncFailed": "Error al sincronizar las plantillas"
+    }
+  },
+  "LeadAds": {
+    "title": "Meta Lead Ads",
+    "description": "Conecta tu página de Facebook, consulta sus formularios de leads y revisa los leads que recibió el CRM.",
+    "connection": {
+      "title": "Conexión con Meta",
+      "notConfigured": "Aún no está conectado. Introduce las credenciales de tu app de Meta y de la página.",
+      "savedNotTested": "Guardado. Prueba la conexión para comprobar el token de la página.",
+      "connectedTo": "Conectado a la página {name}.",
+      "callbackUrl": "URL de callback del webhook",
+      "callbackHelp": "En tu app de Meta, suscribe el campo leadgen de la página a esta URL con el token de verificación de abajo.",
+      "secretSaved": "Guardado: déjalo vacío para conservarlo",
+      "save": "Guardar",
+      "saving": "Guardando…",
+      "saved": "Conexión con Meta guardada.",
+      "test": "Probar conexión",
+      "testing": "Probando…",
+      "testOk": "La conexión funciona: {name}.",
+      "adminOnly": "Solo los administradores de la cuenta pueden configurar la conexión con Meta.",
+      "readOnly": "App conectada {appId}, página {pageId}. Solo los administradores pueden cambiarla."
+    },
+    "fields": {
+      "app_id": "ID de la app",
+      "page_id": "ID de la página",
+      "app_secret": "Clave secreta de la app",
+      "page_access_token": "Token de acceso de la página",
+      "verify_token": "Token de verificación del webhook"
+    },
+    "forms": {
+      "title": "Formularios de leads en Meta",
+      "description": "Formularios de la página conectada, leídos desde la Graph API de Meta.",
+      "loading": "Cargando formularios…",
+      "empty": "No se encontraron formularios de leads en esta página.",
+      "formId": "ID del formulario {id}",
+      "refresh": "Actualizar formularios"
+    },
+    "submissions": {
+      "title": "Leads recibidos",
+      "description": "Los últimos leads registrados por el CRM, del más reciente al más antiguo.",
+      "submitted": "Enviado",
+      "source": "Formulario / campaña",
+      "contact": "Contacto",
+      "segment": "Segmento",
+      "deal": "Negocio",
+      "noDeal": "Sin negocio",
+      "empty": "Aún no se han recibido leads.",
+      "error": "No se pudieron cargar los leads recibidos.",
+      "refresh": "Actualizar leads"
+    },
+    "errors": {
+      "invalid_field": "Revisa el valor de {field}.",
+      "page_already_connected": "Esta página ya está conectada a otra cuenta.",
+      "save_failed": "No se pudo guardar la conexión con Meta.",
+      "not_configured": "Primero guarda la conexión.",
+      "config_unreadable": "No se pueden leer las credenciales guardadas. Introdúcelas de nuevo y guarda.",
+      "graph_timeout": "Meta no respondió a tiempo. Inténtalo de nuevo.",
+      "graph_error": "Meta rechazó la solicitud. Revisa el ID de la página y los permisos del token de acceso.",
+      "graph_invalid": "Meta devolvió una respuesta inesperada. Revisa el ID de la página.",
+      "load_failed": "No se pudo cargar la conexión con Meta.",
+      "generic": "Algo salió mal. Inténtalo de nuevo."
     }
   }
 }
