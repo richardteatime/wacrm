@@ -34,6 +34,8 @@ S14: copy choice: "Sì, usa le tue riscritture" — rewritten Italian copy, budg
 
 S15: "perfetto venivano mandati anche dei file in pdf puoi recupare anche quelli e rimettere tutto com'era?"
 
+S16: "allora adesso invece sono arrivti dei lead a campagna ma non li vedo sul crm"
+
 ## Tasks
 
 T1 | S1,S2 | parent | 02772e0 | done | Verify the imported wacrm baseline, path-safe tests, and migration specification.
@@ -47,10 +49,11 @@ T4D | S1,S5,S8 | worker + independent verifier | 370bf69 | done | Add an in-CRM 
 T4E | S1,S5,S8 | parent | n/a | blocked | Enter real Meta credentials in the new CRM UI and run a controlled Meta forms/lead test.
 T5 | S1,S2,S5,S6 | parent | commit pending | blocked | Implement the approved lightweight sales pipeline and segmented WhatsApp automation using official Meta constraints.
 T5A | S6 | parent + independent verifier | n/a | dropped | Choose an official WhatsApp number strategy that preserves existing conversations before any Cloud API registration.
-T5B | S1,S5,S9,S10 | parent + independent verifier | commit pending | pending | Dispatch segment-tag automations on new lead intake, with idempotent retries and no WhatsApp send for sito.
-T5C | S5,S9,S12,S13,S14 | parent | commit pending | pending | Ship the VendiOra qualification flow template (welcome + 4 questions + budget buttons + booking handoff) and the per-segment welcome automation setup (approved Meta templates only).
+T5B | S1,S5,S9,S10 | parent | 8085dac | done | Dispatch segment-tag automations on new lead intake, with idempotent retries and no WhatsApp send for sito.
+T5C | S5,S9,S12,S13,S14 | worker + independent verifier | bbf2f2b | pending | Ship the VendiOra qualification flow template (welcome + 4 questions + budget buttons + booking handoff) and the per-segment welcome automation setup (approved Meta templates only). Code verified; Meta activation remains open.
 T5D | S1,S5 | parent | commit pending | pending | Block later follow-ups for booked, lost, and STOP.
 T5E | S9,S12,S15 | parent | commit pending | blocked | Recover the user-supplied VendiOra PDF assets and restore their WhatsApp delivery in the new flows. Blocked on the actual files; the legacy branch contains no PDF assets or automatic document sends.
+T4F | S1,S5,S8,S16 | worker + independent verifier | commit pending | in_progress | Restore real campaign-lead delivery into wacrm-test, backfill already-submitted Meta leads without sending welcome automations, and verify the received-leads view.
 T6 | S1,S2,S5 | parent | commit pending | pending | Port only the essential VendiOra playbooks and integrations selected for the test scope.
 T7 | S1,S2,S3,S5 | parent + independent verifier | commit pending | pending | Run synthetic end-to-end, reliability, and performance verification and produce a cutover-readiness report.
 
@@ -116,5 +119,10 @@ The campaign is live. Port the basic automations with the legacy VendiOra messag
 
 L27: perfetto venivano mandati anche dei file in pdf puoi recupare anche quelli e rimettere tutto com'era?
 Recover the PDF files sent by the legacy VendiOra automation and restore document delivery in the new wacrm flow, keeping the improved official Meta Cloud API architecture and rewritten copy already approved.
+
+L30: Coolify deployment `2g1ikhioha5epk3byrove11m` finished. The Lead Ads UI now shows "Test and activate". Authenticated `POST /api/meta/lead-ads/test` returned HTTP 200 `{"ok":true,"page":{"id":"1494272853775018","name":"Vendioraonline"},"subscribed":true}`. Future leadgen delivery is enabled. Historical leads still require backfill; no backfill has run yet. Native review START for bbf2f2b failed with `candidate-owner-preparation-failed`, lineage_created false, no retry; the independent verifier passed and nativeReviewOutcome=unavailable was recorded for the exact candidate.
+
+L29: allora adesso invece sono arrivti dei lead a campagna ma non li vedo sul crm
+Live diagnosis on wacrm-test: `/lead-ads` is connected to Page Vendioraonline and lists the real ACTIVE form `VENDIORA – Lead Qualification – V1` (`1215680477458510`), but Received leads contains only the two synthetic leads. The deployed UI still says "Test connection", proving the Page `subscribed_apps` fix from `78a36c9` is not deployed. Published `8085dac`, `78a36c9`, `1d192d5`, and `bbf2f2b` to the fork; queued Coolify deployment `2g1ikhioha5epk3byrove11m`. Logs also contained historical Supabase DNS failures and Meta graph_error entries; current health is HTTP 200.
 
 L28: Legacy PDF investigation on `/tmp/crm-wa` at `1b3140b`: `wa-gateway/server.mjs` exposes `/send-document`, but no CRM code calls it; no `.pdf` assets exist in the branch. Contracts and quotes are print-ready HTML opened manually, not WhatsApp attachments. The user answered "te li do dopo": T5E waits for the real PDF files; no legacy send position can be inferred.
