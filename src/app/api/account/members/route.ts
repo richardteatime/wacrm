@@ -179,6 +179,16 @@ export async function POST(request: Request) {
     const email =
       typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
     if (!email || email.length > MAX_EMAIL_LEN || !EMAIL_RE.test(email)) {
+      // Diagnostic only: never log the address or password. Production
+      // rejected obviously valid addresses; record the primitive values
+      // that led to the decision so the failing branch is observable.
+      console.error(LOG_PREFIX, {
+        category: 'email_invalid',
+        inputType: typeof input.email,
+        normalizedLength: email.length,
+        regexSource: EMAIL_RE.source,
+        regexResult: EMAIL_RE.test(email),
+      });
       return badRequest("account.members.emailInvalid");
     }
 
