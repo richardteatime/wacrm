@@ -65,8 +65,8 @@ T4F | S1,S5,S8,S16 | worker + independent verifier | 66f2c66,a324df9,725fd0f | d
 T4G | S5,S8,S17 | worker + independent verifier | 4d57c5a | done | Show every stored Meta form answer and submission attribution on the lead/contact detail before sales contact.
 T4H | S18 | worker + independent verifier | 9011e22 | in_progress | Add admin-only direct user creation with email/password and role, immediately active without invite or confirmation email. Migration applied; live UI/user verification remains.
 T4I | S19 | parent + independent verifier | commit pending | in_progress | Diagnose an existing Auth user outside the visible CRM account and attach them safely with the intended role so they see leads.
-T5F1 | S20 | worker + independent verifier | commit pending | in_progress | Add exactly-once lead-arrival in-app notifications for owner/admin with contact links.
-T5F2 | S20 | worker + independent verifier | commit pending | pending | Add an installable PWA with service worker, push subscriptions and server Web Push delivery; wire it to lead alerts after T5F1. Starts after T5F1 to avoid shared locale writes.
+T5F1 | S20 | worker + independent verifier | b3c9095 | done | Add exactly-once lead-arrival in-app notifications for owner/admin with contact links.
+T5F2 | S20 | worker + independent verifier | 3053729 | pending | Add an installable PWA with service worker, push subscriptions and server Web Push delivery; wire it to lead alerts after T5F1. Deployed; real phone install/push verification remains.
 T6 | S1,S2,S5 | parent | commit pending | pending | Port only the essential VendiOra playbooks and integrations selected for the test scope.
 T7 | S1,S2,S3,S5 | parent + independent verifier | commit pending | pending | Run synthetic end-to-end, reliability, and performance verification and produce a cutover-readiness report.
 
@@ -132,6 +132,8 @@ The campaign is live. Port the basic automations with the legacy VendiOra messag
 
 L27: perfetto venivano mandati anche dei file in pdf puoi recupare anche quelli e rimettere tutto com'era?
 Recover the PDF files sent by the legacy VendiOra automation and restore document delivery in the new wacrm flow, keeping the improved official Meta Cloud API architecture and rewritten copy already approved.
+
+L47: PWA deployed as `fsnhx4gb2c2vzbtkwlry8m9m`. Manifest returns standalone/display, icons and scope; `/sw.js` is JavaScript with no-store headers and the registration is active at root scope. Settings → Your profile shows PWA install guidance and Push controls. The agent browser reports PushManager=false, so subscription and real device delivery remain unverified on a phone. VAPID keys are set in Coolify build+runtime. T5F1 is deployed with migration 076 applied.
 
 L46: T5F2 independent verification approved: 2405 full tests plus 29 probes, disposable-Postgres 077 twice with RLS/grants/cascades, no blockers. PWA manifest/icons/service worker safe same-origin clicks and no auth caching; subscription API no takeover; VAPID missing config safe; 404/410 cleanup; generic payload and lead push only after successful in-app alert. Added notificationclick navigate/focus fallback. Production `npm run build` passed after supplying placeholder env and clearing a corrupted .next persistence cache. VAPID public/private/subject written directly to Coolify without printing values. Apply 077 before deploy.
 
