@@ -2434,14 +2434,15 @@
     "assignedBody": "{actor} assigned you a conversation with {contact}",
     "unknownActor": "Someone",
     "unknownContact": "a contact",
+    "leadReceivedTitle": "New lead received",
     "title": "Notifications",
-    "description": "Conversations other teammates assign to you show up here.",
+    "description": "Conversations assigned to you and new leads show up here.",
     "markAllRead": "Mark all as read",
     "markReadFailed": "Failed to mark notification as read",
     "markAllFailed": "Failed to mark all as read",
     "retry": "Retry",
     "emptyTitle": "No notifications yet",
-    "emptyDesc": "You'll see an alert here when someone assigns you a conversation.",
+    "emptyDesc": "You'll see an alert here when someone assigns you a conversation or a new lead arrives.",
     "unread": "Unread"
   },
   "Agents": {

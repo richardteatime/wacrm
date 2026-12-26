@@ -2434,14 +2434,15 @@
     "assignedBody": "{actor}님이 {contact}님과의 대화를 배정했습니다",
     "unknownActor": "누군가",
     "unknownContact": "고객",
+    "leadReceivedTitle": "새 리드가 도착했습니다",
     "title": "알림",
-    "description": "다른 팀원이 나에게 배정한 대화가 여기에 표시됩니다.",
+    "description": "나에게 배정된 대화와 새 리드가 여기에 표시됩니다.",
     "markAllRead": "모두 읽음으로 표시",
     "markReadFailed": "알림을 읽음으로 표시하지 못했습니다",
     "markAllFailed": "모두 읽음으로 표시하지 못했습니다",
     "retry": "다시 시도",
     "emptyTitle": "아직 알림이 없습니다",
-    "emptyDesc": "누군가 대화를 배정하면 여기에 알림이 표시됩니다.",
+    "emptyDesc": "누군가 대화를 배정하거나 새 리드가 도착하면 여기에 알림이 표시됩니다.",
     "unread": "읽지 않음"
   },
   "Agents": {

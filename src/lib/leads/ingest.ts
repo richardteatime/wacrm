@@ -5,6 +5,7 @@ import { isUniqueViolation } from '@/lib/contacts/dedupe';
 import { resolveImportTagIds } from '@/lib/contacts/resolve-import-tags';
 import { addContactTagAndDispatch } from '@/lib/contacts/tag-events';
 import { addContactTagIfAbsent, removeContactTag } from '@/lib/contacts/tag-write';
+import { notifyLeadReceived } from '@/lib/notifications/lead-received';
 
 import type { NormalizedLead } from './intake';
 import { assertLeadPipeline, ensureLeadDeal, type LeadPipelineConfig } from './pipeline';
@@ -253,6 +254,12 @@ async function applyTags(
  *
  * `options.dispatchSegmentAutomations` (default true) controls whether a
  * newly linked `segment:*` tag starts its welcome automation.
+ *
+ * Only the call that wins the intake insert notifies the account's
+ * owners/admins in-app (`lead_received`), before the deal step so a later
+ * deal failure keeps the alert; duplicates and lost races never notify.
+ * The notification is best effort and runs in backfill mode too: it is
+ * not an automation.
  */
 export async function ingestLead(
   db: SupabaseClient,
@@ -308,5 +315,7 @@ export async function ingestLead(
     }
     throw new Error(`lead intake insert failed: ${error?.message ?? 'no row'}`);
   }
-  return toResult(db, accountId, data as IntakeRow, false, pipeline);
+  const intake = data as IntakeRow;
+  await notifyLeadReceived(db, accountId, intake);
+  return toResult(db, accountId, intake, false, pipeline);
 }

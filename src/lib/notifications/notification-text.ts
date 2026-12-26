@@ -1,12 +1,32 @@
 import type { Notification } from '@/types';
 import type { Translate } from '@/lib/i18n/translate';
 
+/**
+ * Where clicking a notification navigates, or null for no navigation.
+ * `lead_received` opens the lead's contact, or the Lead Ads received-leads
+ * view when the lead has no contact (e.g. email-only).
+ */
+export function notificationHref(
+  notification: Pick<Notification, 'type' | 'conversation_id' | 'contact_id'>
+): string | null {
+  if (notification.type === 'lead_received') {
+    return notification.contact_id
+      ? `/contacts/${encodeURIComponent(notification.contact_id)}`
+      : '/lead-ads';
+  }
+  return notification.conversation_id ? `/inbox?c=${notification.conversation_id}` : null;
+}
+
 /** Localize system notifications without rewriting stored text or personal names. */
 export function notificationText(
   notification: Pick<Notification, 'type' | 'title' | 'body'>,
   names: { actor?: string | null; contact?: string | null },
   t: Translate
 ): { title: string; body: string | undefined } {
+  if (notification.type === 'lead_received') {
+    // The stored body is the lead's name and segment, kept as written.
+    return { title: t('leadReceivedTitle'), body: notification.body };
+  }
   if (notification.type !== 'conversation_assigned') {
     return { title: notification.title, body: notification.body };
   }

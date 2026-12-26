@@ -2434,14 +2434,15 @@
     "assignedBody": "{actor} atribuiu a você uma conversa com {contact}",
     "unknownActor": "Alguém",
     "unknownContact": "um contato",
+    "leadReceivedTitle": "Novo lead recebido",
     "title": "Notificações",
-    "description": "As conversas que outros colegas atribuem a você aparecem aqui.",
+    "description": "As conversas atribuídas a você e os novos leads aparecem aqui.",
     "markAllRead": "Marcar todas como lidas",
     "markReadFailed": "Falha ao marcar a notificação como lida",
     "markAllFailed": "Falha ao marcar todas como lidas",
     "retry": "Tentar novamente",
     "emptyTitle": "Nenhuma notificação ainda",
-    "emptyDesc": "Você verá um alerta aqui quando alguém atribuir uma conversa a você.",
+    "emptyDesc": "Você verá um alerta aqui quando alguém atribuir uma conversa a você ou chegar um novo lead.",
     "unread": "Não lidas"
   },
   "Agents": {

@@ -8,7 +8,9 @@ import { randomUUID } from 'node:crypto';
 //     deals (lead_intake_id) from migration 072;
 //   - the 068 trigger: a deal's stage belongs to its pipeline, and the
 //     pipeline to the deal's account;
-//   - the 072 trigger: a deal's lead intake belongs to the deal's account.
+//   - the 072 trigger: a deal's lead intake belongs to the deal's account;
+//   - migration 076: UNIQUE notifications (user, lead intake) with NULLs
+//     never colliding, and lead_intake_id referencing an existing intake.
 // Tests therefore assert database effects, not mock call counts.
 
 type Row = Record<string, unknown>;
@@ -19,10 +21,14 @@ const UNIQUE_KEYS: Record<string, string[]> = {
   contact_tags: ['contact_id', 'tag_id'],
   lead_intakes: ['account_id', 'external_id'],
   deals: ['lead_intake_id'],
+  notifications: ['user_id', 'lead_intake_id'],
 };
 
-/** Columns whose NULL never collides (partial unique index). */
-const NULLABLE_UNIQUE: Record<string, string> = { deals: 'lead_intake_id' };
+/** Columns whose NULL never collides (partial unique index / NULLS DISTINCT). */
+const NULLABLE_UNIQUE: Record<string, string> = {
+  deals: 'lead_intake_id',
+  notifications: 'lead_intake_id',
+};
 
 export class FakeLeadDb {
   tables: Record<string, Row[]>;
@@ -49,6 +55,8 @@ export class FakeLeadDb {
       deals: [],
       messages: [],
       meta_lead_ads_configs: [],
+      profiles: [],
+      notifications: [],
     };
   }
 
@@ -97,6 +105,14 @@ export class FakeLeadDb {
           (i) => i.id === row.lead_intake_id && i.account_id === row.account_id
         );
         if (!intakeOk) return { code: '23514', message: 'deal lead intake outside account' };
+      }
+    }
+    if (table === 'notifications') {
+      if (!['conversation_assigned', 'lead_received'].includes(String(row.type))) {
+        return { code: '23514', message: 'notification type not allowed' };
+      }
+      if (row.lead_intake_id && !this.tables.lead_intakes.some((i) => i.id === row.lead_intake_id)) {
+        return { code: '23503', message: 'notification lead intake missing' };
       }
     }
     return null;

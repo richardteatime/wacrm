@@ -42,6 +42,8 @@ S18: "no è perchè ora non funzionano le mail quindi devo crearel'utente" / "no
 
 S19: "allora mi dice che c'è giù un user con l'email che ho inserito ma io non lo vedo tra gli user e lui se entra non vede i lead e non vede niente"
 
+S20: "allora ora invece ho bisogno di abilitare le notifiche così quando arriva un lead ci si accorge e poi voglio che si possa fare lapp pwa da smartphone così arrivano anche le notifiche"
+
 ## Tasks
 
 T1 | S1,S2 | parent | 02772e0 | done | Verify the imported wacrm baseline, path-safe tests, and migration specification.
@@ -63,6 +65,8 @@ T4F | S1,S5,S8,S16 | worker + independent verifier | 66f2c66,a324df9,725fd0f | d
 T4G | S5,S8,S17 | worker + independent verifier | 4d57c5a | done | Show every stored Meta form answer and submission attribution on the lead/contact detail before sales contact.
 T4H | S18 | worker + independent verifier | 9011e22 | in_progress | Add admin-only direct user creation with email/password and role, immediately active without invite or confirmation email. Migration applied; live UI/user verification remains.
 T4I | S19 | parent + independent verifier | commit pending | in_progress | Diagnose an existing Auth user outside the visible CRM account and attach them safely with the intended role so they see leads.
+T5F1 | S20 | worker + independent verifier | commit pending | in_progress | Add exactly-once lead-arrival in-app notifications for owner/admin with contact links.
+T5F2 | S20 | worker + independent verifier | commit pending | pending | Add an installable PWA with service worker, push subscriptions and server Web Push delivery; wire it to lead alerts after T5F1. Starts after T5F1 to avoid shared locale writes.
 T6 | S1,S2,S5 | parent | commit pending | pending | Port only the essential VendiOra playbooks and integrations selected for the test scope.
 T7 | S1,S2,S3,S5 | parent + independent verifier | commit pending | pending | Run synthetic end-to-end, reliability, and performance verification and produce a cutover-readiness report.
 
@@ -128,6 +132,10 @@ The campaign is live. Port the basic automations with the legacy VendiOra messag
 
 L27: perfetto venivano mandati anche dei file in pdf puoi recupare anche quelli e rimettere tutto com'era?
 Recover the PDF files sent by the legacy VendiOra automation and restore document delivery in the new wacrm flow, keeping the improved official Meta Cloud API architecture and rewritten copy already approved.
+
+L45: T5F1 independent verification approved: 2353 full tests plus focused/probe tests, clean tsc/lint, disposable-Postgres 027+076 twice. Exactly-once owner/admin recipients, no agent/viewer/other account, no duplicate/race alerts, intake isolated from notification failure, cron/backfill alerts with segment automations off, correct contact links, assignment behavior unchanged, no phone/email/answers payload. Apply 076 before app deploy.
+
+L44: T4I root cause observed in production: `email_precheck_duplicate` identified user `72ec90bc-2fb6-4f0f-9615-4567cbf1a2ef`. Its profile email was <REDACTED> while Auth email was <REDACTED>, in a personal account with 0 leads and 0 deals. Deleted that personal account and the incoherent Auth user (DELETE 1 each), preserving the CRM account and all leads. Gmail is now free for a fresh direct Create member; first successful creation/login remains to be confirmed.
 
 L43: Cron deployed as `90df587`; Coolify task `wacrm-lead-reconcile` (`svqk6ytzpdnznw75gdcigpgr`) enabled every_minute with POST `{}` and x-cron-secret from the app environment. Manual execution `qirleshpeof8qphzydyhh9n0` returned success. Current Received leads table has 6 real leads, all ecommerce with deals. T4I user cleanup for <REDACTED> deleted 0 auth users, 0 identities and 0 profiles: no such account exists in this Supabase; the next real Create member attempt must be checked through the new duplicate-source logs.
 
