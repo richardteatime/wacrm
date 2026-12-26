@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useSyncExternalStore } from 'react';
-import { Bell, BellRing, CircleAlert, Loader2 } from 'lucide-react';
+import { Bell, BellOff, BellRing, CircleAlert, Loader2, ShieldCheck, Smartphone } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 
@@ -21,6 +21,11 @@ import {
   writeBrowserNotifyPref,
   type BrowserNotifyPermission,
 } from '@/lib/notifications/browser-notify';
+import {
+  usePushSubscription,
+  type PushPlatform,
+  type PushState,
+} from '@/components/pwa/use-push-subscription';
 
 // `Notification.permission` has no change event of its own. Re-read it
 // whenever the tab regains focus (the user may have flipped the site
@@ -38,6 +43,119 @@ function subscribePermission(onChange: () => void): () => void {
 }
 
 const serverPermission = (): BrowserNotifyPermission => 'unsupported';
+
+export interface PushControlsProps {
+  state: PushState;
+  busy: boolean;
+  platform: PushPlatform;
+  onSubscribe: () => void;
+  onUnsubscribe: () => void;
+}
+
+/**
+ * Phone/app Web Push section: install guidance (iOS 16.4+ needs the app
+ * on the Home Screen) and subscribe/unsubscribe for this device. The
+ * permission prompt is only triggered by the button tap.
+ */
+export function PushControls({ state, busy, platform, onSubscribe, onUnsubscribe }: PushControlsProps) {
+  const t = useTranslations('Settings.browserNotifications.push');
+  const showInstall = !platform.isStandalone;
+
+  let status: React.ReactNode = null;
+  if (state === 'loading') {
+    status = <p className="text-xs text-muted-foreground">{t('loading')}</p>;
+  } else if (state === 'unsupported') {
+    status = (
+      <p className="flex items-start gap-2 text-xs text-muted-foreground">
+        <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
+        <span>{platform.isIOS && !platform.isStandalone ? t('iosNeedsInstall') : t('unsupported')}</span>
+      </p>
+    );
+  } else if (state === 'not_configured') {
+    status = (
+      <p className="flex items-start gap-2 text-xs text-muted-foreground">
+        <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
+        <span>{t('notConfigured')}</span>
+      </p>
+    );
+  } else if (state === 'denied') {
+    status = (
+      <p className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+        <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
+        <span>{t('denied')}</span>
+      </p>
+    );
+  } else if (state === 'subscribed') {
+    status = (
+      <div className="space-y-2">
+        <p className="text-xs text-muted-foreground">{t('statusSubscribed')}</p>
+        <Button type="button" variant="outline" size="sm" onClick={onUnsubscribe} disabled={busy}>
+          {busy ? <Loader2 className="size-4 animate-spin" /> : <BellOff className="size-4" />}
+          {t('disable')}
+        </Button>
+      </div>
+    );
+  } else {
+    status = (
+      <div className="space-y-2">
+        <Button type="button" size="sm" onClick={onSubscribe} disabled={busy}>
+          {busy ? <Loader2 className="size-4 animate-spin" /> : <BellRing className="size-4" />}
+          {t('enable')}
+        </Button>
+        <p className="text-xs text-muted-foreground">{t('permissionOnTap')}</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3 rounded-md border border-border p-3">
+      <div className="min-w-0">
+        <p className="flex items-center gap-2 text-sm font-medium text-foreground">
+          <Smartphone className="size-4 text-muted-foreground" />
+          {t('title')}
+        </p>
+        <p className="text-xs text-muted-foreground">{t('description')}</p>
+      </div>
+      {showInstall && (
+        <p className="text-xs text-muted-foreground">
+          {platform.isIOS ? t('iosInstall') : t('installHint')}
+        </p>
+      )}
+      {status}
+      <p className="flex items-start gap-2 text-xs text-muted-foreground">
+        <ShieldCheck className="mt-0.5 size-3.5 shrink-0" />
+        <span>{t('privacy')}</span>
+      </p>
+    </div>
+  );
+}
+
+function PushSection() {
+  const t = useTranslations('Settings.browserNotifications.push');
+  const { state, busy, platform, subscribe, unsubscribe } = usePushSubscription();
+
+  const onSubscribe = async () => {
+    const result = await subscribe();
+    if (result === 'subscribed') toast.success(t('enabledToast'));
+    else if (result === 'denied') toast.error(t('denied'));
+    else if (result === 'error') toast.error(t('subscribeFailed'));
+  };
+
+  const onUnsubscribe = async () => {
+    if (await unsubscribe()) toast.success(t('disabledToast'));
+    else toast.error(t('unsubscribeFailed'));
+  };
+
+  return (
+    <PushControls
+      state={state}
+      busy={busy}
+      platform={platform}
+      onSubscribe={() => void onSubscribe()}
+      onUnsubscribe={() => void onUnsubscribe()}
+    />
+  );
+}
 
 /**
  * "Browser notifications" card — device-scoped opt-in for desktop
@@ -161,6 +279,7 @@ export function BrowserNotificationsCard({ className }: { className?: string }) 
             </Button>
           </>
         )}
+        <PushSection />
       </CardContent>
     </Card>
   );

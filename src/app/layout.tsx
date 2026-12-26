@@ -6,6 +6,7 @@ import Script from "next/script";
 import "./globals.css";
 import { ThemeProvider } from "@/hooks/use-theme";
 import { ThemedToaster } from "@/components/themed-toaster";
+import { ServiceWorkerRegister } from "@/components/pwa/service-worker-register";
 import {
   DEFAULT_MODE,
   DEFAULT_THEME,
@@ -39,6 +40,16 @@ const metadata: Metadata = {
   },
   icons: {
     icon: [{ url: "/icon" }],
+  },
+  // Installable PWA (src/app/manifest.ts is linked automatically; the
+  // apple-touch-icon comes from src/app/apple-icon.tsx). appleWebApp
+  // makes the iOS home-screen app launch standalone, which iOS 16.4+
+  // requires for Web Push.
+  applicationName: "wacrm",
+  appleWebApp: {
+    capable: true,
+    title: "wacrm",
+    statusBarStyle: "black-translucent",
   },
   formatDetection: {
     email: false,
@@ -119,6 +130,7 @@ export default async function RootLayout({
           <ThemeProvider>
             {children}
             <ThemedToaster />
+            <ServiceWorkerRegister />
           </ThemeProvider>
         </NextIntlClientProvider>
       </body>

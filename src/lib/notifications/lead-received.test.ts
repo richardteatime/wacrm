@@ -24,12 +24,13 @@ const FOREIGN_ADMIN_ID = 'be6f7a8b-9c0d-4e5f-8a6b-7c8d9e0f1a2b';
 const PIPELINE_ID = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
 const STAGE_NEW_ID = '2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e';
 
-const h = vi.hoisted(() => ({ runAutomations: vi.fn() }));
+const h = vi.hoisted(() => ({ runAutomations: vi.fn(), sendPush: vi.fn() }));
 
 vi.mock('@/lib/automations/engine', () => ({
   runAutomationsForTrigger: h.runAutomations,
   resumeAwaitingReply: h.runAutomations,
 }));
+vi.mock('@/lib/push/send', () => ({ sendPushToUsers: h.sendPush }));
 
 let db: FakeLeadDb;
 
@@ -78,6 +79,7 @@ function leadNotifications() {
 }
 
 beforeEach(() => {
+  h.sendPush.mockReset().mockResolvedValue({ status: 'sent', attempted: 0, delivered: 0, removed: 0, failed: 0 });
   db = new FakeLeadDb({ accountId: ACCOUNT_ID, ownerId: OWNER_ID });
   seedProfiles();
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -138,6 +140,26 @@ describe('notifyLeadReceived', () => {
     await notifyLeadReceived(client(), ACCOUNT_ID, row);
     expect(leadNotifications()).toHaveLength(2);
     expect(loggedText()).toBe('[]');
+  });
+
+  it('sends a generic push to the same owner/admin recipients after inserting alerts', async () => {
+    db.rawInsert('lead_intakes', {
+      id: 'lead-push-1',
+      account_id: ACCOUNT_ID,
+      external_id: 'lead-push-1',
+    });
+    await notifyLeadReceived(client(), ACCOUNT_ID, {
+      id: 'lead-push-1',
+      contact_id: 'contact-1',
+      segment: 'ecommerce',
+      name: 'Giulia Bianchi',
+    });
+
+    expect(h.sendPush).toHaveBeenCalledWith({
+      accountId: ACCOUNT_ID,
+      userIds: [OWNER_ID, ADMIN_ID],
+      kind: 'lead_received',
+    });
   });
 
   it('never throws on an insert failure and logs only a category', async () => {

@@ -152,6 +152,27 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // Service worker (public/sw.js): must be served as JavaScript and
+        // revalidated on every visit so a new version rolls out promptly.
+        // Listed after the generic cache rule so its Cache-Control wins.
+        // Restrictive CSP: the worker loads no other scripts.
+        source: "/sw.js",
+        headers: [
+          {
+            key: "Content-Type",
+            value: "application/javascript; charset=utf-8",
+          },
+          {
+            key: "Cache-Control",
+            value: "no-cache, no-store, must-revalidate",
+          },
+          {
+            key: "Content-Security-Policy",
+            value: "default-src 'self'; script-src 'self'",
+          },
+        ],
+      },
+      {
         // Security headers on every response, including /_next/static
         // assets (nosniff matters there) and /api/* (HSTS + referrer-
         // policy don't hurt).

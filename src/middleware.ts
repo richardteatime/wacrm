@@ -90,8 +90,11 @@ export async function middleware(request: NextRequest) {
   return supabaseResponse
 }
 
+// PWA assets are public and must load without a session (the browser
+// fetches the service worker, manifest and icons on its own): skip
+// /sw.js, /manifest.webmanifest and the generated /icon + /apple-icon.
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/((?!_next/static|_next/image|favicon.ico|sw\\.js$|manifest\\.webmanifest$|icon$|apple-icon$|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 }

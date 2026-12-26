@@ -2177,6 +2177,26 @@
         "document": "📄 문서",
         "location": "📍 위치",
         "template": "📋 템플릿"
+      },
+      "push": {
+        "title": "이 기기의 푸시 알림",
+        "description": "앱이 닫혀 있어도 새 리드가 도착하면 이 휴대폰이나 컴퓨터로 알림을 받습니다.",
+        "installHint": "팁: 브라우저 메뉴에서 wacrm을 앱으로 설치하면(\"앱 설치\" 또는 \"홈 화면에 추가\") 알림을 눌렀을 때 바로 열립니다.",
+        "iosInstall": "iPhone 또는 iPad(iOS 16.4+): Safari에서 이 페이지를 열고 공유를 누른 다음 \"홈 화면에 추가\"(Add to Home Screen)를 선택하세요. 새 아이콘으로 wacrm을 열고 여기서 푸시를 켜세요.",
+        "iosNeedsInstall": "iPhone에서는 wacrm을 홈 화면에 추가한 후에만 푸시 알림이 작동합니다.",
+        "unsupported": "이 브라우저는 푸시 알림을 지원하지 않습니다.",
+        "notConfigured": "서버에 푸시 알림이 아직 설정되지 않았습니다.",
+        "denied": "이 사이트의 알림이 차단되어 있습니다. 브라우저 또는 시스템 설정에서 허용한 후 다시 시도하세요.",
+        "permissionOnTap": "버튼을 누를 때만 브라우저가 권한을 요청합니다.",
+        "enable": "이 기기에서 푸시 켜기",
+        "disable": "이 기기에서 푸시 끄기",
+        "statusSubscribed": "이 기기에서 푸시 알림이 켜져 있습니다.",
+        "loading": "이 기기를 확인하는 중…",
+        "privacy": "알림에는 고객 이름이나 세부 정보가 포함되지 않습니다. 앱을 열어 확인하세요.",
+        "enabledToast": "푸시 알림이 켜졌습니다",
+        "disabledToast": "푸시 알림이 꺼졌습니다",
+        "subscribeFailed": "푸시 알림을 켤 수 없습니다",
+        "unsubscribeFailed": "푸시 알림을 끌 수 없습니다"
       }
     },
     "apiKeys": {
@@ -3091,6 +3111,10 @@
       "submitFailed": "템플릿을 제출하지 못했습니다.",
       "metaApiStatus": "Meta API 오류: {status}",
       "syncFailed": "템플릿을 동기화하지 못했습니다"
+    },
+    "push": {
+      "invalidSubscription": "잘못된 푸시 구독입니다",
+      "endpointInUse": "이 기기는 이미 다른 사용자에게 등록되어 있습니다"
     }
   },
   "LeadAds": {
@@ -3153,5 +3177,9 @@
       "load_failed": "Meta 연결을 불러올 수 없습니다.",
       "generic": "문제가 발생했습니다. 다시 시도하세요."
     }
+  },
+  "Push": {
+    "leadReceivedTitle": "새 리드 도착",
+    "leadReceivedBody": "wacrm을 열어 새 리드를 확인하세요."
   }
 }

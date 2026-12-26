@@ -2177,6 +2177,26 @@
         "document": "📄 Document",
         "location": "📍 Location",
         "template": "📋 Template"
+      },
+      "push": {
+        "title": "Push notifications on this device",
+        "description": "Get an alert on this phone or computer when a new lead arrives, even when the app is closed.",
+        "installHint": "Tip: install wacrm as an app from your browser menu (\"Install app\" or \"Add to Home Screen\") so alerts open it directly.",
+        "iosInstall": "On iPhone or iPad (iOS 16.4+): open this page in Safari, tap Share, then \"Add to Home Screen\". Open wacrm from the new icon and enable push here.",
+        "iosNeedsInstall": "On iPhone, push notifications only work after adding wacrm to the Home Screen.",
+        "unsupported": "This browser doesn't support push notifications.",
+        "notConfigured": "Push notifications are not configured on the server yet.",
+        "denied": "Notifications are blocked for this site. Allow them in your browser or system settings, then try again.",
+        "permissionOnTap": "Your browser asks for permission only when you tap the button.",
+        "enable": "Enable push on this device",
+        "disable": "Disable push on this device",
+        "statusSubscribed": "Push notifications are on for this device.",
+        "loading": "Checking this device…",
+        "privacy": "Alerts never include customer names or details — open the app to see them.",
+        "enabledToast": "Push notifications enabled",
+        "disabledToast": "Push notifications disabled",
+        "subscribeFailed": "Could not enable push notifications",
+        "unsubscribeFailed": "Could not disable push notifications"
       }
     },
     "apiKeys": {
@@ -3091,6 +3111,10 @@
       "submitFailed": "Failed to submit template.",
       "metaApiStatus": "Meta API error: {status}",
       "syncFailed": "Failed to sync templates"
+    },
+    "push": {
+      "invalidSubscription": "Invalid push subscription",
+      "endpointInUse": "This device is already registered to another user"
     }
   },
   "LeadAds": {
@@ -3153,5 +3177,9 @@
       "load_failed": "Could not load the Meta connection.",
       "generic": "Something went wrong. Try again."
     }
+  },
+  "Push": {
+    "leadReceivedTitle": "New lead received",
+    "leadReceivedBody": "Open wacrm to see the new lead."
   }
 }

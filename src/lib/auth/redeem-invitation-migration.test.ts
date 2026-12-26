@@ -13,6 +13,7 @@ const tablesWithoutDomainData = new Set([
   "profiles",
   "account_invitations",
   "member_presence",
+  "push_subscriptions",
   "pending_message_statuses",
 ]);
 

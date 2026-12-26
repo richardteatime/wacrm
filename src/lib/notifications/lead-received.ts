@@ -1,5 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { sendPushToUsers } from '@/lib/push/send';
+
 /** The intake fields a lead-arrival notification needs. */
 export interface LeadReceivedIntake {
   id: string;
@@ -67,7 +69,14 @@ export async function notifyLeadReceived(
       })),
       { onConflict: 'user_id,lead_intake_id', ignoreDuplicates: true }
     );
-    if (insertError) logFailure(stage);
+    if (insertError) return logFailure(stage);
+
+    // Standalone Node (Coolify) keeps the process alive after the response.
+    // Do not delay intake on the push provider; the payload is generic.
+    stage = 'push';
+    void sendPushToUsers({ accountId, userIds, kind: 'lead_received' }).catch(() =>
+      logFailure('push')
+    );
   } catch {
     logFailure(stage);
   }

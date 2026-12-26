@@ -2177,6 +2177,26 @@
         "document": "📄 Documento",
         "location": "📍 Localização",
         "template": "📋 Modelo"
+      },
+      "push": {
+        "title": "Notificações push neste dispositivo",
+        "description": "Receba um alerta neste celular ou computador quando chegar um novo lead, mesmo com o app fechado.",
+        "installHint": "Dica: instale o wacrm como app pelo menu do navegador (\"Instalar app\" ou \"Adicionar à Tela de Início\") para que os alertas o abram diretamente.",
+        "iosInstall": "No iPhone ou iPad (iOS 16.4+): abra esta página no Safari, toque em Compartilhar e depois em \"Adicionar à Tela de Início\" (Add to Home Screen). Abra o wacrm pelo novo ícone e ative o push aqui.",
+        "iosNeedsInstall": "No iPhone, as notificações push só funcionam depois de adicionar o wacrm à Tela de Início.",
+        "unsupported": "Este navegador não suporta notificações push.",
+        "notConfigured": "As notificações push ainda não estão configuradas no servidor.",
+        "denied": "As notificações estão bloqueadas para este site. Permita-as nas configurações do navegador ou do sistema e tente novamente.",
+        "permissionOnTap": "O navegador pede permissão apenas quando você toca no botão.",
+        "enable": "Ativar push neste dispositivo",
+        "disable": "Desativar push neste dispositivo",
+        "statusSubscribed": "As notificações push estão ativas neste dispositivo.",
+        "loading": "Verificando este dispositivo…",
+        "privacy": "Os alertas nunca incluem nomes ou dados de clientes — abra o app para vê-los.",
+        "enabledToast": "Notificações push ativadas",
+        "disabledToast": "Notificações push desativadas",
+        "subscribeFailed": "Não foi possível ativar as notificações push",
+        "unsubscribeFailed": "Não foi possível desativar as notificações push"
       }
     },
     "apiKeys": {
@@ -3091,6 +3111,10 @@
       "submitFailed": "Falha ao enviar o modelo.",
       "metaApiStatus": "Erro da API da Meta: {status}",
       "syncFailed": "Falha ao sincronizar os modelos"
+    },
+    "push": {
+      "invalidSubscription": "Assinatura push inválida",
+      "endpointInUse": "Este dispositivo já está registrado para outro usuário"
     }
   },
   "LeadAds": {
@@ -3153,5 +3177,9 @@
       "load_failed": "Não foi possível carregar a conexão com a Meta.",
       "generic": "Algo deu errado. Tente novamente."
     }
+  },
+  "Push": {
+    "leadReceivedTitle": "Novo lead recebido",
+    "leadReceivedBody": "Abra o wacrm para ver o novo lead."
   }
 }
