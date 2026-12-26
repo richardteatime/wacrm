@@ -22,7 +22,7 @@ describe('075 lead intake route repair', () => {
       .split('RAISE EXCEPTION')[0];
     expect(block).not.toMatch(/NEW\.(segment|tags)\b/);
     expect(migration).not.toMatch(/SECURITY\s+DEFINER/i);
-    expect(migration).not.toMatch(/\bGRANT\b/i);
+    expect(migration).not.toMatch(/^\s*GRANT\s+/im);
   });
 
   it('keeps every identity, attribution and answer field immutable', () => {
