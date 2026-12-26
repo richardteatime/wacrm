@@ -57,8 +57,8 @@ T5B | S1,S5,S9,S10 | parent | 8085dac | done | Dispatch segment-tag automations 
 T5C | S5,S9,S12,S13,S14 | worker + independent verifier | bbf2f2b | pending | Ship the VendiOra qualification flow template (welcome + 4 questions + budget buttons + booking handoff) and the per-segment welcome automation setup (approved Meta templates only). Code verified; Meta activation remains open.
 T5D | S1,S5 | parent | commit pending | pending | Block later follow-ups for booked, lost, and STOP.
 T5E | S9,S12,S15 | parent | commit pending | blocked | Recover the user-supplied VendiOra PDF assets and restore their WhatsApp delivery in the new flows. Blocked on the actual files; the legacy branch contains no PDF assets or automatic document sends.
-T4F | S1,S5,S8,S16 | worker + independent verifier | commit pending | in_progress | Restore real campaign-lead delivery into wacrm-test, backfill already-submitted Meta leads without sending welcome automations, and verify the received-leads view.
-T4G | S5,S8,S17 | parent | commit pending | pending | Show every stored Meta form answer and submission attribution on the lead/contact detail before sales contact.
+T4F | S1,S5,S8,S16 | worker + independent verifier | 66f2c66,a324df9,725fd0f | done | Restore real campaign-lead delivery into wacrm-test, backfill already-submitted Meta leads without sending welcome automations, and verify the received-leads view.
+T4G | S5,S8,S17 | worker + independent verifier | 4d57c5a | done | Show every stored Meta form answer and submission attribution on the lead/contact detail before sales contact.
 T4H | S18 | worker + independent verifier | commit pending | in_progress | Add admin-only direct user creation with email/password and role, immediately active without invite or confirmation email.
 T6 | S1,S2,S5 | parent | commit pending | pending | Port only the essential VendiOra playbooks and integrations selected for the test scope.
 T7 | S1,S2,S3,S5 | parent + independent verifier | commit pending | pending | Run synthetic end-to-end, reliability, and performance verification and produce a cutover-readiness report.
@@ -125,6 +125,10 @@ The campaign is live. Port the basic automations with the legacy VendiOra messag
 
 L27: perfetto venivano mandati anche dei file in pdf puoi recupare anche quelli e rimettere tutto com'era?
 Recover the PDF files sent by the legacy VendiOra automation and restore document delivery in the new wacrm flow, keeping the improved official Meta Cloud API architecture and rewritten copy already approved.
+
+L38: T4H code verification found no blockers: 2299 tests, clean typecheck/lint, admin guard/rate limit/validation, no existing-user attach, password-safe logs, atomic RPC and ordered compensation. Disposable-Postgres 074 probe then passed: fresh user attached as admin, profile moved, personal account deleted, authenticated EXECUTE denied, stale user rejected, owner rejected, repeat attach rejected. Live migration/deploy remains.
+
+L37: T4F live closure: 075 application initially reported success but the function was unchanged because chunked writes raced. Reapplied synchronously; psql returned CREATE FUNCTION/ALTER FUNCTION/REVOKE and prosrc contains current_user. Backfill then returned duplicates=4 failed=0 twice. Received leads UI shows all four real contacts as ecommerce, each with its `Lead ecommerce · <name>` deal. No automation is configured and no WhatsApp send occurred. T4G live answer readback also passed for every contact.
 
 L36: Migration 075 disposable-Postgres probe passed with LC_ALL=C: baseline 071 rejected the service_role repair; after 075 service_role changed segment/tags successfully, authenticated update failed, service_role form_id and answers changes failed, and an invalid segment failed the CHECK. Independent static review found no blockers; database behavior is now observed. 074/T4H remains a separate candidate.
 
