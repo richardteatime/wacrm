@@ -170,7 +170,8 @@ const h = vi.hoisted(() => ({
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({ from: (table: string) => h.db.from(table) }),
 }));
-// Tripwires: lead intake must never start automations or send WhatsApp.
+// Tripwires: lead intake only dispatches segment-tag automations and
+// never calls the WhatsApp API directly.
 vi.mock('@/lib/automations/engine', () => ({
   runAutomationsForTrigger: h.runAutomations,
   resumeAwaitingReply: h.runAutomations,
@@ -430,7 +431,8 @@ describe('POST /api/meta/leadgen/webhook — leadgen events', () => {
       },
     });
     expect(JSON.stringify(intake.raw_payload)).not.toContain(PAGE_TOKEN);
-    expect(h.runAutomations).not.toHaveBeenCalled();
+    expect(h.runAutomations).toHaveBeenCalledTimes(1);
+    expect(h.runAutomations.mock.calls[0][0].triggerType).toBe('tag_added');
     expect(h.sendWhatsApp).not.toHaveBeenCalled();
     expectNoSecretsLogged();
   });
@@ -677,7 +679,7 @@ describe('POST /api/meta/leadgen/webhook — Graph failures and retries', () => 
     });
     expect(graphCalls().map((u) => new URL(u).pathname)).toEqual(['/v22.0/5002']);
     expect(h.db.counts()).toMatchObject({ lead_intakes: 3, contacts: 2, deals: 0, messages: 0 });
-    expect(h.runAutomations).not.toHaveBeenCalled();
+    expect(h.runAutomations).toHaveBeenCalledTimes(2);
     expect(h.sendWhatsApp).not.toHaveBeenCalled();
     for (const url of graphCalls()) expect(url).not.toMatch(/messages/);
   });

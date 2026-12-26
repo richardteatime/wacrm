@@ -3,8 +3,8 @@ import { canonKey } from './intake';
 // Deterministic form → segment/tag routing for the migration test.
 // Form IDs and answers are SYNTHETIC test configuration (see
 // docs/migration-test-scope.md); real form IDs replace them once the
-// business mapping is approved. Routing only applies tags: deals and
-// WhatsApp sends belong to T5.
+// business mapping is approved. Routing applies the tags; the
+// `segment:*` tag starts the segment welcome automation (T5).
 
 interface AnswerRule {
   /** Canonical answer field name, e.g. "punto_di_partenza". */

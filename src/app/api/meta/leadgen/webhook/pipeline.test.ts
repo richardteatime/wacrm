@@ -105,7 +105,6 @@ beforeEach(() => {
 
 afterEach(() => {
   expect(h.db.tables.messages).toHaveLength(0);
-  expect(h.runAutomations).not.toHaveBeenCalled();
   expect(h.sendWhatsApp).not.toHaveBeenCalled();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -176,6 +175,30 @@ describe('POST /api/meta/leadgen/webhook — automatic pipeline deal', () => {
     expect(h.db.counts()).toEqual(before);
     expect(h.db.insertAttempts.length).toBe(attempts);
     expect(graphCalls()).toBe(callsBefore);
+  });
+
+  it('dispatches tag_added on the segment tag once, and not on a retried delivery', async () => {
+    const res = await post(delivery('1001'));
+
+    expect(res.status).toBe(200);
+    expect(h.runAutomations).toHaveBeenCalledTimes(1);
+    const call = h.runAutomations.mock.calls[0][0];
+    expect(call.accountId).toBe(ACCOUNT_ID);
+    expect(call.triggerType).toBe('tag_added');
+    expect(call.contactId).toBe(h.db.tables.contacts[0].id);
+    expect(call.context.tag_id).toBe(
+      h.db.tables.tags.find((t) => t.name === 'segment:ecommerce')?.id
+    );
+    expect(call.context.tag_id).toBeDefined();
+
+    h.runAutomations.mockClear();
+    const before = h.db.counts();
+    const retry = await post(delivery('1001'));
+
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toEqual(ok({ duplicates: 1 }));
+    expect(h.runAutomations).not.toHaveBeenCalled();
+    expect(h.db.counts()).toEqual(before);
   });
 
   it('asks for a retry when the deal write fails, then repairs the deal without a Graph call', async () => {

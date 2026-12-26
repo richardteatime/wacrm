@@ -22,7 +22,8 @@ const h = vi.hoisted(() => ({
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({ from: (table: string) => h.db.from(table) }),
 }));
-// Tripwires: this slice must never start automations or send WhatsApp.
+// Tripwires: intake dispatches only segment-tag automations and never
+// calls the WhatsApp API directly.
 vi.mock('@/lib/automations/engine', () => ({
   runAutomationsForTrigger: h.runAutomations,
   resumeAwaitingReply: h.runAutomations,
@@ -81,7 +82,6 @@ beforeEach(() => {
 
 afterEach(() => {
   expect(h.db.tables.messages).toHaveLength(0);
-  expect(h.runAutomations).not.toHaveBeenCalled();
   expect(h.sendWhatsApp).not.toHaveBeenCalled();
   expect(fetchSpy).not.toHaveBeenCalled();
   vi.unstubAllEnvs();
@@ -299,6 +299,45 @@ describe('POST /api/leads/intake — automatic pipeline deal', () => {
     expect(await again.json()).toEqual(body);
     expect(h.db.counts()).toEqual(before);
     expect(h.db.insertAttempts.length).toBe(attemptsBefore);
+  });
+
+  it('dispatches tag_added only for the segment tag of a new intake', async () => {
+    const res = await post(lead);
+
+    expect(res.status).toBe(201);
+    expect(h.runAutomations).toHaveBeenCalledTimes(1);
+    const call = h.runAutomations.mock.calls[0][0];
+    expect(call.accountId).toBe(ACCOUNT_ID);
+    expect(call.triggerType).toBe('tag_added');
+    expect(call.contactId).toBe(h.db.tables.contacts[0].id);
+    expect(call.context.tag_id).toBe(
+      h.db.tables.tags.find((t) => t.name === 'segment:ecommerce')?.id
+    );
+    expect(call.context.tag_id).toBeDefined();
+    expect(h.db.counts()).toMatchObject({ messages: 0 });
+  });
+
+  it('does not dispatch again on an exact retry', async () => {
+    await post(lead);
+    h.runAutomations.mockClear();
+    const before = h.db.counts();
+
+    const res = await post(lead);
+
+    expect(res.status).toBe(200);
+    expect(h.runAutomations).not.toHaveBeenCalled();
+    expect(h.db.counts()).toEqual(before);
+  });
+
+  it('dispatches nothing for an email-only lead', async () => {
+    const res = await post({
+      leadgen_id: '5005',
+      form_id: 'synthetic-form-ecommerce',
+      field_data: [{ name: 'email', values: ['solo@example.test'] }],
+    });
+
+    expect(res.status).toBe(201);
+    expect(h.runAutomations).not.toHaveBeenCalled();
   });
 
   it('policy: a new lead id for an existing phone adds a second deal on the same contact', async () => {

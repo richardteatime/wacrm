@@ -11,8 +11,9 @@
 // and the stored result. Records intake + contact + routing tags. With
 // LEAD_PIPELINE_ID + LEAD_PIPELINE_STAGE_NEW_ID configured (both UUIDs,
 // else fail closed), it also ensures exactly one deal per intake with a
-// contact and returns `deal_id`. No message is sent and no automation
-// is started here.
+// contact and returns `deal_id`. A new intake dispatches `tag_added` on
+// its `segment:*` tag only, so segment welcome automations can run.
+// No WhatsApp API call is made here; sends belong to those automations.
 // ============================================================
 
 import { supabaseAdmin } from '@/lib/automations/admin-client';

@@ -44,3 +44,6 @@ next-env.d.ts
 
 # supabase
 supabase/.temp/
+
+# AppleDouble files from exFAT/network volumes
+._*

@@ -278,7 +278,11 @@ describe('POST leadgen with stored configurations', () => {
     expect(await res.json()).toMatchObject({ ok: true, ingested: 1 });
     expect(h.db.tables.deals).toHaveLength(0);
     expect(h.db.tables.messages).toHaveLength(0);
-    expect(h.runAutomations).not.toHaveBeenCalled();
+    expect(h.runAutomations).toHaveBeenCalledTimes(1);
+    expect(h.runAutomations.mock.calls[0][0]).toMatchObject({
+      accountId: STORED_ACCOUNT,
+      triggerType: 'tag_added',
+    });
     expect(h.sendWhatsApp).not.toHaveBeenCalled();
   });
 

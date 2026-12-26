@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { findOrCreateContact, resolveAuditUserId } from '@/lib/api/v1/contacts';
 import { isUniqueViolation } from '@/lib/contacts/dedupe';
 import { resolveImportTagIds } from '@/lib/contacts/resolve-import-tags';
+import { addContactTagAndDispatch } from '@/lib/contacts/tag-events';
 import { addContactTagIfAbsent } from '@/lib/contacts/tag-write';
 
 import type { NormalizedLead } from './intake';
@@ -95,8 +96,11 @@ export async function resumeIngestedLead(
 
 /**
  * Apply routing tags with the shared tag resolver (case-insensitive,
- * created when missing) and the idempotent join writer. Deliberately
- * does NOT dispatch `tag_added` automations: sending is T5 scope.
+ * created when missing). Only the `segment:*` tag dispatches `tag_added`,
+ * so a welcome automation fires exactly once per contact+segment, on the
+ * first intake that attaches it. `form:*` tags never start automations,
+ * and no automation fires for a segment with no welcome automation
+ * configured (e.g. sito).
  */
 async function applyTags(
   db: SupabaseClient,
@@ -114,7 +118,11 @@ async function applyTags(
   for (const name of tagNames) {
     const tagId = tagIdByKey.get(name.trim().toLowerCase());
     if (!tagId) throw new Error(`lead intake tag could not be resolved: ${name}`);
-    await addContactTagIfAbsent(db, { accountId, contactId, tagId });
+    if (name.trim().toLowerCase().startsWith('segment:')) {
+      await addContactTagAndDispatch({ db, accountId, contactId, tagId });
+    } else {
+      await addContactTagIfAbsent(db, { accountId, contactId, tagId });
+    }
   }
 }
 
