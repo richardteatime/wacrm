@@ -59,7 +59,7 @@ T5D | S1,S5 | parent | commit pending | pending | Block later follow-ups for boo
 T5E | S9,S12,S15 | parent | commit pending | blocked | Recover the user-supplied VendiOra PDF assets and restore their WhatsApp delivery in the new flows. Blocked on the actual files; the legacy branch contains no PDF assets or automatic document sends.
 T4F | S1,S5,S8,S16 | worker + independent verifier | 66f2c66,a324df9,725fd0f | done | Restore real campaign-lead delivery into wacrm-test, backfill already-submitted Meta leads without sending welcome automations, and verify the received-leads view.
 T4G | S5,S8,S17 | worker + independent verifier | 4d57c5a | done | Show every stored Meta form answer and submission attribution on the lead/contact detail before sales contact.
-T4H | S18 | worker + independent verifier | commit pending | in_progress | Add admin-only direct user creation with email/password and role, immediately active without invite or confirmation email.
+T4H | S18 | worker + independent verifier | 9011e22 | in_progress | Add admin-only direct user creation with email/password and role, immediately active without invite or confirmation email. Migration applied; live UI/user verification remains.
 T6 | S1,S2,S5 | parent | commit pending | pending | Port only the essential VendiOra playbooks and integrations selected for the test scope.
 T7 | S1,S2,S3,S5 | parent + independent verifier | commit pending | pending | Run synthetic end-to-end, reliability, and performance verification and produce a cutover-readiness report.
 
@@ -125,6 +125,10 @@ The campaign is live. Port the basic automations with the legacy VendiOra messag
 
 L27: perfetto venivano mandati anche dei file in pdf puoi recupare anche quelli e rimettere tutto com'era?
 Recover the PDF files sent by the legacy VendiOra automation and restore document delivery in the new wacrm flow, keeping the improved official Meta Cloud API architecture and rewritten copy already approved.
+
+L40: Deployment `nd6jyahkswyvcsjo4tiqjuoa` finished. Settings → Team members now shows Create member beside Invite member. Live dialog verified with email, password, optional full name and Admin selected; copy explicitly says no invitation/confirmation email and immediate login. No real account was created by the agent because the user supplies the new credentials. T4H remains open only for the user's first real creation/login confirmation.
+
+L39: Applied 074 to wacrm-test with synchronized per-UUID task execution: CREATE FUNCTION/ALTER FUNCTION/REVOKE/GRANT and prosecdef=true. Committed and pushed 9011e22, queued deployment `nd6jyahkswyvcsjo4tiqjuoa`. Native review START unavailable (`candidate-owner-preparation-failed`, no lineage/retry); independent code and disposable-DB verification passed. Temporary migration task removed after application.
 
 L38: T4H code verification found no blockers: 2299 tests, clean typecheck/lint, admin guard/rate limit/validation, no existing-user attach, password-safe logs, atomic RPC and ordered compensation. Disposable-Postgres 074 probe then passed: fresh user attached as admin, profile moved, personal account deleted, authenticated EXECUTE denied, stale user rejected, owner rejected, repeat attach rejected. Live migration/deploy remains.
 
