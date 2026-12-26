@@ -1,3 +1,5 @@
+import { timingSafeEqual } from 'node:crypto';
+
 import { NextResponse } from 'next/server';
 
 import { isUuid } from '@/lib/api/v1/pagination';
@@ -11,9 +13,14 @@ import {
 } from '@/lib/leads/meta-leadgen';
 import { readLeadPipelineConfig, type LeadPipelineConfig } from '@/lib/leads/pipeline';
 import { leadAdsFailure, withAdminLeadAdsConfig } from '@/lib/meta-lead-ads/api';
+import {
+  LeadAdsConfigUnreadableError,
+  loadAccountLeadAdsConfig,
+  type StoredLeadAdsConfig,
+} from '@/lib/meta-lead-ads/config';
 import { fetchFormLeads, fetchLeadgenForms } from '@/lib/meta-lead-ads/graph';
 
-// POST /api/meta/lead-ads/backfill — admin only (T4F). Records Meta Lead
+// POST /api/meta/lead-ads/backfill — admin or cron secret (T4F). Records Meta Lead
 // Ads leads submitted while the Page was not subscribed to `leadgen`.
 //
 // Body: optional JSON `{}` or `{ "form_id": "<numeric id>" }`. Without a
@@ -29,6 +36,14 @@ import { fetchFormLeads, fetchLeadgenForms } from '@/lib/meta-lead-ads/graph';
 // intake was recorded `unrouted` is re-routed when its form now has a
 // route (tags linked without dispatch; backfill-only). Processing is sequential to bound Graph/DB load.
 // A Graph failure answers 502 with a category (withAdminLeadAdsConfig).
+//
+// Scheduled reconcile (S16): a request carrying `x-cron-secret` is the
+// Coolify cron instead of a browser admin. The header is compared with
+// AUTOMATION_CRON_SECRET in constant time (unset -> 503, mismatch -> 401,
+// both before any DB or Graph access) and the stored config of
+// LEAD_INTAKE_ACCOUNT_ID is used (missing/invalid -> 404 not_configured).
+// Everything after authentication is the same runBackfill as the admin
+// path, so cron leads also never dispatch automations or WhatsApp.
 
 const LOG = '[api/meta/lead-ads/backfill]';
 const META_ID = /^\d{1,32}$/;
@@ -127,39 +142,92 @@ async function backfillLead(
   }
 }
 
-export async function POST(request: Request) {
-  return withAdminLeadAdsConfig(async (config) => {
-    const parsed = await parseBody(request);
-    if (!parsed.ok) return leadAdsFailure(parsed.error, 400);
+/** The shared backfill once the caller and its account config are known. */
+async function runBackfill(request: Request, config: StoredLeadAdsConfig): Promise<Response> {
+  const parsed = await parseBody(request);
+  if (!parsed.ok) return leadAdsFailure(parsed.error, 400);
 
-    const pipelineSetting = readLeadPipelineConfig(process.env);
-    if (!pipelineSetting.ok) return leadAdsFailure('pipeline_not_configured', 503);
-    // Same rule as the webhook: the env pipeline belongs to the env account.
-    // Compared directly: readMetaLeadgenConfig also needs META_* webhook
-    // env, absent when the credentials are stored through the UI.
-    const envAccountId = (process.env.LEAD_INTAKE_ACCOUNT_ID ?? '').trim();
-    const pipeline =
-      isUuid(envAccountId) && envAccountId === config.accountId ? pipelineSetting.pipeline : null;
+  const pipelineSetting = readLeadPipelineConfig(process.env);
+  if (!pipelineSetting.ok) return leadAdsFailure('pipeline_not_configured', 503);
+  // Same rule as the webhook: the env pipeline belongs to the env account.
+  // Compared directly: readMetaLeadgenConfig also needs META_* webhook
+  // env, absent when the credentials are stored through the UI.
+  const envAccountId = (process.env.LEAD_INTAKE_ACCOUNT_ID ?? '').trim();
+  const pipeline =
+    isUuid(envAccountId) && envAccountId === config.accountId ? pipelineSetting.pipeline : null;
 
-    const forms: FormTarget[] = parsed.formId
-      ? [{ id: parsed.formId, name: null }]
-      : (await fetchLeadgenForms(config.pageId, config.pageAccessToken))
-          .filter((form) => form.status === 'ACTIVE')
-          .map((form) => ({ id: form.id, name: form.name }));
+  const forms: FormTarget[] = parsed.formId
+    ? [{ id: parsed.formId, name: null }]
+    : (await fetchLeadgenForms(config.pageId, config.pageAccessToken))
+        .filter((form) => form.status === 'ACTIVE')
+        .map((form) => ({ id: form.id, name: form.name }));
 
-    const totals = emptyCounts();
-    const perForm: (FormTarget & Counts)[] = [];
-    for (const form of forms) {
-      const leads = await fetchFormLeads(form.id, config.pageAccessToken);
-      const counts = emptyCounts();
-      counts.received = leads.length;
-      for (const graphLead of leads) {
-        addOutcome(counts, await backfillLead(config.accountId, config.pageId, form, graphLead, pipeline));
-      }
-      perForm.push({ ...form, ...counts });
-      for (const key of Object.keys(totals) as (keyof Counts)[]) totals[key] += counts[key];
+  const totals = emptyCounts();
+  const perForm: (FormTarget & Counts)[] = [];
+  for (const form of forms) {
+    const leads = await fetchFormLeads(form.id, config.pageAccessToken);
+    const counts = emptyCounts();
+    counts.received = leads.length;
+    for (const graphLead of leads) {
+      addOutcome(counts, await backfillLead(config.accountId, config.pageId, form, graphLead, pipeline));
     }
+    perForm.push({ ...form, ...counts });
+    for (const key of Object.keys(totals) as (keyof Counts)[]) totals[key] += counts[key];
+  }
 
-    return NextResponse.json({ ok: true, forms: perForm, ...totals });
-  });
+  return NextResponse.json({ ok: true, forms: perForm, ...totals });
+}
+
+/** Constant-time check of the cron header; null when it is accepted. */
+function cronAuthFailure(supplied: string): Response | null {
+  const expected = process.env.AUTOMATION_CRON_SECRET;
+  if (!expected) return leadAdsFailure('cron_not_configured', 503);
+  const suppliedBuf = Buffer.from(supplied);
+  const expectedBuf = Buffer.from(expected);
+  if (suppliedBuf.length !== expectedBuf.length || !timingSafeEqual(suppliedBuf, expectedBuf)) {
+    return leadAdsFailure('unauthorized', 401);
+  }
+  return null;
+}
+
+/**
+ * Cron counterpart of withAdminLeadAdsConfig: the LEAD_INTAKE_ACCOUNT_ID
+ * stored config instead of the session account, same error categories.
+ */
+async function withCronLeadAdsConfig(
+  run: (config: StoredLeadAdsConfig) => Promise<Response>
+): Promise<Response> {
+  const accountId = (process.env.LEAD_INTAKE_ACCOUNT_ID ?? '').trim();
+  if (!isUuid(accountId)) return leadAdsFailure('not_configured', 404);
+
+  let config: StoredLeadAdsConfig | null;
+  try {
+    config = await loadAccountLeadAdsConfig(supabaseAdmin(), accountId);
+  } catch (err) {
+    if (err instanceof LeadAdsConfigUnreadableError) {
+      console.error(`${LOG} cron config_unreadable`);
+      return leadAdsFailure('config_unreadable', 500);
+    }
+    console.error(`${LOG} cron config lookup failed`);
+    return leadAdsFailure('load_failed', 500);
+  }
+  if (!config) return leadAdsFailure('not_configured', 404);
+
+  try {
+    return await run(config);
+  } catch (err) {
+    const kind = err instanceof GraphLeadError ? err.kind : 'load_failed';
+    console.error(`${LOG} cron request failed: ${kind}`);
+    return leadAdsFailure(kind, err instanceof GraphLeadError ? 502 : 500);
+  }
+}
+
+export async function POST(request: Request) {
+  const cronSecret = request.headers.get('x-cron-secret');
+  if (cronSecret !== null) {
+    const failure = cronAuthFailure(cronSecret);
+    if (failure) return failure;
+    return withCronLeadAdsConfig((config) => runBackfill(request, config));
+  }
+  return withAdminLeadAdsConfig((config) => runBackfill(request, config));
 }

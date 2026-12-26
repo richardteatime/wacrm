@@ -23,7 +23,8 @@ const PAGE_TOKEN = 'synthetic-page-token-abcdefghijkl';
 const VERIFY_TOKEN = 'synthetic-verify-token-0123456789';
 const ENV_PAGE_TOKEN = 'env-page-access-token-abcdef';
 const ENV_SECRET = 'env-leadgen-app-secret';
-const SECRETS = [APP_SECRET, PAGE_TOKEN, VERIFY_TOKEN, ENV_PAGE_TOKEN, ENV_SECRET];
+const CRON_SECRET = 'synthetic-cron-secret-0123456789';
+const SECRETS = [APP_SECRET, PAGE_TOKEN, VERIFY_TOKEN, ENV_PAGE_TOKEN, ENV_SECRET, CRON_SECRET];
 
 const admin: FakeUser = { id: 'user-admin', accountId: ACCOUNT, role: 'admin' };
 const agent: FakeUser = { id: 'user-agent', accountId: ACCOUNT, role: 'agent' };
@@ -61,6 +62,17 @@ function backfill(body?: unknown, raw?: string) {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
+    })
+  );
+}
+
+/** The scheduled (Coolify) call: shared secret header, no session. */
+function cronBackfill(secret: string, body?: unknown) {
+  return POST(
+    new Request(URL_BACKFILL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-cron-secret': secret },
+      body: body === undefined ? undefined : JSON.stringify(body),
     })
   );
 }
@@ -153,6 +165,7 @@ beforeEach(() => {
   vi.stubEnv('LEAD_PIPELINE_ID', PIPELINE_ID);
   vi.stubEnv('LEAD_PIPELINE_STAGE_NEW_ID', STAGE_NEW_ID);
   vi.stubEnv('META_API_VERSION', 'v22.0');
+  vi.stubEnv('AUTOMATION_CRON_SECRET', CRON_SECRET);
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://supabase.invalid');
   vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'service-role-test');
   fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
@@ -589,5 +602,160 @@ describe('POST /api/meta/lead-ads/backfill — Graph paging and failures', () =>
     expectNoSecrets(text);
     expect(graphUrls()).toHaveLength(1);
     expect(h.db.insertAttempts).toEqual([]);
+  });
+});
+
+describe('POST /api/meta/lead-ads/backfill — scheduled cron secret (S16)', () => {
+  beforeEach(() => {
+    // The scheduler has no browser session.
+    h.user = null;
+  });
+
+  function expectNoWork(before: ReturnType<FakeLeadDb['counts']>) {
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(h.db.insertAttempts).toEqual([]);
+    expect(h.db.updateAttempts).toEqual([]);
+    expect(h.db.deleteAttempts).toEqual([]);
+    expect(h.db.counts()).toEqual(before);
+    expect(h.runAutomations).not.toHaveBeenCalled();
+  }
+
+  it.each([
+    ['a wrong secret of the same length', CRON_SECRET.replace(/.$/, 'X')],
+    ['a shorter secret', 'nope'],
+    ['an empty secret', ''],
+  ])('answers 401 for %s with no Graph call and no write', async (_label, secret) => {
+    const before = h.db.counts();
+    const res = await cronBackfill(secret, {});
+    const text = await res.text();
+    expect(res.status).toBe(401);
+    expect(JSON.parse(text)).toEqual({ ok: false, error: 'unauthorized' });
+    expectNoSecrets(text);
+    expectNoSecrets(loggedText());
+    expectNoWork(before);
+  });
+
+  it('answers 401 for a wrong secret even with an admin session', async () => {
+    h.user = admin;
+    const before = h.db.counts();
+    const res = await cronBackfill('wrong-secret', {});
+    expect(res.status).toBe(401);
+    expectNoWork(before);
+  });
+
+  it('answers 503 when AUTOMATION_CRON_SECRET is not configured', async () => {
+    vi.stubEnv('AUTOMATION_CRON_SECRET', '');
+    const before = h.db.counts();
+    const res = await cronBackfill(CRON_SECRET, {});
+    const text = await res.text();
+    expect(res.status).toBe(503);
+    expect(JSON.parse(text)).toEqual({ ok: false, error: 'cron_not_configured' });
+    expectNoSecrets(text);
+    expectNoWork(before);
+  });
+
+  it('ingests a new lead for the env account with {} and no automation or WhatsApp', async () => {
+    const res = await cronBackfill(CRON_SECRET, {});
+    const text = await res.text();
+    expect(res.status).toBe(200);
+    expect(JSON.parse(text)).toEqual({
+      ok: true,
+      forms: [
+        {
+          id: FORM_ID,
+          name: 'VENDIORA – Lead Qualification – V1',
+          ...totals({ received: 1, ingested: 1 }),
+        },
+      ],
+      ...totals({ received: 1, ingested: 1 }),
+    });
+    expectNoSecrets(text);
+    expectNoSecrets(loggedText());
+    for (const call of fetchSpy.mock.calls as [string, RequestInit][]) {
+      expect((call[1].headers as Record<string, string>).authorization).toBe(`Bearer ${PAGE_TOKEN}`);
+    }
+    expect(h.db.tables.lead_intakes).toHaveLength(1);
+    expect(h.db.tables.lead_intakes[0]).toMatchObject({ account_id: ACCOUNT, external_id: '2001' });
+    expect(h.db.tables.contacts).toHaveLength(1);
+    expect(h.db.tables.deals).toHaveLength(1);
+    expect(h.db.tables.deals[0]).toMatchObject({ pipeline_id: PIPELINE_ID, stage_id: STAGE_NEW_ID });
+    expect(h.runAutomations).not.toHaveBeenCalled();
+  });
+
+  it('accepts an empty body like the admin path', async () => {
+    const res = await cronBackfill(CRON_SECRET);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, ingested: 1 });
+  });
+
+  it('is duplicate-only on rerun and leaves every table unchanged', async () => {
+    expect((await cronBackfill(CRON_SECRET, {})).status).toBe(200);
+    const before = h.db.counts();
+    const attempts = h.db.insertAttempts.length;
+
+    const res = await cronBackfill(CRON_SECRET, {});
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      ok: true,
+      forms: [
+        {
+          id: FORM_ID,
+          name: 'VENDIORA – Lead Qualification – V1',
+          ...totals({ received: 1, duplicates: 1 }),
+        },
+      ],
+      ...totals({ received: 1, duplicates: 1 }),
+    });
+    expect(h.db.counts()).toEqual(before);
+    expect(h.db.insertAttempts.length).toBe(attempts);
+    expect(h.runAutomations).not.toHaveBeenCalled();
+  });
+
+  it('treats a lead already backfilled by an admin as a duplicate', async () => {
+    h.user = admin;
+    expect((await backfill({})).status).toBe(200);
+    h.user = null;
+    const res = await cronBackfill(CRON_SECRET, {});
+    expect(await res.json()).toMatchObject({ ok: true, ...totals({ received: 1, duplicates: 1 }) });
+  });
+
+  it.each([
+    ['no LEAD_INTAKE_ACCOUNT_ID', ''],
+    ['an invalid LEAD_INTAKE_ACCOUNT_ID', 'not-a-uuid'],
+    ['an account without a saved config', '9b8c7d6e-5f4a-4b3c-8d2e-1f0a9b8c7d6e'],
+  ])('answers 404 not_configured for %s with no Graph call', async (_label, envAccount) => {
+    vi.stubEnv('LEAD_INTAKE_ACCOUNT_ID', envAccount);
+    const before = h.db.counts();
+    const res = await cronBackfill(CRON_SECRET, {});
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ ok: false, error: 'not_configured' });
+    expectNoWork(before);
+  });
+
+  it('rejects an invalid form_id with 400 like the admin path', async () => {
+    const res = await cronBackfill(CRON_SECRET, { form_id: '../me/accounts' });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ ok: false, error: 'invalid_form_id' });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('answers 502 with a category on a Graph failure', async () => {
+    graph[`/${FORM_ID}/leads`] = { status: 400, body: { error: { message: `bad ${PAGE_TOKEN}` } } };
+    const res = await cronBackfill(CRON_SECRET, {});
+    const text = await res.text();
+    expect(res.status).toBe(502);
+    expect(JSON.parse(text)).toEqual({ ok: false, error: 'graph_error' });
+    expectNoSecrets(text);
+    expectNoSecrets(loggedText());
+    expect(h.db.insertAttempts).toEqual([]);
+  });
+
+  it('leaves the admin path unchanged when no cron header is sent', async () => {
+    vi.stubEnv('AUTOMATION_CRON_SECRET', '');
+    expect((await backfill({})).status).toBe(401);
+    h.user = admin;
+    const res = await backfill({});
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, ingested: 1 });
   });
 });
