@@ -235,6 +235,11 @@ export async function POST(request: Request) {
       );
     }
     if (Array.isArray(existing) && existing.length > 0) {
+      const existingUserId = (existing[0] as { user_id?: unknown })?.user_id;
+      logFailure(
+        'email_precheck_duplicate',
+        typeof existingUserId === 'string' ? existingUserId : null,
+      );
       return NextResponse.json(
         { error: t("account.members.emailExists") },
         { status: 409 },
@@ -251,6 +256,7 @@ export async function POST(request: Request) {
     if (createError) {
       if (isDuplicateAuthError(createError)) {
         // Never attach or delete an existing user.
+        logFailure('auth_duplicate', null, createError);
         return NextResponse.json(
           { error: t("account.members.emailExists") },
           { status: 409 },
