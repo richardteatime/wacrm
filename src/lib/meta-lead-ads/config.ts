@@ -14,7 +14,7 @@ export const LEAD_ADS_TABLE = 'meta_lead_ads_configs';
 /** Columns a browser may see (column-granted to `authenticated`). */
 export const PUBLIC_CONFIG_COLUMNS = 'app_id, page_id, page_name, created_at, updated_at';
 const SECRET_COLUMNS =
-  'account_id, page_id, app_secret_encrypted, page_access_token_encrypted, verify_token_encrypted';
+  'account_id, app_id, page_id, app_secret_encrypted, page_access_token_encrypted, verify_token_encrypted';
 
 const LOG = '[meta-lead-ads]';
 const META_ID = /^\d{1,32}$/;
@@ -89,6 +89,7 @@ export function leadAdsWriteColumns(input: LeadAdsSaveInput): Record<string, str
 /** A stored configuration with decrypted secrets. Server-side only. */
 export interface StoredLeadAdsConfig {
   accountId: string;
+  appId: string;
   pageId: string;
   appSecret: string;
   pageAccessToken: string;
@@ -97,6 +98,7 @@ export interface StoredLeadAdsConfig {
 
 interface SecretRow {
   account_id: string;
+  app_id: string;
   page_id: string;
   app_secret_encrypted: string;
   page_access_token_encrypted: string;
@@ -114,6 +116,7 @@ function decryptRow(row: SecretRow): StoredLeadAdsConfig {
   try {
     return {
       accountId: row.account_id,
+      appId: row.app_id,
       pageId: row.page_id,
       appSecret: decrypt(row.app_secret_encrypted),
       pageAccessToken: decrypt(row.page_access_token_encrypted),

@@ -104,3 +104,65 @@ export async function subscribePageToLeadgen(pageId: string, accessToken: string
   );
   if (data.success !== true) throw new GraphLeadError('graph_invalid');
 }
+
+/** Read-only, sanitized app subscriptions for the activation safety check. */
+export async function fetchAppSubscriptions(
+  appId: string,
+  appSecret: string
+): Promise<{ object: unknown; callback_url: unknown; active: unknown; fields: unknown }[]> {
+  const appToken = `${appId}|${appSecret}`;
+  const data = await graphGetJson(`${encodeURIComponent(appId)}/subscriptions`, {}, appToken);
+  if (!Array.isArray(data.data)) throw new GraphLeadError('graph_invalid');
+  return data.data.map((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      throw new GraphLeadError('graph_invalid');
+    }
+    const sub = item as Record<string, unknown>;
+    return {
+      object: sub.object,
+      callback_url: sub.callback_url,
+      active: sub.active,
+      fields: sub.fields,
+    };
+  });
+}
+
+/** One `GET /{app_id}/subscriptions` entry, narrowed to what matters. */
+function isLeadgenPageSubscription(item: unknown, callbackUrl: string): boolean {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) throw new GraphLeadError('graph_invalid');
+  const sub = item as Record<string, unknown>;
+  if (sub.object !== 'page' || sub.active !== true || sub.callback_url !== callbackUrl) return false;
+  if (!Array.isArray(sub.fields)) return false;
+  return sub.fields.some((field) => {
+    if (field === 'leadgen') return true;
+    return !!field && typeof field === 'object' && (field as Record<string, unknown>).name === 'leadgen';
+  });
+}
+
+/**
+ * Ensure the app-level webhook subscription Meta needs before it delivers
+ * any Page's `leadgen` events: `GET /{app_id}/subscriptions` and, unless an
+ * active `page` subscription with this callback and the `leadgen` field
+ * exists, `POST /{app_id}/subscriptions` (object=page, fields=leadgen,
+ * callback_url, verify_token). The app access token `${appId}|${appSecret}`
+ * is built here and travels only in the Bearer header; it is never logged
+ * or returned. Errors are GraphLeadError categories.
+ */
+export async function ensureAppLeadgenSubscription(
+  appId: string,
+  appSecret: string,
+  callbackUrl: string,
+  verifyToken: string
+): Promise<void> {
+  const appToken = `${appId}|${appSecret}`;
+  const path = `${encodeURIComponent(appId)}/subscriptions`;
+  const data = await graphGetJson(path, {}, appToken);
+  if (!Array.isArray(data.data)) throw new GraphLeadError('graph_invalid');
+  if (data.data.some((item) => isLeadgenPageSubscription(item, callbackUrl))) return;
+  const created = await graphPostJson(
+    path,
+    { object: 'page', fields: 'leadgen', callback_url: callbackUrl, verify_token: verifyToken },
+    appToken
+  );
+  if (created.success !== true) throw new GraphLeadError('graph_invalid');
+}

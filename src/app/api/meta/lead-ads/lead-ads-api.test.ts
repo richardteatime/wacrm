@@ -14,6 +14,10 @@ const APP_SECRET = 'synthetic-app-secret-0123456789';
 const PAGE_TOKEN = 'synthetic-page-token-abcdefghijkl';
 const VERIFY_TOKEN = 'synthetic-verify-token-0123456789';
 const SECRETS = [APP_SECRET, PAGE_TOKEN, VERIFY_TOKEN];
+const APP_ID = '1234567890';
+const APP_TOKEN = `${APP_ID}|${APP_SECRET}`;
+const CALLBACK_URL = 'https://crm.test/api/meta/leadgen/webhook';
+const APP_SUBS = `/${APP_ID}/subscriptions`;
 
 const admin: FakeUser = { id: 'user-admin', accountId: ACCOUNT_A, role: 'admin' };
 const agent: FakeUser = { id: 'user-agent', accountId: ACCOUNT_A, role: 'agent' };
@@ -36,6 +40,7 @@ vi.mock('@supabase/supabase-js', () => ({
 import { GET as getConfig, POST as saveConfig } from './config/route';
 import { GET as getForms } from './forms/route';
 import { GET as getSubmissions } from './submissions/route';
+import { GET as getAppSubscription } from './app-subscription/route';
 import { POST as testConnection } from './test/route';
 
 const BASE = 'https://crm.test/api/meta/lead-ads';
@@ -48,6 +53,10 @@ function save(body: unknown) {
       body: JSON.stringify(body),
     })
   );
+}
+
+function runTest() {
+  return testConnection(new Request(`${BASE}/test`, { method: 'POST' }));
 }
 
 const validInput = {
@@ -98,9 +107,11 @@ beforeEach(() => {
   vi.stubEnv('META_API_VERSION', 'v22.0');
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://supabase.invalid');
   vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'service-role-test');
-  fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+  fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = new URL(String(input));
-    const reply = graph[url.pathname.replace(/^\/v22\.0/, '')];
+    const path = url.pathname.replace(/^\/v22\.0/, '');
+    // `METHOD /path` replies win over method-agnostic `/path` replies.
+    const reply = graph[`${init?.method ?? 'GET'} ${path}`] ?? graph[path];
     if (reply === undefined) throw new Error('unexpected fetch');
     if ('status' in reply && 'body' in reply) {
       return Response.json(reply.body, { status: reply.status as number });
@@ -264,38 +275,102 @@ describe('GET /api/meta/lead-ads/config', () => {
   });
 });
 
+describe('GET /api/meta/lead-ads/app-subscription — read-only activation check', () => {
+  it('rejects non-admin callers without a Graph call', async () => {
+    seedConfig();
+    h.user = agent;
+    const res = await getAppSubscription();
+    expect(res.status).toBe(403);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('returns only sanitized subscription fields with the app token in the Bearer header', async () => {
+    seedConfig();
+    graph[APP_SUBS] = {
+      data: [{
+        object: 'page',
+        callback_url: 'https://old.example/hook',
+        active: true,
+        fields: ['leadgen'],
+        access_token: APP_SECRET,
+      }],
+    };
+    const res = await getAppSubscription();
+    const { text, json } = await readText(res);
+    expect(res.status).toBe(200);
+    expect(json).toEqual({
+      ok: true,
+      subscriptions: [{
+        object: 'page',
+        callback_url: 'https://old.example/hook',
+        active: true,
+        fields: ['leadgen'],
+      }],
+    });
+    expectNoSecrets(text);
+    const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+    expect(url).not.toContain(APP_SECRET);
+    expect((init.headers as Record<string, string>).authorization).toBe(
+      `Bearer ${APP_ID}|${APP_SECRET}`
+    );
+  });
+});
+
 describe('POST /api/meta/lead-ads/test — connection test', () => {
   it.each([
     ['unauthenticated', null, 401],
     ['agent', agent, 403],
+    ['viewer', viewer, 403],
   ])('rejects an %s caller without calling Graph', async (_label, user, status) => {
     seedConfig();
     h.user = user;
-    const res = await testConnection();
+    const res = await runTest();
     expect(res.status).toBe(status);
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it('answers 404 not_configured without a saved config', async () => {
-    const res = await testConnection();
+    const res = await runTest();
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ ok: false, error: 'not_configured' });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  function activeAppSubscription(extra: Record<string, unknown> = {}) {
+    return {
+      object: 'page',
+      callback_url: CALLBACK_URL,
+      active: true,
+      fields: [{ name: 'leadgen', version: 'v22.0' }],
+      ...extra,
+    };
+  }
+
+  function calls() {
+    return (fetchSpy.mock.calls as [string, RequestInit][]).map(([url, init]) => ({
+      url,
+      parsed: new URL(url),
+      method: init.method,
+      authorization: (init.headers as Record<string, string>).authorization,
+    }));
+  }
+
   it('reads the page with the stored token in the Bearer header and stores its name', async () => {
     seedConfig();
     graph['/1122334455'] = { id: '1122334455', name: 'Synthetic Page' };
     graph['/1122334455/subscribed_apps'] = { success: true };
-    const res = await testConnection();
+    graph[`GET ${APP_SUBS}`] = { data: [activeAppSubscription()] };
+    const res = await runTest();
     const { text, json } = await readText(res);
     expect(res.status).toBe(200);
     expect(json).toEqual({
       ok: true,
       page: { id: '1122334455', name: 'Synthetic Page' },
       subscribed: true,
+      app_webhook: true,
     });
     expectNoSecrets(text);
+    expect(text).not.toContain(APP_TOKEN);
 
     const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
     const parsed = new URL(url);
@@ -311,14 +386,161 @@ describe('POST /api/meta/lead-ads/test — connection test', () => {
     seedConfig();
     graph['/1122334455'] = { id: '1122334455', name: 'Synthetic Page' };
     graph['/1122334455/subscribed_apps'] = { success: true };
-    await testConnection();
+    graph[`GET ${APP_SUBS}`] = { data: [activeAppSubscription()] };
+    await runTest();
     const [url, init] = fetchSpy.mock.calls[1] as [string, RequestInit];
     const parsed = new URL(url);
     expect(parsed.pathname).toBe('/v22.0/1122334455/subscribed_apps');
     expect(parsed.searchParams.get('subscribed_fields')).toBe('leadgen');
+    expect([...parsed.searchParams.keys()]).toEqual(['subscribed_fields']);
     expect(init.method).toBe('POST');
     expect(url).not.toContain(PAGE_TOKEN);
     expect((init.headers as Record<string, string>).authorization).toBe(`Bearer ${PAGE_TOKEN}`);
+  });
+
+  it('creates the missing app webhook subscription with the app token in the Bearer header only', async () => {
+    seedConfig();
+    graph['/1122334455'] = { id: '1122334455', name: 'Synthetic Page' };
+    graph['/1122334455/subscribed_apps'] = { success: true };
+    graph[`GET ${APP_SUBS}`] = { data: [] };
+    graph[`POST ${APP_SUBS}`] = { success: true };
+    const res = await runTest();
+    const { text, json } = await readText(res);
+    expect(res.status).toBe(200);
+    expect(json).toEqual({
+      ok: true,
+      page: { id: '1122334455', name: 'Synthetic Page' },
+      subscribed: true,
+      app_webhook: true,
+    });
+    expectNoSecrets(text);
+    expect(text).not.toContain(APP_TOKEN);
+
+    const all = calls();
+    expect(all.map((c) => `${c.method} ${c.parsed.pathname}`)).toEqual([
+      'GET /v22.0/1122334455',
+      'POST /v22.0/1122334455/subscribed_apps',
+      `GET /v22.0${APP_SUBS}`,
+      `POST /v22.0${APP_SUBS}`,
+    ]);
+    const [, , list, create] = all;
+    expect([...list.parsed.searchParams.keys()]).toEqual([]);
+    expect(list.authorization).toBe(`Bearer ${APP_TOKEN}`);
+    expect(create.authorization).toBe(`Bearer ${APP_TOKEN}`);
+    expect(Object.fromEntries(create.parsed.searchParams)).toEqual({
+      object: 'page',
+      fields: 'leadgen',
+      callback_url: CALLBACK_URL,
+      verify_token: VERIFY_TOKEN,
+    });
+    for (const c of [list, create]) {
+      expect(c.url).not.toContain(APP_SECRET);
+      expect(c.url).not.toContain(PAGE_TOKEN);
+    }
+    expect(list.url).not.toContain(VERIFY_TOKEN);
+    expectNoSecrets(loggedText());
+    expect(loggedText()).not.toContain(APP_TOKEN);
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ['another callback', { callback_url: 'https://old.example/api/meta/leadgen/webhook' }],
+    ['an inactive subscription', { active: false }],
+    ['no leadgen field', { fields: [{ name: 'feed', version: 'v22.0' }] }],
+    ['another object', { object: 'user' }],
+  ])('creates the app webhook subscription when the existing one has %s', async (_label, patch) => {
+    seedConfig();
+    graph['/1122334455'] = { id: '1122334455', name: 'Synthetic Page' };
+    graph['/1122334455/subscribed_apps'] = { success: true };
+    graph[`GET ${APP_SUBS}`] = { data: [activeAppSubscription(patch)] };
+    graph[`POST ${APP_SUBS}`] = { success: true };
+    const res = await runTest();
+    expect(res.status).toBe(200);
+    expect((await res.json()).app_webhook).toBe(true);
+    const create = calls()[3];
+    expect(`${create.method} ${create.parsed.pathname}`).toBe(`POST /v22.0${APP_SUBS}`);
+    expect(create.parsed.searchParams.get('callback_url')).toBe(CALLBACK_URL);
+  });
+
+  it('accepts an already-correct active app subscription without a POST', async () => {
+    seedConfig();
+    graph['/1122334455'] = { id: '1122334455', name: 'Synthetic Page' };
+    graph['/1122334455/subscribed_apps'] = { success: true };
+    graph[`GET ${APP_SUBS}`] = {
+      data: [
+        activeAppSubscription({ object: 'user', callback_url: 'https://other.example/hook' }),
+        activeAppSubscription({ fields: [{ name: 'feed' }, { name: 'leadgen', version: 'v22.0' }] }),
+      ],
+    };
+    const res = await runTest();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      ok: true,
+      page: { id: '1122334455', name: 'Synthetic Page' },
+      subscribed: true,
+      app_webhook: true,
+    });
+    expect(calls().map((c) => `${c.method} ${c.parsed.pathname}`)).toEqual([
+      'GET /v22.0/1122334455',
+      'POST /v22.0/1122334455/subscribed_apps',
+      `GET /v22.0${APP_SUBS}`,
+    ]);
+    expect(calls()[2].authorization).toBe(`Bearer ${APP_TOKEN}`);
+  });
+
+  it('derives the callback origin from the request URL', async () => {
+    seedConfig();
+    graph['/1122334455'] = { id: '1122334455', name: 'Synthetic Page' };
+    graph['/1122334455/subscribed_apps'] = { success: true };
+    graph[`GET ${APP_SUBS}`] = { data: [activeAppSubscription()] };
+    graph[`POST ${APP_SUBS}`] = { success: true };
+    const res = await testConnection(
+      new Request('https://crm.other.test/api/meta/lead-ads/test', { method: 'POST' })
+    );
+    expect(res.status).toBe(200);
+    expect(calls()[3].parsed.searchParams.get('callback_url')).toBe(
+      'https://crm.other.test/api/meta/leadgen/webhook'
+    );
+  });
+
+  it('prefers NEXT_PUBLIC_SITE_URL over the request origin behind a proxy', async () => {
+    seedConfig();
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://wacrm-test.app.easlydev.online/');
+    graph['/1122334455'] = { id: '1122334455', name: 'Synthetic Page' };
+    graph['/1122334455/subscribed_apps'] = { success: true };
+    graph[`GET ${APP_SUBS}`] = { data: [] };
+    graph[`POST ${APP_SUBS}`] = { success: true };
+    const res = await testConnection(
+      new Request('http://localhost:3000/api/meta/lead-ads/test', { method: 'POST' })
+    );
+    expect(res.status).toBe(200);
+    expect(calls()[3].parsed.searchParams.get('callback_url')).toBe(
+      'https://wacrm-test.app.easlydev.online/api/meta/leadgen/webhook'
+    );
+  });
+
+  it.each<[string, GraphReply | null, GraphReply | null, string]>([
+    ['Meta refuses the subscription list', { status: 403, body: { error: { message: `no ${APP_TOKEN}` } } }, null, 'graph_error'],
+    ['the subscription list is malformed', { data: 'nope' }, null, 'graph_invalid'],
+    ['Meta refuses the app subscription', { data: [] }, { status: 400, body: { error: { message: `bad ${VERIFY_TOKEN} ${APP_SECRET}` } } }, 'graph_error'],
+    ['the app subscription answers without success', { data: [] }, { success: false }, 'graph_invalid'],
+  ])('answers 502 with a category when %s', async (_label, list, create, error) => {
+    seedConfig();
+    graph['/1122334455'] = { id: '1122334455', name: 'Synthetic Page' };
+    graph['/1122334455/subscribed_apps'] = { success: true };
+    if (list) graph[`GET ${APP_SUBS}`] = list;
+    if (create) graph[`POST ${APP_SUBS}`] = create;
+    const res = await runTest();
+    const { text, json } = await readText(res);
+    expect(res.status).toBe(502);
+    expect(json).toEqual({ ok: false, error });
+    expectNoSecrets(text);
+    expect(text).not.toContain(APP_TOKEN);
+    expectNoSecrets(loggedText());
+    expect(loggedText()).not.toContain(APP_TOKEN);
+    expect(calls().map((c) => `${c.method} ${c.parsed.pathname}`).slice(0, 2)).toEqual([
+      'GET /v22.0/1122334455',
+      'POST /v22.0/1122334455/subscribed_apps',
+    ]);
   });
 
   it.each<[string, GraphReply, string]>([
@@ -328,12 +550,13 @@ describe('POST /api/meta/lead-ads/test — connection test', () => {
     seedConfig();
     graph['/1122334455'] = { id: '1122334455', name: 'Synthetic Page' };
     graph['/1122334455/subscribed_apps'] = reply;
-    const res = await testConnection();
+    const res = await runTest();
     const { text, json } = await readText(res);
     expect(res.status).toBe(502);
     expect(json).toEqual({ ok: false, error });
     expectNoSecrets(text);
     expectNoSecrets(loggedText());
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
   it.each<[string, GraphReply, string]>([
@@ -342,7 +565,7 @@ describe('POST /api/meta/lead-ads/test — connection test', () => {
   ])('answers 502 with a category when %s', async (_label, reply, error) => {
     seedConfig();
     graph['/1122334455'] = reply;
-    const res = await testConnection();
+    const res = await runTest();
     const { text, json } = await readText(res);
     expect(res.status).toBe(502);
     expect(json).toEqual({ ok: false, error });
