@@ -39,6 +39,14 @@ export interface SendButtonsNodeConfig {
   /** Optional header / footer lines around the buttons. */
   header_text?: string;
   footer_text?: string;
+  /**
+   * Optional `flow_runs.vars` key. When set, the `reply_id` of the tapped
+   * button is stored under this key in the same optimistic claim that
+   * advances the run, so downstream nodes and handoff notes can
+   * interpolate it as `{{vars.<capture_var>}}`. Omit it and a tap only
+   * routes, leaving vars untouched.
+   */
+  capture_var?: string;
   /** 1-3 buttons; Meta cap enforced in meta-api validation. */
   buttons: Array<{
     /** Stable id sent back by Meta when this button is tapped. */

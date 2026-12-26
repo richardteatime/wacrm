@@ -26,6 +26,14 @@ S10: "ma lo sai tu come verrano mandati i messaggi whatsapp abbiamo usato wacrm 
 
 S11: welcome-automation choice: "Benvenuto immediato" (Messaggio appena entra un lead dalla campagna)
 
+S12: "ecco il token analizza bene nel crm vecchio la sezione di vendiora come funzionava il tutto e prendi i messaggi usati ma rifalli molto meglio qui con le automazioni e i flow"
+
+S13: architecture choice: "Sì, benvenuto + qualifica" — approved Meta welcome template (automation on the segment tag) + qualification flow starting on the lead's first inbound reply.
+
+S14: copy choice: "Sì, usa le tue riscritture" — rewritten Italian copy, budget question with buttons; booking link is the {{booking_link}} placeholder for now.
+
+S15: "perfetto venivano mandati anche dei file in pdf puoi recupare anche quelli e rimettere tutto com'era?"
+
 ## Tasks
 
 T1 | S1,S2 | parent | 02772e0 | done | Verify the imported wacrm baseline, path-safe tests, and migration specification.
@@ -40,8 +48,9 @@ T4E | S1,S5,S8 | parent | n/a | blocked | Enter real Meta credentials in the new
 T5 | S1,S2,S5,S6 | parent | commit pending | blocked | Implement the approved lightweight sales pipeline and segmented WhatsApp automation using official Meta constraints.
 T5A | S6 | parent + independent verifier | n/a | dropped | Choose an official WhatsApp number strategy that preserves existing conversations before any Cloud API registration.
 T5B | S1,S5,S9,S10 | parent + independent verifier | commit pending | pending | Dispatch segment-tag automations on new lead intake, with idempotent retries and no WhatsApp send for sito.
-T5C | S5,S9 | parent | commit pending | blocked | Register the basic VendiOra welcome automations per segment (approved Meta templates only). Blocked on the legacy message texts.
+T5C | S5,S9,S12,S13,S14 | parent | commit pending | pending | Ship the VendiOra qualification flow template (welcome + 4 questions + budget buttons + booking handoff) and the per-segment welcome automation setup (approved Meta templates only).
 T5D | S1,S5 | parent | commit pending | pending | Block later follow-ups for booked, lost, and STOP.
+T5E | S9,S12,S15 | parent | commit pending | blocked | Recover the user-supplied VendiOra PDF assets and restore their WhatsApp delivery in the new flows. Blocked on the actual files; the legacy branch contains no PDF assets or automatic document sends.
 T6 | S1,S2,S5 | parent | commit pending | pending | Port only the essential VendiOra playbooks and integrations selected for the test scope.
 T7 | S1,S2,S3,S5 | parent + independent verifier | commit pending | pending | Run synthetic end-to-end, reliability, and performance verification and produce a cutover-readiness report.
 
@@ -99,7 +108,13 @@ L23: T4D code adds authenticated `/lead-ads`, encrypted account/page configurati
 
 L24: T4D commit `370bf69` published; migration 073 applied successfully; deployment `r5xnhtu3sr6e5b042tnakdrp` finished. Browser `/lead-ads` verification passed: sidebar Lead Ads link, App ID/Page ID/App Secret/Page Access Token/Verify Token fields, callback, disabled test action before save, Meta forms section, and Received leads table with both synthetic leads, attribution, contacts, segments, and linked pipeline deal. UI is functional. Real Meta credentials/forms/delivery remain unverified and are split into T4E, waiting for the user to paste credentials directly into the CRM page.
 
+
+L25: Gap found before T4E: the connector never subscribed the Page to the app (`POST /{page_id}/subscribed_apps?subscribed_fields=leadgen`), so Meta would not deliver real leads. "Test connection" is now "Test and activate": it reads the Page and then subscribes it to `leadgen` with the stored Page token (Bearer header, category-only errors). 4 new route tests; 120 focused tests passed in a clean Linux install, TypeScript and ESLint clean. Not committed or deployed yet. Meta Pages visible via the official Meta connector: VendiOra `1416080518260473`, Vendioraonline `1494272853775018`. Credentials remain user-entered in the CRM page.
+
 L26: allora ho lanciato la campagna ma voglio che in questo crm ci siano le automazioni basi con i messaggi che gia avevo nella versione vecchia del crm di vendiora che il progetto è sempre su coolify
 The campaign is live. Port the basic automations with the legacy VendiOra messages into wacrm. Channel question answered by the user: wacrm already sends through the official Meta WhatsApp Cloud API, no channel choice is needed. First-flow choice: immediate welcome only; follow-ups, stop-on-reply, and appointment recovery were not selected. Legacy-text access chosen: Coolify MCP token, not yet supplied.
 
-L25: Gap found before T4E: the connector never subscribed the Page to the app (`POST /{page_id}/subscribed_apps?subscribed_fields=leadgen`), so Meta would not deliver real leads. "Test connection" is now "Test and activate": it reads the Page and then subscribes it to `leadgen` with the stored Page token (Bearer header, category-only errors). 4 new route tests; 120 focused tests passed in a clean Linux install, TypeScript and ESLint clean. Not committed or deployed yet. Meta Pages visible via the official Meta connector: VendiOra `1416080518260473`, Vendioraonline `1494272853775018`. Credentials remain user-entered in the CRM page.
+L27: perfetto venivano mandati anche dei file in pdf puoi recupare anche quelli e rimettere tutto com'era?
+Recover the PDF files sent by the legacy VendiOra automation and restore document delivery in the new wacrm flow, keeping the improved official Meta Cloud API architecture and rewritten copy already approved.
+
+L28: Legacy PDF investigation on `/tmp/crm-wa` at `1b3140b`: `wa-gateway/server.mjs` exposes `/send-document`, but no CRM code calls it; no `.pdf` assets exist in the branch. Contracts and quotes are print-ready HTML opened manually, not WhatsApp attachments. The user answered "te li do dopo": T5E waits for the real PDF files; no legacy send position can be inferred.

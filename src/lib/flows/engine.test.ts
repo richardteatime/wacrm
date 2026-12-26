@@ -94,9 +94,10 @@ import {
   isTerminal,
   evaluateConditionPredicate,
 } from "./engine";
-import type {
-  engineSendInteractiveButtons,
-  engineSendInteractiveList,
+import {
+  engineSendText,
+  type engineSendInteractiveButtons,
+  type engineSendInteractiveList,
 } from "./meta-send";
 import type { ParsedInbound } from "./types";
 
@@ -624,5 +625,121 @@ describe("send_buttons / send_list interpolate {{vars.*}} (#553)", () => {
         }),
       }),
     );
+  });
+});
+
+// ============================================================
+// send_buttons capture_var — a tapped button's reply_id is stored in
+// run.vars so later nodes (and the handoff note) can interpolate it.
+// ============================================================
+
+function budgetNodes(captureVar: string | undefined) {
+  return [
+    {
+      id: "b1",
+      flow_id: "flow-1",
+      node_key: "ask_budget",
+      node_type: "send_buttons",
+      config: {
+        text: "Budget?",
+        ...(captureVar ? { capture_var: captureVar } : {}),
+        buttons: [
+          { reply_id: "basso", title: "Low", next_node_key: "closing" },
+          { reply_id: "alto", title: "High", next_node_key: "closing" },
+        ],
+      },
+    },
+    {
+      id: "b2",
+      flow_id: "flow-1",
+      node_key: "closing",
+      node_type: "send_message",
+      config: { text: "Budget: {{vars.budget}}", next_node_key: "handoff" },
+    },
+    {
+      id: "b3",
+      flow_id: "flow-1",
+      node_key: "handoff",
+      node_type: "handoff",
+      config: {
+        note: "prodotto={{vars.prodotto}}, budget={{vars.budget}}",
+      },
+    },
+  ];
+}
+
+function tap(reply_id: string): ParsedInbound {
+  return {
+    kind: "interactive_reply",
+    reply_id,
+    reply_title: reply_id,
+    meta_message_id: `m-tap-${reply_id}`,
+  };
+}
+
+describe("send_buttons capture_var", () => {
+  beforeEach(() => {
+    h.state.activeRuns = [
+      { ...RUN, current_node_key: "ask_budget", vars: { prodotto: "Scarpe" } },
+    ];
+    h.state.flows = [FLOW];
+    h.state.events = [];
+    h.state.updates = [];
+  });
+
+  it("stores the tapped reply_id in run.vars within the reply claim and exposes it downstream", async () => {
+    h.state.nodes = budgetNodes("budget");
+
+    const result = await dispatch(tap("basso"));
+
+    expect(result).toMatchObject({ consumed: true, outcome: "handed_off" });
+    // The capture rides on the same optimistic claim that moves the run.
+    const claim = h.state.updates.find(
+      (u) => u.table === "flow_runs" && u.row.current_node_key === "closing",
+    );
+    expect(claim?.row).toMatchObject({
+      transition_seq: 1,
+      vars: { prodotto: "Scarpe", budget: "basso" },
+    });
+    expect(h.state.events).toContainEqual(
+      expect.objectContaining({
+        event_type: "reply_received",
+        node_key: "ask_budget",
+        payload: expect.objectContaining({ reply_id: "basso" }),
+      }),
+    );
+    expect(vi.mocked(engineSendText).mock.calls[0][0].text).toBe(
+      "Budget: basso",
+    );
+    expect(h.state.events).toContainEqual(
+      expect.objectContaining({
+        event_type: "handoff",
+        node_key: "handoff",
+        payload: expect.objectContaining({
+          note: "prodotto=Scarpe, budget=basso",
+        }),
+      }),
+    );
+  });
+
+  it("without capture_var a tap advances exactly as before and leaves vars untouched", async () => {
+    h.state.nodes = budgetNodes(undefined);
+
+    const result = await dispatch(tap("alto"));
+
+    expect(result).toMatchObject({ consumed: true, outcome: "handed_off" });
+    const claim = h.state.updates.find(
+      (u) => u.table === "flow_runs" && u.row.current_node_key === "closing",
+    );
+    expect(claim?.row).toMatchObject({ transition_seq: 1, reprompt_count: 0 });
+    expect(claim?.row).not.toHaveProperty("vars");
+    expect(h.state.events).toContainEqual(
+      expect.objectContaining({
+        event_type: "reply_received",
+        node_key: "ask_budget",
+        payload: expect.objectContaining({ reply_id: "alto" }),
+      }),
+    );
+    expect(vi.mocked(engineSendText).mock.calls[0][0].text).toBe("Budget: ");
   });
 });

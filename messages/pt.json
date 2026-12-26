@@ -2596,6 +2596,19 @@
       "askEmail": "Obrigado, {name}! Qual é o seu e-mail profissional?",
       "askCompany": "Quase lá — qual é o nome da sua empresa?",
       "handoffNote": "Novo lead — nome={name}, e-mail={email}, empresa={company}."
+    },
+    "vendiora_qualifica": {
+      "name": "Qualificação VendiOra",
+      "description": "Começa na primeira resposta do lead, faz quatro perguntas de qualificação (produto, experiência online, orçamento com botões, prazo), compartilha o link de agendamento e transfere para vendas com as respostas. As mensagens ao cliente são em italiano. Substitua {bookingLink} pelo link de agendamento real antes de ativar.",
+      "askProduct": "Ottimo, partiamo. *Cosa vendi o cosa vorresti vendere?* Due righe bastano: prodotto, a chi si rivolge, a che punto sei.",
+      "askExperience": "*Hai già venduto online?* Anche solo qualche ordine conta.",
+      "askBudget": "*Quanto puoi investire per partire*, tra percorso e pubblicità?",
+      "budgetLow": "Meno di 2.000 €",
+      "budgetMedium": "2.000–5.000 €",
+      "budgetHigh": "Oltre 5.000 €",
+      "askTiming": "*Entro quando vorresti essere online?*",
+      "closing": "Perfetto, ho tutto. Il prossimo passo è una *call conoscitiva gratuita* con Leonardo: vediamo se e come possiamo aiutarti, senza impegno. Prenota qui 👉 {bookingLink}\n\nSe preferisci, scrivimi quando sei libero e ti ricontattiamo noi.",
+      "handoffNote": "Nuovo lead VendiOra qualificato — Prodotto: {product} | Esperienza online: {experience} | Budget: {budget} | Tempistiche: {timing}"
     }
   },
   "LibErrors": {

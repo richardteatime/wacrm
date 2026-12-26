@@ -1,7 +1,7 @@
 /**
  * Starter flow templates.
  *
- * Three pre-canned flows users can clone with one click instead of
+ * Pre-canned flows users can clone with one click instead of
  * building from scratch. Each template is a plain JS object describing
  * the same shape `/api/flows` PUT accepts — name, trigger config,
  * entry_node_id, fallback_policy, nodes[] — keyed by a stable
@@ -298,6 +298,108 @@ const LEAD_CAPTURE: FlowTemplate = {
 };
 
 // ============================================================
+// 4. VendiOra qualification — the lead's first reply starts four
+// questions, then the booking handoff. Customer copy is Italian by
+// design: this is a VendiOra sales flow, not generic UI copy.
+// {{booking_link}} is a deliberate placeholder: replace it in the
+// cloned draft before activating the flow.
+// ============================================================
+const VENDIORA_QUALIFICA: FlowTemplate = {
+  slug: "vendiora_qualifica",
+  name: t("vendiora_qualifica.name"),
+  description: t("vendiora_qualifica.description", {
+    bookingLink: "{{booking_link}}",
+  }),
+  icon: "UserPlus",
+  trigger_type: "first_inbound_message",
+  trigger_config: {},
+  entry_node_id: "start",
+  nodes: [
+    {
+      node_key: "start",
+      node_type: "start",
+      config: { next_node_key: "ask_prodotto" },
+    },
+    {
+      node_key: "ask_prodotto",
+      node_type: "collect_input",
+      config: {
+        prompt_text: t("vendiora_qualifica.askProduct"),
+        var_key: "prodotto",
+        next_node_key: "ask_esperienza",
+      } as CollectInputNodeConfig,
+    },
+    {
+      node_key: "ask_esperienza",
+      node_type: "collect_input",
+      config: {
+        prompt_text: t("vendiora_qualifica.askExperience"),
+        var_key: "esperienza",
+        next_node_key: "ask_budget",
+      } as CollectInputNodeConfig,
+    },
+    {
+      node_key: "ask_budget",
+      node_type: "send_buttons",
+      // capture_var stores the tapped reply_id (basso/medio/alto) in
+      // vars.budget on the same claim that advances the run.
+      config: {
+        text: t("vendiora_qualifica.askBudget"),
+        capture_var: "budget",
+        buttons: [
+          {
+            reply_id: "basso",
+            title: t("vendiora_qualifica.budgetLow"),
+            next_node_key: "ask_tempistiche",
+          },
+          {
+            reply_id: "medio",
+            title: t("vendiora_qualifica.budgetMedium"),
+            next_node_key: "ask_tempistiche",
+          },
+          {
+            reply_id: "alto",
+            title: t("vendiora_qualifica.budgetHigh"),
+            next_node_key: "ask_tempistiche",
+          },
+        ],
+      } as SendButtonsNodeConfig,
+    },
+    {
+      node_key: "ask_tempistiche",
+      node_type: "collect_input",
+      config: {
+        prompt_text: t("vendiora_qualifica.askTiming"),
+        var_key: "tempistiche",
+        next_node_key: "closing",
+      } as CollectInputNodeConfig,
+    },
+    {
+      node_key: "closing",
+      node_type: "send_message",
+      config: {
+        text: t("vendiora_qualifica.closing", {
+          bookingLink: "{{booking_link}}",
+        }),
+        next_node_key: "handoff",
+      } as SendMessageNodeConfig,
+    },
+    {
+      node_key: "handoff",
+      node_type: "handoff",
+      config: {
+        note: t("vendiora_qualifica.handoffNote", {
+          product: "{{vars.prodotto}}",
+          experience: "{{vars.esperienza}}",
+          budget: "{{vars.budget}}",
+          timing: "{{vars.tempistiche}}",
+        }),
+      } as HandoffNodeConfig,
+    },
+  ],
+};
+
+// ============================================================
 // Registry
 // ============================================================
 
@@ -305,6 +407,7 @@ const TEMPLATES: Record<string, FlowTemplate> = {
   welcome_menu: WELCOME_MENU,
   faq_bot: FAQ_BOT,
   lead_capture: LEAD_CAPTURE,
+  vendiora_qualifica: VENDIORA_QUALIFICA,
 };
 
 export function getFlowTemplate(slug: string): FlowTemplate | null {

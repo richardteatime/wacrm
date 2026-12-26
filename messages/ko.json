@@ -2596,6 +2596,19 @@
       "askEmail": "감사합니다, {name}님! 업무용 이메일 주소를 알려주세요.",
       "askCompany": "거의 끝났습니다 — 회사 이름이 무엇인가요?",
       "handoffNote": "신규 리드 — 이름={name}, 이메일={email}, 회사={company}."
+    },
+    "vendiora_qualifica": {
+      "name": "VendiOra 리드 검증",
+      "description": "리드의 첫 답장에서 시작해 네 가지 검증 질문(제품, 온라인 판매 경험, 버튼으로 고르는 예산, 일정)을 묻고, 예약 링크를 공유한 뒤 답변과 함께 영업팀에 넘깁니다. 고객 메시지는 이탈리아어입니다. 활성화하기 전에 {bookingLink}를 실제 예약 링크로 바꾸세요.",
+      "askProduct": "Ottimo, partiamo. *Cosa vendi o cosa vorresti vendere?* Due righe bastano: prodotto, a chi si rivolge, a che punto sei.",
+      "askExperience": "*Hai già venduto online?* Anche solo qualche ordine conta.",
+      "askBudget": "*Quanto puoi investire per partire*, tra percorso e pubblicità?",
+      "budgetLow": "Meno di 2.000 €",
+      "budgetMedium": "2.000–5.000 €",
+      "budgetHigh": "Oltre 5.000 €",
+      "askTiming": "*Entro quando vorresti essere online?*",
+      "closing": "Perfetto, ho tutto. Il prossimo passo è una *call conoscitiva gratuita* con Leonardo: vediamo se e come possiamo aiutarti, senza impegno. Prenota qui 👉 {bookingLink}\n\nSe preferisci, scrivimi quando sei libero e ti ricontattiamo noi.",
+      "handoffNote": "Nuovo lead VendiOra qualificato — Prodotto: {product} | Esperienza online: {experience} | Budget: {budget} | Tempistiche: {timing}"
     }
   },
   "LibErrors": {

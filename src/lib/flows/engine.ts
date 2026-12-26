@@ -509,8 +509,11 @@ async function executeHandoff(
       .update(convUpdate)
       .eq("id", run.conversation_id);
   }
+  // The note is an internal summary for the agent; interpolate it so a
+  // `{{vars.X}}` captured earlier in the run (collect_input or a
+  // send_buttons capture_var) shows its value, not the placeholder.
   await logEvent(db, run.id, "handoff", node.node_key, {
-    note: cfg.note ?? null,
+    note: cfg.note ? interpolateVars(cfg.note, run.vars) : null,
     assigned_to: cfg.assign_to ?? null,
   });
   await endRun(db, run.id, "handed_off", "handoff_node");
@@ -1094,12 +1097,21 @@ async function handleReplyForActiveRun(
   //
   // Everything else falls through to the fallback policy below.
   let matched: string | null = null;
+  // Set only when a send_buttons node with `capture_var` matched a tap:
+  // the tapped reply_id rides on the same claim that advances the run.
+  let capturedVars: Record<string, unknown> | null = null;
   if (
     message.kind === "interactive_reply" &&
     (currentNode.node_type === "send_buttons" ||
       currentNode.node_type === "send_list")
   ) {
     matched = matchReplyId(currentNode, message.reply_id);
+    if (matched && currentNode.node_type === "send_buttons") {
+      const cfg = currentNode.config as unknown as SendButtonsNodeConfig;
+      if (cfg.capture_var) {
+        capturedVars = { ...run.vars, [cfg.capture_var]: message.reply_id };
+      }
+    }
   } else if (
     message.kind === "text" &&
     currentNode.node_type === "collect_input"
@@ -1122,9 +1134,11 @@ async function handleReplyForActiveRun(
   }
 
   if (matched) {
-    if (!(await claimReplyTransition(db, run, matched))) {
+    const claimExtra = capturedVars ? { vars: capturedVars } : {};
+    if (!(await claimReplyTransition(db, run, matched, claimExtra))) {
       return lostReplyRace(db, run, currentNode.node_key);
     }
+    if (capturedVars) run.vars = capturedVars;
     const outcome = await advanceFromNodeKey(db, run, matched, nodes);
     return {
       consumed: true,
