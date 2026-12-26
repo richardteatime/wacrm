@@ -1,4 +1,4 @@
-import { GraphLeadError, graphGetJson } from '@/lib/leads/meta-leadgen';
+import { GraphLeadError, graphGetJson, graphPostJson } from '@/lib/leads/meta-leadgen';
 
 import type { LeadgenForm } from './types';
 
@@ -38,4 +38,18 @@ export async function fetchLeadgenForms(pageId: string, accessToken: string): Pr
     forms.push({ id, name: str(form.name) ?? id, status: str(form.status) });
   }
   return forms;
+}
+
+/**
+ * `POST /{page_id}/subscribed_apps?subscribed_fields=leadgen` with the
+ * Page token: without it Meta never delivers this Page's leads to the
+ * app's webhook. Idempotent on Meta's side.
+ */
+export async function subscribePageToLeadgen(pageId: string, accessToken: string): Promise<void> {
+  const data = await graphPostJson(
+    `${encodeURIComponent(pageId)}/subscribed_apps`,
+    { subscribed_fields: 'leadgen' },
+    accessToken
+  );
+  if (data.success !== true) throw new GraphLeadError('graph_invalid');
 }

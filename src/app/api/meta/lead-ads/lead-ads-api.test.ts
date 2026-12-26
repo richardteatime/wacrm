@@ -286,10 +286,15 @@ describe('POST /api/meta/lead-ads/test — connection test', () => {
   it('reads the page with the stored token in the Bearer header and stores its name', async () => {
     seedConfig();
     graph['/1122334455'] = { id: '1122334455', name: 'Synthetic Page' };
+    graph['/1122334455/subscribed_apps'] = { success: true };
     const res = await testConnection();
     const { text, json } = await readText(res);
     expect(res.status).toBe(200);
-    expect(json).toEqual({ ok: true, page: { id: '1122334455', name: 'Synthetic Page' } });
+    expect(json).toEqual({
+      ok: true,
+      page: { id: '1122334455', name: 'Synthetic Page' },
+      subscribed: true,
+    });
     expectNoSecrets(text);
 
     const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
@@ -300,6 +305,35 @@ describe('POST /api/meta/lead-ads/test — connection test', () => {
     expect((init.headers as Record<string, string>).authorization).toBe(`Bearer ${PAGE_TOKEN}`);
     expect(init.signal).toBeInstanceOf(AbortSignal);
     expect(configs()[0].page_name).toBe('Synthetic Page');
+  });
+
+  it('subscribes the page to the leadgen field with a Bearer POST', async () => {
+    seedConfig();
+    graph['/1122334455'] = { id: '1122334455', name: 'Synthetic Page' };
+    graph['/1122334455/subscribed_apps'] = { success: true };
+    await testConnection();
+    const [url, init] = fetchSpy.mock.calls[1] as [string, RequestInit];
+    const parsed = new URL(url);
+    expect(parsed.pathname).toBe('/v22.0/1122334455/subscribed_apps');
+    expect(parsed.searchParams.get('subscribed_fields')).toBe('leadgen');
+    expect(init.method).toBe('POST');
+    expect(url).not.toContain(PAGE_TOKEN);
+    expect((init.headers as Record<string, string>).authorization).toBe(`Bearer ${PAGE_TOKEN}`);
+  });
+
+  it.each<[string, GraphReply, string]>([
+    ['Meta refuses the subscription', { status: 403, body: { error: { message: `no ${PAGE_TOKEN}` } } }, 'graph_error'],
+    ['Meta answers without success', { success: false }, 'graph_invalid'],
+  ])('answers 502 with a category when %s', async (_label, reply, error) => {
+    seedConfig();
+    graph['/1122334455'] = { id: '1122334455', name: 'Synthetic Page' };
+    graph['/1122334455/subscribed_apps'] = reply;
+    const res = await testConnection();
+    const { text, json } = await readText(res);
+    expect(res.status).toBe(502);
+    expect(json).toEqual({ ok: false, error });
+    expectNoSecrets(text);
+    expectNoSecrets(loggedText());
   });
 
   it.each<[string, GraphReply, string]>([

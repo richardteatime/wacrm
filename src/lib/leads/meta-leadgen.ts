@@ -157,6 +157,26 @@ export async function graphGetJson(
   accessToken: string,
   timeoutMs: number = GRAPH_LEAD_TIMEOUT_MS
 ): Promise<Dict> {
+  return graphRequestJson('GET', path, params, accessToken, timeoutMs);
+}
+
+/** Same as {@link graphGetJson} but a POST (params travel in the query). */
+export async function graphPostJson(
+  path: string,
+  params: Record<string, string>,
+  accessToken: string,
+  timeoutMs: number = GRAPH_LEAD_TIMEOUT_MS
+): Promise<Dict> {
+  return graphRequestJson('POST', path, params, accessToken, timeoutMs);
+}
+
+async function graphRequestJson(
+  method: 'GET' | 'POST',
+  path: string,
+  params: Record<string, string>,
+  accessToken: string,
+  timeoutMs: number
+): Promise<Dict> {
   const url = new URL(`${metaApiBase()}/${path}`);
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
 
@@ -170,7 +190,7 @@ export async function graphGetJson(
     let res: Response;
     try {
       res = await fetch(url.toString(), {
-        method: 'GET',
+        method,
         headers: { authorization: `Bearer ${accessToken}`, accept: 'application/json' },
         signal: controller.signal,
         cache: 'no-store',
