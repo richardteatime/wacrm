@@ -1,7 +1,9 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { Suspense, useState, useEffect, useCallback, useRef } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
+import { isUuid } from '@/lib/api/v1/pagination';
 import { toast } from 'sonner';
 import type { Contact, Tag, ContactTag } from '@/types';
 import { Button } from '@/components/ui/button';
@@ -71,8 +73,27 @@ interface ContactWithTags extends Contact {
   tags?: Tag[];
 }
 
+// `useSearchParams` (the `?contact=<id>` deep link below) requires a
+// Suspense boundary or the production build bails to CSR and errors out.
 export default function ContactsPage() {
+  return (
+    <Suspense fallback={null}>
+      <ContactsPageInner />
+    </Suspense>
+  );
+}
+
+function ContactsPageInner() {
   const t = useTranslations('Contacts.page');
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  /**
+   * `?contact=<id>` deep link — `/contacts/<id>` (Lead Ads → Received
+   * leads) redirects here so the existing detail sheet opens directly.
+   */
+  const contactParam = searchParams.get('contact');
+  const deepLinkContactId =
+    contactParam && isUuid(contactParam) ? contactParam : null;
   const locale = useLocale();
   const tGate = useTranslations('GatedButton');
   const supabase = createClient();
@@ -94,6 +115,16 @@ export default function ContactsPage() {
   const [editContactTags, setEditContactTags] = useState<ContactTag[]>([]);
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailContactId, setDetailContactId] = useState<string | null>(null);
+  const [handledDeepLink, setHandledDeepLink] = useState<string | null>(null);
+  // Open the detail once per deep-linked id (state adjusted during render,
+  // not in an effect, so the sheet is open on the first paint).
+  if (deepLinkContactId !== handledDeepLink) {
+    setHandledDeepLink(deepLinkContactId);
+    if (deepLinkContactId) {
+      setDetailContactId(deepLinkContactId);
+      setDetailOpen(true);
+    }
+  }
   const [importOpen, setImportOpen] = useState(false);
   const [customFieldsOpen, setCustomFieldsOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -268,6 +299,14 @@ export default function ContactsPage() {
   function openDetail(contactId: string) {
     setDetailContactId(contactId);
     setDetailOpen(true);
+  }
+
+  function handleDetailOpenChange(open: boolean) {
+    setDetailOpen(open);
+    // Drop the deep link on close so a refresh doesn't reopen the sheet.
+    if (!open && contactParam !== null) {
+      router.replace('/contacts', { scroll: false });
+    }
   }
 
   function confirmDelete(contact: Contact) {
@@ -784,7 +823,7 @@ export default function ContactsPage() {
       {/* Contact Detail Sheet */}
       <ContactDetailView
         open={detailOpen}
-        onOpenChange={setDetailOpen}
+        onOpenChange={handleDetailOpenChange}
         contactId={detailContactId}
         onUpdated={fetchContacts}
       />

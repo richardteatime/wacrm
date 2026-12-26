@@ -715,7 +715,18 @@
       "toastCustomFieldsFailed": "커스텀 필드를 저장하지 못했습니다",
       "toastTemplateSent": "\"{name}\" 템플릿을 보냈습니다",
       "toastTemplateFailed": "템플릿을 보내지 못했습니다: {reason}",
-      "networkError": "네트워크 오류"
+      "networkError": "네트워크 오류",
+      "leadForm": {
+        "title": "리드 양식 응답",
+        "formId": "양식 ID {id}",
+        "campaign": "캠페인",
+        "adset": "광고 세트",
+        "ad": "광고",
+        "submitted": "제출일",
+        "segment": "세그먼트",
+        "noAnswers": "이 제출에는 저장된 응답이 없습니다.",
+        "error": "리드 양식 응답을 불러올 수 없습니다."
+      }
     },
     "importModal": {
       "title": "연락처 가져오기",

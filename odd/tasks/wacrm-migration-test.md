@@ -38,6 +38,8 @@ S16: "allora adesso invece sono arrivti dei lead a campagna ma non li vedo sul c
 
 S17: "si ora vedo i lead ma se entro in un lead non vedo i campi che ha compilato nel form devo sapere tutte le sue risposte ovviamente prima"
 
+S18: "no è perchè ora non funzionano le mail quindi devo crearel'utente" / "nooooooooooooooo qua non va perchè poi non arriva ala mail figa come te lo devo dire" — direct email+password user creation, immediately active, no invite or confirmation email.
+
 ## Tasks
 
 T1 | S1,S2 | parent | 02772e0 | done | Verify the imported wacrm baseline, path-safe tests, and migration specification.
@@ -57,6 +59,7 @@ T5D | S1,S5 | parent | commit pending | pending | Block later follow-ups for boo
 T5E | S9,S12,S15 | parent | commit pending | blocked | Recover the user-supplied VendiOra PDF assets and restore their WhatsApp delivery in the new flows. Blocked on the actual files; the legacy branch contains no PDF assets or automatic document sends.
 T4F | S1,S5,S8,S16 | worker + independent verifier | commit pending | in_progress | Restore real campaign-lead delivery into wacrm-test, backfill already-submitted Meta leads without sending welcome automations, and verify the received-leads view.
 T4G | S5,S8,S17 | parent | commit pending | pending | Show every stored Meta form answer and submission attribution on the lead/contact detail before sales contact.
+T4H | S18 | worker + independent verifier | commit pending | in_progress | Add admin-only direct user creation with email/password and role, immediately active without invite or confirmation email.
 T6 | S1,S2,S5 | parent | commit pending | pending | Port only the essential VendiOra playbooks and integrations selected for the test scope.
 T7 | S1,S2,S3,S5 | parent + independent verifier | commit pending | pending | Run synthetic end-to-end, reliability, and performance verification and produce a cutover-readiness report.
 
@@ -122,6 +125,8 @@ The campaign is live. Port the basic automations with the legacy VendiOra messag
 
 L27: perfetto venivano mandati anche dei file in pdf puoi recupare anche quelli e rimettere tutto com'era?
 Recover the PDF files sent by the legacy VendiOra automation and restore document delivery in the new wacrm flow, keeping the improved official Meta Cloud API architecture and rewritten copy already approved.
+
+L34: T4G independent verification: S17 met, no blockers. Deep link works, all answers render with labels and attribution, account/contact filters and RLS preserved, no raw_payload values or raw-only keys requested. Focused 26 tests plus 6 probes; full suite 2260 tests; tsc clean; eslint has only baseline warnings plus ignored AppleDouble files. Approved for deploy and live browser readback. Advisories: Meta field keys may need humanization; nonexistent contact spinner is pre-existing; null lead_created_at sorting edge.
 
 L33: Independent repair verification found no blockers: 2238 tests, focused 42 tests plus 8 probes, clean typecheck/lint. Approved second live backfill with duplicates=4, failed=0, all segments routed, four deals, no sends, and an idempotent rerun. It also found the same stored-config account issue for future webhook leads; parent added a RED test proving the matching stored account gets a deal without META_* env credentials, then fixed webhook pipelineFor by comparing LEAD_INTAKE_ACCOUNT_ID directly. Focused webhook suites: 64 tests passed. Real answer keys still need inspection before treating any lead as scale; default is ecommerce.
 

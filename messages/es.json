@@ -715,7 +715,18 @@
       "toastCustomFieldsFailed": "Error al guardar los campos personalizados",
       "toastTemplateSent": "Plantilla \"{name}\" enviada",
       "toastTemplateFailed": "Error al enviar la plantilla: {reason}",
-      "networkError": "error de red"
+      "networkError": "error de red",
+      "leadForm": {
+        "title": "Respuestas del formulario",
+        "formId": "ID del formulario {id}",
+        "campaign": "Campaña",
+        "adset": "Conjunto de anuncios",
+        "ad": "Anuncio",
+        "submitted": "Enviado",
+        "segment": "Segmento",
+        "noAnswers": "Este envío no tiene respuestas guardadas.",
+        "error": "No se pudieron cargar las respuestas del formulario."
+      }
     },
     "importModal": {
       "title": "Importar contactos",

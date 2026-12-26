@@ -715,7 +715,18 @@
       "toastCustomFieldsFailed": "Failed to save custom fields",
       "toastTemplateSent": "Template \"{name}\" sent",
       "toastTemplateFailed": "Failed to send template: {reason}",
-      "networkError": "network error"
+      "networkError": "network error",
+      "leadForm": {
+        "title": "Lead form answers",
+        "formId": "Form ID {id}",
+        "campaign": "Campaign",
+        "adset": "Ad set",
+        "ad": "Ad",
+        "submitted": "Submitted",
+        "segment": "Segment",
+        "noAnswers": "This submission has no stored answers.",
+        "error": "Could not load the lead form answers."
+      }
     },
     "importModal": {
       "title": "Import Contacts",

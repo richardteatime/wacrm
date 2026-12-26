@@ -715,7 +715,18 @@
       "toastCustomFieldsFailed": "Falha ao salvar os campos personalizados",
       "toastTemplateSent": "Modelo \"{name}\" enviado",
       "toastTemplateFailed": "Falha ao enviar o modelo: {reason}",
-      "networkError": "erro de rede"
+      "networkError": "erro de rede",
+      "leadForm": {
+        "title": "Respostas do formulário",
+        "formId": "ID do formulário {id}",
+        "campaign": "Campanha",
+        "adset": "Conjunto de anúncios",
+        "ad": "Anúncio",
+        "submitted": "Enviado",
+        "segment": "Segmento",
+        "noAnswers": "Este envio não tem respostas salvas.",
+        "error": "Não foi possível carregar as respostas do formulário."
+      }
     },
     "importModal": {
       "title": "Importar contatos",
