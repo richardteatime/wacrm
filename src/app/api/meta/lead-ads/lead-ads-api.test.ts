@@ -286,6 +286,7 @@ describe('GET /api/meta/lead-ads/app-subscription — read-only activation check
 
   it('returns only sanitized subscription fields with the app token in the Bearer header', async () => {
     seedConfig();
+    graph[`/${APP_ID}`] = { id: APP_ID, name: 'Synthetic App', mode: 'development' };
     graph[APP_SUBS] = {
       data: [{
         object: 'page',
@@ -300,6 +301,7 @@ describe('GET /api/meta/lead-ads/app-subscription — read-only activation check
     expect(res.status).toBe(200);
     expect(json).toEqual({
       ok: true,
+      app: { id: APP_ID, name: 'Synthetic App', mode: 'development' },
       subscriptions: [{
         object: 'page',
         callback_url: 'https://old.example/hook',

@@ -105,6 +105,21 @@ export async function subscribePageToLeadgen(pageId: string, accessToken: string
   if (data.success !== true) throw new GraphLeadError('graph_invalid');
 }
 
+/** Read-only app metadata used to diagnose delivery eligibility. */
+export async function fetchLeadAdsApp(
+  appId: string,
+  appSecret: string
+): Promise<{ id: string; name: unknown; mode: unknown }> {
+  const appToken = `${appId}|${appSecret}`;
+  const data = await graphGetJson(
+    encodeURIComponent(appId),
+    { fields: 'id,name,mode' },
+    appToken
+  );
+  if (String(data.id ?? '') !== appId) throw new GraphLeadError('graph_invalid');
+  return { id: appId, name: data.name, mode: data.mode };
+}
+
 /** Read-only, sanitized app subscriptions for the activation safety check. */
 export async function fetchAppSubscriptions(
   appId: string,
