@@ -20,6 +20,12 @@ S7: "posso accedere al mio profilo meta solo da un browser con proxy"
 
 S8: "si ma io voglio che sia collegato meta anche per vedere i form che arrivano"
 
+S9: "allora ho lanciato la campagna ma voglio che in questo crm ci siano le automazioni basi con i messaggi che gia avevo nella versione vecchia del crm di vendiora che il progetto è sempre su coolify"
+
+S10: "ma lo sai tu come verrano mandati i messaggi whatsapp abbiamo usato wacrm apposta"
+
+S11: welcome-automation choice: "Benvenuto immediato" (Messaggio appena entra un lead dalla campagna)
+
 ## Tasks
 
 T1 | S1,S2 | parent | 02772e0 | done | Verify the imported wacrm baseline, path-safe tests, and migration specification.
@@ -33,6 +39,9 @@ T4D | S1,S5,S8 | worker + independent verifier | 370bf69 | done | Add an in-CRM 
 T4E | S1,S5,S8 | parent | n/a | blocked | Enter real Meta credentials in the new CRM UI and run a controlled Meta forms/lead test.
 T5 | S1,S2,S5,S6 | parent | commit pending | blocked | Implement the approved lightweight sales pipeline and segmented WhatsApp automation using official Meta constraints.
 T5A | S6 | parent + independent verifier | n/a | dropped | Choose an official WhatsApp number strategy that preserves existing conversations before any Cloud API registration.
+T5B | S1,S5,S9,S10 | parent + independent verifier | commit pending | pending | Dispatch segment-tag automations on new lead intake, with idempotent retries and no WhatsApp send for sito.
+T5C | S5,S9 | parent | commit pending | blocked | Register the basic VendiOra welcome automations per segment (approved Meta templates only). Blocked on the legacy message texts.
+T5D | S1,S5 | parent | commit pending | pending | Block later follow-ups for booked, lost, and STOP.
 T6 | S1,S2,S5 | parent | commit pending | pending | Port only the essential VendiOra playbooks and integrations selected for the test scope.
 T7 | S1,S2,S3,S5 | parent + independent verifier | commit pending | pending | Run synthetic end-to-end, reliability, and performance verification and produce a cutover-readiness report.
 
@@ -89,3 +98,8 @@ The WhatsApp settings connector alone is insufficient. Add an in-CRM Meta Lead A
 L23: T4D code adds authenticated `/lead-ads`, encrypted account/page configuration, admin config/test/forms/submissions APIs, Graph forms list, received-leads table, sidebar/locales, and stored-config webhook signing/account/token binding with env fallback. Migration 073 adds RLS and column grants. Worker focused suite 276 tests; full suite after blocker fix 2190 tests. Independent verification found B1: unreadable stored secrets could drop the page binding and fall back to the env account. Worker added unreadable-page tracking and fail-closed 503 behavior plus regressions; independent recheck confirmed B1 closed with 94 focused tests and 3 extra probes, no remaining blocker, commit-ready. Native review unavailable (`candidate-owner-preparation-failed`), no lineage/retry. Real DB replay, browser UI, and real Meta connection still require deployment verification.
 
 L24: T4D commit `370bf69` published; migration 073 applied successfully; deployment `r5xnhtu3sr6e5b042tnakdrp` finished. Browser `/lead-ads` verification passed: sidebar Lead Ads link, App ID/Page ID/App Secret/Page Access Token/Verify Token fields, callback, disabled test action before save, Meta forms section, and Received leads table with both synthetic leads, attribution, contacts, segments, and linked pipeline deal. UI is functional. Real Meta credentials/forms/delivery remain unverified and are split into T4E, waiting for the user to paste credentials directly into the CRM page.
+
+L26: allora ho lanciato la campagna ma voglio che in questo crm ci siano le automazioni basi con i messaggi che gia avevo nella versione vecchia del crm di vendiora che il progetto è sempre su coolify
+The campaign is live. Port the basic automations with the legacy VendiOra messages into wacrm. Channel question answered by the user: wacrm already sends through the official Meta WhatsApp Cloud API, no channel choice is needed. First-flow choice: immediate welcome only; follow-ups, stop-on-reply, and appointment recovery were not selected. Legacy-text access chosen: Coolify MCP token, not yet supplied.
+
+L25: Gap found before T4E: the connector never subscribed the Page to the app (`POST /{page_id}/subscribed_apps?subscribed_fields=leadgen`), so Meta would not deliver real leads. "Test connection" is now "Test and activate": it reads the Page and then subscribes it to `leadgen` with the stored Page token (Bearer header, category-only errors). 4 new route tests; 120 focused tests passed in a clean Linux install, TypeScript and ESLint clean. Not committed or deployed yet. Meta Pages visible via the official Meta connector: VendiOra `1416080518260473`, Vendioraonline `1494272853775018`. Credentials remain user-entered in the CRM page.

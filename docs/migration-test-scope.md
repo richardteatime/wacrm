@@ -114,7 +114,7 @@ Behavior on both `POST /api/leads/intake` and `POST /api/meta/leadgen/webhook`:
 - Each recorded intake with a contact gets exactly one deal: configured pipeline and stage, the intake's contact, status `open`, currency `EUR`, title `Lead <segment> · <name>` (the `+<phone>` when there is no name), value from a plain numeric `budget` answer (`1500`, `1250,50`, `€ 800`) and otherwise `0`. Set the test account's default currency to EUR so manual deals match.
 - Exact retries and concurrent duplicates converge on the same single deal; the database unique index decides races. A retry of a lead whose intake was stored but whose deal write failed creates the missing deal (self-healing) and returns the duplicate result; the webhook does this without a new Graph call.
 - Repeat-lead policy for this test: one deal per intake. A new lead id for a phone that already exists links to the same contact, adds a second intake, and adds a second deal on that contact. The contact's name, email, and tags behave as in T4. An email-only lead has no contact and no deal.
-- No WhatsApp message is sent and no tag automation is started. Segment templates and follow-ups are later T5 slices.
+- No WhatsApp API call is made by the intake routes themselves. On the first intake that attaches a `segment:*` tag to a contact, `tag_added` is dispatched for that tag only (`form:*` never dispatches). Segment welcome automations hang off that trigger; a segment without a configured automation (e.g. `sito`) sends nothing. Exact retries and a second lead id on an already-tagged phone dispatch nothing. Follow-ups are later T5 slices.
 - Known limit: if a user deletes an automatic deal and the same lead is delivered again, the deal is recreated.
 
 ## Synthetic lead contract
