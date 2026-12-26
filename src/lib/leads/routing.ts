@@ -1,9 +1,9 @@
 import { canonKey } from './intake';
 
 // Deterministic form → segment/tag routing for the migration test.
-// Form IDs and answers are SYNTHETIC test configuration (see
-// docs/migration-test-scope.md); real form IDs replace them once the
-// business mapping is approved. Routing applies the tags; the
+// The synthetic-form-* entries are SYNTHETIC test configuration (see
+// docs/migration-test-scope.md). `1215680477458510` is the real live form
+// "VENDIORA – Lead Qualification – V1" (T4F); unknown forms stay unrouted. Routing applies the tags; the
 // `segment:*` tag starts the segment welcome automation (T5).
 
 interface AnswerRule {
@@ -23,18 +23,24 @@ interface FormRoute {
 
 export const UNROUTED_SEGMENT = 'unrouted';
 
+/** Existing store with few sales → scale (optional answer). */
+const SCALE_ANSWER_RULE: AnswerRule = {
+  field: 'punto_di_partenza',
+  equals: ['negozio_esistente_poche_vendite'],
+  segment: 'scale',
+};
+
 export const LEAD_FORM_ROUTES: Readonly<Record<string, FormRoute>> = {
+  '1215680477458510': {
+    formKey: 'vendiora-v1',
+    defaultSegment: 'ecommerce',
+    answerRules: [SCALE_ANSWER_RULE],
+  },
   'synthetic-form-ecommerce': { formKey: 'ecommerce-a', defaultSegment: 'ecommerce' },
   'synthetic-form-scale': {
     formKey: 'scale-b',
     defaultSegment: 'ecommerce',
-    answerRules: [
-      {
-        field: 'punto_di_partenza',
-        equals: ['negozio_esistente_poche_vendite'],
-        segment: 'scale',
-      },
-    ],
+    answerRules: [SCALE_ANSWER_RULE],
   },
   'synthetic-form-sito': { formKey: 'sito-c', defaultSegment: 'sito' },
 };

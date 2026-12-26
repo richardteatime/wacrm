@@ -36,6 +36,8 @@ S15: "perfetto venivano mandati anche dei file in pdf puoi recupare anche quelli
 
 S16: "allora adesso invece sono arrivti dei lead a campagna ma non li vedo sul crm"
 
+S17: "si ora vedo i lead ma se entro in un lead non vedo i campi che ha compilato nel form devo sapere tutte le sue risposte ovviamente prima"
+
 ## Tasks
 
 T1 | S1,S2 | parent | 02772e0 | done | Verify the imported wacrm baseline, path-safe tests, and migration specification.
@@ -54,6 +56,7 @@ T5C | S5,S9,S12,S13,S14 | worker + independent verifier | bbf2f2b | pending | Sh
 T5D | S1,S5 | parent | commit pending | pending | Block later follow-ups for booked, lost, and STOP.
 T5E | S9,S12,S15 | parent | commit pending | blocked | Recover the user-supplied VendiOra PDF assets and restore their WhatsApp delivery in the new flows. Blocked on the actual files; the legacy branch contains no PDF assets or automatic document sends.
 T4F | S1,S5,S8,S16 | worker + independent verifier | commit pending | in_progress | Restore real campaign-lead delivery into wacrm-test, backfill already-submitted Meta leads without sending welcome automations, and verify the received-leads view.
+T4G | S5,S8,S17 | parent | commit pending | pending | Show every stored Meta form answer and submission attribution on the lead/contact detail before sales contact.
 T6 | S1,S2,S5 | parent | commit pending | pending | Port only the essential VendiOra playbooks and integrations selected for the test scope.
 T7 | S1,S2,S3,S5 | parent + independent verifier | commit pending | pending | Run synthetic end-to-end, reliability, and performance verification and produce a cutover-readiness report.
 
@@ -119,6 +122,10 @@ The campaign is live. Port the basic automations with the legacy VendiOra messag
 
 L27: perfetto venivano mandati anche dei file in pdf puoi recupare anche quelli e rimettere tutto com'era?
 Recover the PDF files sent by the legacy VendiOra automation and restore document delivery in the new wacrm flow, keeping the improved official Meta Cloud API architecture and rewritten copy already approved.
+
+L33: Independent repair verification found no blockers: 2238 tests, focused 42 tests plus 8 probes, clean typecheck/lint. Approved second live backfill with duplicates=4, failed=0, all segments routed, four deals, no sends, and an idempotent rerun. It also found the same stored-config account issue for future webhook leads; parent added a RED test proving the matching stored account gets a deal without META_* env credentials, then fixed webhook pipelineFor by comparing LEAD_INTAKE_ACCOUNT_ID directly. Focused webhook suites: 64 tests passed. Real answer keys still need inspection before treating any lead as scale; default is ecommerce.
+
+L32: Live backfill on form `1215680477458510`: first run received=4 ingested=4 rejected=0 failed=0; exact rerun received=4 duplicates=4 failed=0. Received-leads UI shows all four real contacts. Two gaps remain: every real lead is `unrouted` with no deal. The real form is absent from LEAD_FORM_ROUTES, and backfill derives the env account through readMetaLeadgenConfig, which returns null when credentials exist only in stored UI config (no META_PAGE_ACCESS_TOKEN env). Repair routing and deal creation for these existing intakes without any automation sends.
 
 L31: T4F backfill implemented: admin-only POST `/api/meta/lead-ads/backfill` reads ACTIVE forms through the stored Page token, follows bounded cursor pagination, ingests through the standard idempotent path, and suppresses segment automation dispatch only for backfilled leads. Worker: 19 new tests, 2223 full-suite tests, TypeScript and ESLint clean. Independent verifier: S16/S5/S1 met in code, no blockers, 303 focused tests plus 17 scratch probes and 2223 full-suite tests passed. Approved for live `{}` run with failed=0, received<1000 per form, a duplicate-only rerun, and no automation or outbound-message creation. Live execution and UI readback remain.
 

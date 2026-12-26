@@ -28,6 +28,9 @@ export class FakeLeadDb {
   tables: Record<string, Row[]>;
   /** Every insert attempt, successful or rejected. */
   insertAttempts: string[] = [];
+  /** Every update and delete statement, by table. */
+  updateAttempts: string[] = [];
+  deleteAttempts: string[] = [];
   /** Optional hook run before an insert into a table is applied. */
   beforeInsert: ((table: string) => void | Promise<void>) | null = null;
   /** Remaining injected failures per table (simulated outage). */
@@ -119,6 +122,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
   private insertRows: Row[] | null = null;
   private ignoreDuplicates = false;
   private deleting = false;
+  private updateValues: Row | null = null;
   private mode: 'many' | 'single' | 'maybe' = 'many';
   private rangeFrom = 0;
   private rangeTo = Number.POSITIVE_INFINITY;
@@ -169,6 +173,11 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
     this.deleting = true;
     return this;
   }
+  /** Plain column update of every filtered row (no unique re-check). */
+  update(values: Row) {
+    this.updateValues = values;
+    return this;
+  }
   maybeSingle() {
     this.mode = 'maybe';
     return this.exec();
@@ -188,7 +197,14 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
     // Yield once so concurrent requests interleave at every query.
     await Promise.resolve();
     if (this.insertRows) return this.execInsert(this.insertRows);
+    if (this.updateValues) {
+      this.db.updateAttempts.push(this.table);
+      const updated = this.db.tables[this.table].filter((r) => this.filters.every((f) => f(r)));
+      for (const row of updated) Object.assign(row, this.updateValues);
+      return this.shape(updated);
+    }
     if (this.deleting) {
+      this.db.deleteAttempts.push(this.table);
       const table = this.db.tables[this.table];
       const removed = table.filter((r) => this.filters.every((f) => f(r)));
       this.db.tables[this.table] = table.filter((r) => !removed.includes(r));

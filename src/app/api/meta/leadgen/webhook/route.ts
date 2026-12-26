@@ -30,10 +30,12 @@
 // (LEAD_PIPELINE_ID + LEAD_PIPELINE_STAGE_NEW_ID, both UUIDs, else POST
 // fails closed) each recorded phone lead of the LEAD_INTAKE_ACCOUNT_ID
 // account gets exactly one deal; other accounts get no deal. A duplicate
-// delivery repairs a missing deal without a Graph call. No message,
-// automation, or WhatsApp call. Logs carry error categories only.
+// delivery repairs a missing deal without a Graph call. New intakes
+// dispatch tag_added only for their segment tag; no WhatsApp API call
+// is made here. Logs carry error categories only.
 // ============================================================
 
+import { isUuid } from '@/lib/api/v1/pagination';
 import { supabaseAdmin } from '@/lib/automations/admin-client';
 import { ingestLead, resumeIngestedLead } from '@/lib/leads/ingest';
 import { normalizeLeadPayload } from '@/lib/leads/intake';
@@ -159,8 +161,11 @@ export async function POST(request: Request) {
     return fail('invalid_signature', 401);
   }
 
+  // Compare the account id directly: UI-stored Pages still get their
+  // pipeline when no META_* env credentials exist and `env` is null.
+  const envAccountId = (process.env.LEAD_INTAKE_ACCOUNT_ID ?? '').trim();
   const pipelineFor = (accountId: string) =>
-    env && accountId === env.accountId ? pipelineSetting.pipeline : null;
+    isUuid(envAccountId) && accountId === envAccountId ? pipelineSetting.pipeline : null;
   // A stored Page needs its own app secret; any other Page the env one.
   // A stored Page whose secrets cannot be decrypted stays bound to its
   // account: it fails (Meta retries) and never falls back to env.

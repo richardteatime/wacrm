@@ -267,6 +267,33 @@ describe('POST leadgen with stored configurations', () => {
     expect(h.db.tables.lead_intakes).toHaveLength(0);
   });
 
+  it('creates the pipeline deal for the matching stored account without META_* env credentials', async () => {
+    storeConfig();
+    vi.stubEnv('LEAD_INTAKE_ACCOUNT_ID', STORED_ACCOUNT);
+    vi.stubEnv('META_APP_SECRET', '');
+    vi.stubEnv('META_LEAD_VERIFY_TOKEN', '');
+    vi.stubEnv('META_PAGE_ACCESS_TOKEN', '');
+    const pipelineId = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
+    const stageId = '2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e';
+    vi.stubEnv('LEAD_PIPELINE_ID', pipelineId);
+    vi.stubEnv('LEAD_PIPELINE_STAGE_NEW_ID', stageId);
+    h.db.tables.pipelines.push({ id: pipelineId, account_id: STORED_ACCOUNT, name: 'Lead test' });
+    h.db.tables.pipeline_stages.push({ id: stageId, pipeline_id: pipelineId, name: 'Nuovo' });
+
+    const res = await post(delivery(STORED_PAGE, '9010'), STORED_SECRET);
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, ingested: 1 });
+    expect(h.db.tables.deals).toHaveLength(1);
+    expect(h.db.tables.deals[0]).toMatchObject({
+      account_id: STORED_ACCOUNT,
+      lead_intake_id: h.db.tables.lead_intakes[0].id,
+      stage_id: stageId,
+    });
+    expect(h.runAutomations).toHaveBeenCalledTimes(1);
+    expect(h.sendWhatsApp).not.toHaveBeenCalled();
+  });
+
   it('skips the env pipeline for a stored account other than LEAD_INTAKE_ACCOUNT_ID', async () => {
     storeConfig();
     // Pipeline ids of the env account: applying them to the stored

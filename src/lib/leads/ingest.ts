@@ -4,11 +4,11 @@ import { findOrCreateContact, resolveAuditUserId } from '@/lib/api/v1/contacts';
 import { isUniqueViolation } from '@/lib/contacts/dedupe';
 import { resolveImportTagIds } from '@/lib/contacts/resolve-import-tags';
 import { addContactTagAndDispatch } from '@/lib/contacts/tag-events';
-import { addContactTagIfAbsent } from '@/lib/contacts/tag-write';
+import { addContactTagIfAbsent, removeContactTag } from '@/lib/contacts/tag-write';
 
 import type { NormalizedLead } from './intake';
 import { assertLeadPipeline, ensureLeadDeal, type LeadPipelineConfig } from './pipeline';
-import { routeLead } from './routing';
+import { UNROUTED_SEGMENT, routeLead } from './routing';
 
 const INTAKE_SELECT = 'id, contact_id, segment, tags, name, phone, answers';
 
@@ -89,6 +89,15 @@ export async function findIngestedLead(
   return existing ? toResult(db, accountId, existing, true, null) : null;
 }
 
+export interface ResumeOptions {
+  /**
+   * Backfill only: the freshly normalized lead. When the stored intake is
+   * `unrouted` and this lead now routes to a real segment, the intake is
+   * re-routed (see `repairUnroutedIntake`). Never dispatches automations.
+   */
+  repairUnroutedFrom?: NormalizedLead;
+}
+
 /**
  * Like `findIngestedLead`, and in pipeline mode also ensures the
  * recorded lead's single deal exists (self-healing a failed deal write).
@@ -97,10 +106,100 @@ export async function resumeIngestedLead(
   db: SupabaseClient,
   accountId: string,
   externalId: string,
-  pipeline: LeadPipelineConfig | null
+  pipeline: LeadPipelineConfig | null,
+  options: ResumeOptions = {}
 ): Promise<IngestResult | null> {
-  const existing = await findIntake(db, accountId, externalId);
-  return existing ? toResult(db, accountId, existing, true, pipeline) : null;
+  let existing = await findIntake(db, accountId, externalId);
+  if (!existing) return null;
+  if (options.repairUnroutedFrom) {
+    existing = await repairUnroutedIntake(db, accountId, existing, options.repairUnroutedFrom);
+  }
+  return toResult(db, accountId, existing, true, pipeline);
+}
+
+/**
+ * Re-route an intake recorded as `unrouted` (e.g. before its form had a
+ * route). A no-op without a write unless the stored segment is
+ * `unrouted` AND the current route is a real segment, so an already
+ * routed intake is never rewritten and a repeat run writes nothing.
+ *
+ * Order keeps a partial failure retryable: link the new form/segment
+ * tags (no `tag_added` dispatch), drop the stale `segment:unrouted` link
+ * unless another of the contact's intakes is still unrouted, then update
+ * the intake last (guarded on it still being unrouted).
+ */
+async function repairUnroutedIntake(
+  db: SupabaseClient,
+  accountId: string,
+  row: IntakeRow,
+  lead: NormalizedLead
+): Promise<IntakeRow> {
+  if (row.segment !== UNROUTED_SEGMENT) return row;
+  const route = routeLead(lead.attribution.form_id, lead.answers);
+  if (route.segment === UNROUTED_SEGMENT) return row;
+
+  if (row.contact_id) {
+    const auditUserId = await resolveAuditUserId(db, accountId);
+    await applyTags(db, accountId, auditUserId, row.contact_id, route.tags, false);
+    await removeStaleUnroutedTag(db, accountId, auditUserId, row.contact_id, row.id);
+  }
+
+  const { data, error } = await db
+    .from('lead_intakes')
+    .update({ segment: route.segment, tags: route.tags })
+    .eq('id', row.id)
+    .eq('account_id', accountId)
+    .eq('segment', UNROUTED_SEGMENT)
+    .select(INTAKE_SELECT)
+    .maybeSingle();
+  if (error) throw new Error(`lead intake re-route failed: ${error.message}`);
+  // Null: a concurrent run already re-routed it; use the stored row.
+  return (data as IntakeRow | null) ?? (await findIntakeById(db, accountId, row.id)) ?? row;
+}
+
+async function findIntakeById(
+  db: SupabaseClient,
+  accountId: string,
+  id: string
+): Promise<IntakeRow | null> {
+  const { data, error } = await db
+    .from('lead_intakes')
+    .select(INTAKE_SELECT)
+    .eq('account_id', accountId)
+    .eq('id', id)
+    .maybeSingle();
+  if (error) throw new Error(`lead intake lookup failed: ${error.message}`);
+  return (data as IntakeRow | null) ?? null;
+}
+
+async function removeStaleUnroutedTag(
+  db: SupabaseClient,
+  accountId: string,
+  auditUserId: string,
+  contactId: string,
+  repairedIntakeId: string
+): Promise<void> {
+  const { data, error } = await db
+    .from('lead_intakes')
+    .select('id')
+    .eq('account_id', accountId)
+    .eq('contact_id', contactId)
+    .eq('segment', UNROUTED_SEGMENT);
+  if (error) throw new Error(`lead intake lookup failed: ${error.message}`);
+  const stillUnrouted = ((data as { id: string }[] | null) ?? []).some(
+    (i) => i.id !== repairedIntakeId
+  );
+  if (stillUnrouted) return;
+
+  const unroutedTag = `segment:${UNROUTED_SEGMENT}`;
+  const { tagIdByKey } = await resolveImportTagIds(db, {
+    accountId,
+    userId: auditUserId,
+    tagNames: [unroutedTag],
+    canCreateTags: false,
+  });
+  const tagId = tagIdByKey.get(unroutedTag);
+  if (tagId) await removeContactTag(db, { accountId, contactId, tagId });
 }
 
 /**

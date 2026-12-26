@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { LEAD_FORM_ROUTES } from '@/lib/leads/routing';
 import { FakeLeadDb } from '@/lib/leads/testing/fake-lead-db';
 import { FakeConfigDb, type FakeUser } from '@/lib/meta-lead-ads/testing/fake-config-db';
 import { encrypt } from '@/lib/whatsapp/encryption';
@@ -355,6 +356,173 @@ describe('POST /api/meta/lead-ads/backfill — recording past leads', () => {
     });
     expect(h.db.tables.lead_intakes.map((i) => i.external_id)).toEqual(['2202']);
     expect(h.db.tables.contacts).toHaveLength(1);
+    expect(h.runAutomations).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/meta/lead-ads/backfill — stored-credential pipeline', () => {
+  it('creates the deal for the matching stored account without META_PAGE_ACCESS_TOKEN', async () => {
+    vi.stubEnv('META_PAGE_ACCESS_TOKEN', '');
+    vi.stubEnv('META_APP_SECRET', '');
+    vi.stubEnv('META_LEAD_VERIFY_TOKEN', '');
+    const res = await backfill({});
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, ...totals({ received: 1, ingested: 1 }) });
+    expect(h.db.tables.lead_intakes).toHaveLength(1);
+    expect(h.db.tables.deals).toHaveLength(1);
+    expect(h.db.tables.deals[0]).toMatchObject({
+      account_id: ACCOUNT,
+      pipeline_id: PIPELINE_ID,
+      stage_id: STAGE_NEW_ID,
+      lead_intake_id: h.db.tables.lead_intakes[0].id,
+    });
+    expect(h.runAutomations).not.toHaveBeenCalled();
+  });
+
+  it.each([['another account', '9b8c7d6e-5f4a-4b3c-8d2e-1f0a9b8c7d6e'], ['an invalid id', 'not-a-uuid'], ['no id', '']])(
+    'creates no deal when LEAD_INTAKE_ACCOUNT_ID is %s and no META_PAGE_ACCESS_TOKEN',
+    async (_label, envAccount) => {
+      vi.stubEnv('META_PAGE_ACCESS_TOKEN', '');
+      vi.stubEnv('LEAD_INTAKE_ACCOUNT_ID', envAccount);
+      const res = await backfill({});
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ ok: true, ingested: 1 });
+      expect(h.db.tables.lead_intakes).toHaveLength(1);
+      expect(h.db.tables.deals).toHaveLength(0);
+    }
+  );
+});
+
+describe('POST /api/meta/lead-ads/backfill — repairing unrouted intakes', () => {
+  const OTHER_ACCOUNT = '9b8c7d6e-5f4a-4b3c-8d2e-1f0a9b8c7d6e';
+  const routes = LEAD_FORM_ROUTES as Record<string, (typeof LEAD_FORM_ROUTES)[string]>;
+
+  function contactTagNames(contactId: unknown): string[] {
+    return h.db.tables.contact_tags
+      .filter((ct) => ct.contact_id === contactId)
+      .map((ct) => String(h.db.tables.tags.find((t) => t.id === ct.tag_id)?.name))
+      .sort();
+  }
+
+  function writes() {
+    return {
+      counts: h.db.counts(),
+      inserts: h.db.insertAttempts.length,
+      updates: h.db.updateAttempts.length,
+      deletes: h.db.deleteAttempts.length,
+    };
+  }
+
+  /** Reproduce the live state: imported while the form had no route, no deal. */
+  async function importWithRoute(route: (typeof LEAD_FORM_ROUTES)[string] | undefined) {
+    const saved = routes[FORM_ID];
+    if (route) routes[FORM_ID] = route;
+    else delete routes[FORM_ID];
+    vi.stubEnv('LEAD_INTAKE_ACCOUNT_ID', OTHER_ACCOUNT);
+    try {
+      expect((await backfill({})).status).toBe(200);
+    } finally {
+      if (saved) routes[FORM_ID] = saved;
+      else delete routes[FORM_ID];
+      vi.stubEnv('LEAD_INTAKE_ACCOUNT_ID', ACCOUNT);
+    }
+  }
+
+  it('repairs an unrouted duplicate to ecommerce with a deal and no automation, then is stable', async () => {
+    await importWithRoute(undefined);
+    const intake = h.db.tables.lead_intakes[0];
+    expect(intake).toMatchObject({ segment: 'unrouted', tags: ['segment:unrouted'] });
+    expect(contactTagNames(intake.contact_id)).toEqual(['segment:unrouted']);
+    expect(h.db.tables.deals).toHaveLength(0);
+
+    vi.stubEnv('META_PAGE_ACCESS_TOKEN', '');
+    const res = await backfill({});
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, ...totals({ received: 1, duplicates: 1 }) });
+
+    expect(h.db.tables.lead_intakes).toHaveLength(1);
+    expect(h.db.tables.lead_intakes[0]).toMatchObject({
+      id: intake.id,
+      contact_id: intake.contact_id,
+      segment: 'ecommerce',
+      tags: ['form:vendiora-v1', 'segment:ecommerce'],
+    });
+    expect(contactTagNames(intake.contact_id)).toEqual(['form:vendiora-v1', 'segment:ecommerce']);
+    expect(h.db.tables.contacts).toHaveLength(1);
+    expect(h.db.tables.deals).toHaveLength(1);
+    expect(h.db.tables.deals[0]).toMatchObject({ lead_intake_id: intake.id, pipeline_id: PIPELINE_ID });
+    expect(h.runAutomations).not.toHaveBeenCalled();
+
+    // An identical rerun changes nothing.
+    const before = writes();
+    const again = await backfill({});
+    expect(await again.json()).toMatchObject({ ok: true, ...totals({ received: 1, duplicates: 1 }) });
+    expect(writes()).toEqual(before);
+    expect(h.db.tables.lead_intakes[0]).toMatchObject({ segment: 'ecommerce' });
+    expect(h.runAutomations).not.toHaveBeenCalled();
+  });
+
+  it('repairs to scale when the stored answers select it', async () => {
+    graph[`/${FORM_ID}/leads`] = {
+      data: [
+        realLead('2003', {
+          field_data: [
+            { name: 'phone_number', values: ['+393331234567'] },
+            { name: 'punto_di_partenza', values: ['negozio_esistente_poche_vendite'] },
+          ],
+        }),
+      ],
+    };
+    await importWithRoute(undefined);
+    const res = await backfill({});
+    expect(await res.json()).toMatchObject({ duplicates: 1 });
+    const intake = h.db.tables.lead_intakes[0];
+    expect(intake).toMatchObject({ segment: 'scale', tags: ['form:vendiora-v1', 'segment:scale'] });
+    expect(contactTagNames(intake.contact_id)).toEqual(['form:vendiora-v1', 'segment:scale']);
+    expect(h.runAutomations).not.toHaveBeenCalled();
+  });
+
+  it('does not rewrite an intake that is already routed', async () => {
+    await importWithRoute({ formKey: 'sito-c', defaultSegment: 'sito' });
+    const intake = { ...h.db.tables.lead_intakes[0] };
+    expect(intake).toMatchObject({ segment: 'sito', tags: ['form:sito-c', 'segment:sito'] });
+    const tagsBefore = contactTagNames(intake.contact_id);
+    const updates = h.db.updateAttempts.length;
+    const deletes = h.db.deleteAttempts.length;
+
+    const res = await backfill({});
+    expect(await res.json()).toMatchObject({ ok: true, ...totals({ received: 1, duplicates: 1 }) });
+    expect(h.db.tables.lead_intakes[0]).toEqual(intake);
+    expect(contactTagNames(intake.contact_id)).toEqual(tagsBefore);
+    expect(h.db.updateAttempts.length).toBe(updates);
+    expect(h.db.deleteAttempts.length).toBe(deletes);
+    // Only the missing deal is self-healed.
+    expect(h.db.tables.deals).toHaveLength(1);
+    expect(h.runAutomations).not.toHaveBeenCalled();
+  });
+
+  it('keeps segment:unrouted on a contact that still has another unrouted intake', async () => {
+    const UNKNOWN_FORM = '777888999';
+    (graph[`/${PAGE_ID}/leadgen_forms`] as { data: unknown[] }).data.push({
+      id: UNKNOWN_FORM,
+      name: 'Unknown form',
+      status: 'ACTIVE',
+    });
+    graph[`/${UNKNOWN_FORM}/leads`] = { data: [realLead('2901', { form_id: UNKNOWN_FORM })] };
+    await importWithRoute(undefined);
+    expect(h.db.tables.lead_intakes.map((i) => i.segment)).toEqual(['unrouted', 'unrouted']);
+
+    const res = await backfill({});
+    expect(await res.json()).toMatchObject({ ok: true, ...totals({ received: 2, duplicates: 2 }) });
+    const [repaired, unknown] = h.db.tables.lead_intakes;
+    expect(repaired).toMatchObject({ external_id: '2001', segment: 'ecommerce' });
+    expect(unknown).toMatchObject({ external_id: '2901', segment: 'unrouted', tags: ['segment:unrouted'] });
+    expect(repaired.contact_id).toBe(unknown.contact_id);
+    expect(contactTagNames(repaired.contact_id)).toEqual([
+      'form:vendiora-v1',
+      'segment:ecommerce',
+      'segment:unrouted',
+    ]);
     expect(h.runAutomations).not.toHaveBeenCalled();
   });
 });

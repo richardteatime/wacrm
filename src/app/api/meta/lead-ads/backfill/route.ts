@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server';
 
+import { isUuid } from '@/lib/api/v1/pagination';
 import { supabaseAdmin } from '@/lib/automations/admin-client';
 import { ingestLead, resumeIngestedLead } from '@/lib/leads/ingest';
 import { normalizeLeadPayload } from '@/lib/leads/intake';
 import {
   GraphLeadError,
   buildLeadgenPayload,
-  readMetaLeadgenConfig,
   type LeadgenEvent,
 } from '@/lib/leads/meta-leadgen';
 import { readLeadPipelineConfig, type LeadPipelineConfig } from '@/lib/leads/pipeline';
@@ -24,7 +24,10 @@ import { fetchFormLeads, fetchLeadgenForms } from '@/lib/meta-lead-ads/graph';
 // duplicate. Unlike a new lead, a backfilled lead NEVER dispatches its
 // segment welcome automation and never sends WhatsApp: its tags are
 // linked only. The env pipeline applies only to LEAD_INTAKE_ACCOUNT_ID,
-// as in the webhook. Processing is sequential to bound Graph/DB load.
+// as in the webhook, compared directly with the stored config's account
+// (credentials saved in the UI need no META_* env). A duplicate whose
+// intake was recorded `unrouted` is re-routed when its form now has a
+// route (tags linked without dispatch; backfill-only). Processing is sequential to bound Graph/DB load.
 // A Graph failure answers 502 with a category (withAdminLeadAdsConfig).
 
 const LOG = '[api/meta/lead-ads/backfill]';
@@ -94,8 +97,6 @@ async function backfillLead(
   const db = supabaseAdmin();
   const leadgenId = String(graphLead.id);
   try {
-    if (await resumeIngestedLead(db, accountId, leadgenId, pipeline)) return 'duplicate';
-
     const event: LeadgenEvent = {
       leadgenId,
       pageId,
@@ -105,6 +106,10 @@ async function backfillLead(
       createdTime: null,
     };
     const lead = normalizeLeadPayload(buildLeadgenPayload(event, graphLead));
+    if (await resumeIngestedLead(db, accountId, leadgenId, pipeline, { repairUnroutedFrom: lead })) {
+      return 'duplicate';
+    }
+
     if (!lead.phone && !lead.email) {
       console.warn(`${LOG} lead skipped: ${lead.phoneInvalid ? 'invalid_phone' : 'missing_contact'}`);
       return 'rejected';
@@ -130,8 +135,11 @@ export async function POST(request: Request) {
     const pipelineSetting = readLeadPipelineConfig(process.env);
     if (!pipelineSetting.ok) return leadAdsFailure('pipeline_not_configured', 503);
     // Same rule as the webhook: the env pipeline belongs to the env account.
-    const envAccountId = readMetaLeadgenConfig(process.env)?.accountId ?? null;
-    const pipeline = envAccountId === config.accountId ? pipelineSetting.pipeline : null;
+    // Compared directly: readMetaLeadgenConfig also needs META_* webhook
+    // env, absent when the credentials are stored through the UI.
+    const envAccountId = (process.env.LEAD_INTAKE_ACCOUNT_ID ?? '').trim();
+    const pipeline =
+      isUuid(envAccountId) && envAccountId === config.accountId ? pipelineSetting.pipeline : null;
 
     const forms: FormTarget[] = parsed.formId
       ? [{ id: parsed.formId, name: null }]
