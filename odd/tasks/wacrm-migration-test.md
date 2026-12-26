@@ -66,7 +66,7 @@ T4G | S5,S8,S17 | worker + independent verifier | 4d57c5a | done | Show every st
 T4H | S18 | worker + independent verifier | 9011e22 | in_progress | Add admin-only direct user creation with email/password and role, immediately active without invite or confirmation email. Migration applied; live UI/user verification remains.
 T4I | S19 | parent + independent verifier | commit pending | in_progress | Diagnose an existing Auth user outside the visible CRM account and attach them safely with the intended role so they see leads.
 T5F1 | S20 | worker + independent verifier | b3c9095 | done | Add exactly-once lead-arrival in-app notifications for owner/admin with contact links.
-T5F2 | S20 | worker + independent verifier | 3053729 | pending | Add an installable PWA with service worker, push subscriptions and server Web Push delivery; wire it to lead alerts after T5F1. Deployed; real phone install/push verification remains.
+T5F2 | S20 | worker + independent verifier | 3053729,b09f38c | done | Add an installable PWA with service worker, push subscriptions and server Web Push delivery; wire it to lead alerts after T5F1. Real Android delivery verified.
 T6 | S1,S2,S5 | parent | commit pending | pending | Port only the essential VendiOra playbooks and integrations selected for the test scope.
 T7 | S1,S2,S3,S5 | parent + independent verifier | commit pending | pending | Run synthetic end-to-end, reliability, and performance verification and produce a cutover-readiness report.
 
@@ -132,6 +132,8 @@ The campaign is live. Port the basic automations with the legacy VendiOra messag
 
 L27: perfetto venivano mandati anche dei file in pdf puoi recupare anche quelli e rimettere tutto com'era?
 Recover the PDF files sent by the legacy VendiOra automation and restore document delivery in the new wacrm flow, keeping the improved official Meta Cloud API architecture and rewritten copy already approved.
+
+L48: Real Android Web Push verification passed through admin-only POST `/api/push/test`: attempted=4, delivered=1, removed=3 stale subscriptions, failed=0. The remaining Android subscription has last_success_at `2026-12-26T16:35:48Z`. No personal payload was sent. T5F2 is complete on Android; iPhone subscription exists but has not been delivery-tested. WhatsApp setup uses the existing Meta app with separate Cloud API credentials and `/api/whatsapp/webhook`.
 
 L47: PWA deployed as `fsnhx4gb2c2vzbtkwlry8m9m`. Manifest returns standalone/display, icons and scope; `/sw.js` is JavaScript with no-store headers and the registration is active at root scope. Settings → Your profile shows PWA install guidance and Push controls. The agent browser reports PushManager=false, so subscription and real device delivery remain unverified on a phone. VAPID keys are set in Coolify build+runtime. T5F1 is deployed with migration 076 applied.
 
