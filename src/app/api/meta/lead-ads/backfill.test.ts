@@ -1,0 +1,425 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { FakeLeadDb } from '@/lib/leads/testing/fake-lead-db';
+import { FakeConfigDb, type FakeUser } from '@/lib/meta-lead-ads/testing/fake-config-db';
+import { encrypt } from '@/lib/whatsapp/encryption';
+
+// T4F (S16): admin backfill of Meta Lead Ads leads submitted before the
+// Page was subscribed to `leadgen`. Leads are read from Graph
+// (GET /{form_id}/leads), recorded through the T4 ingest exactly like the
+// webhook, and never start segment welcome automations or WhatsApp sends.
+// The user-scoped client is the RLS-enforcing FakeConfigDb (auth/role
+// only); the service-role client is the FakeLeadDb holding every write.
+
+const ACCOUNT = '6f1c2d4e-8a3b-4c5d-9e7f-0a1b2c3d4e5f';
+const OWNER_ID = '7a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d';
+const PIPELINE_ID = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
+const STAGE_NEW_ID = '2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e';
+const PAGE_ID = '1494272853775018';
+const FORM_ID = '1215680477458510';
+const APP_SECRET = 'synthetic-app-secret-0123456789';
+const PAGE_TOKEN = 'synthetic-page-token-abcdefghijkl';
+const VERIFY_TOKEN = 'synthetic-verify-token-0123456789';
+const ENV_PAGE_TOKEN = 'env-page-access-token-abcdef';
+const ENV_SECRET = 'env-leadgen-app-secret';
+const SECRETS = [APP_SECRET, PAGE_TOKEN, VERIFY_TOKEN, ENV_PAGE_TOKEN, ENV_SECRET];
+
+const admin: FakeUser = { id: 'user-admin', accountId: ACCOUNT, role: 'admin' };
+const agent: FakeUser = { id: 'user-agent', accountId: ACCOUNT, role: 'agent' };
+
+const h = vi.hoisted(() => ({
+  auth: null as unknown as FakeConfigDb,
+  db: null as unknown as FakeLeadDb,
+  user: null as FakeUser | null,
+  runAutomations: vi.fn(),
+  sendWhatsApp: vi.fn(),
+}));
+
+vi.mock('@/lib/supabase/server', () => ({
+  createClient: async () => h.auth.client(h.user),
+}));
+vi.mock('@supabase/supabase-js', () => ({
+  createClient: () => ({ from: (table: string) => h.db.from(table) }),
+}));
+vi.mock('@/lib/automations/engine', () => ({
+  runAutomationsForTrigger: h.runAutomations,
+  resumeAwaitingReply: h.runAutomations,
+}));
+vi.mock('@/lib/whatsapp/meta-api', () => ({
+  sendTemplateMessage: h.sendWhatsApp,
+  sendTextMessage: h.sendWhatsApp,
+}));
+
+import { POST } from './backfill/route';
+
+const URL_BACKFILL = 'https://crm.test/api/meta/lead-ads/backfill';
+
+function backfill(body?: unknown, raw?: string) {
+  return POST(
+    new Request(URL_BACKFILL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
+    })
+  );
+}
+
+/** A lead shaped like a real Graph `/{form_id}/leads` item. */
+function realLead(id: string, overrides: Record<string, unknown> = {}) {
+  return {
+    id,
+    created_time: '2026-07-10T08:15:42+0000',
+    form_id: FORM_ID,
+    ad_id: '120210000000000001',
+    ad_name: 'VendiOra – Ad 1',
+    adset_id: '120210000000000002',
+    adset_name: 'VendiOra – Adset IT',
+    campaign_id: '120210000000000003',
+    campaign_name: 'VENDIORA – Lead Qualification',
+    platform: 'ig',
+    is_organic: false,
+    field_data: [
+      { name: 'full_name', values: ['Giulia Bianchi'] },
+      { name: 'phone_number', values: ['+393331234567'] },
+      { name: 'email', values: ['giulia.bianchi@example.test'] },
+      { name: 'qual_è_il_tuo_budget?', values: ['1000_3000'] },
+    ],
+    ...overrides,
+  };
+}
+
+type Reply = Record<string, unknown> | { status: number; body: unknown };
+/** Graph replies keyed by `<path>` or `<path>?after=<cursor>`. */
+let graph: Record<string, Reply>;
+let fetchSpy: ReturnType<typeof vi.spyOn>;
+
+function graphUrls(): URL[] {
+  return fetchSpy.mock.calls.map((call: unknown[]) => new URL(String(call[0])));
+}
+
+function loggedText() {
+  const spies = [console.error, console.warn] as unknown as ReturnType<typeof vi.fn>[];
+  return JSON.stringify(spies.flatMap((s) => s.mock.calls));
+}
+
+function expectNoSecrets(text: string) {
+  for (const secret of SECRETS) expect(text).not.toContain(secret);
+}
+
+function seedConfig() {
+  h.db.tables.meta_lead_ads_configs.push({
+    id: 'cfg-1',
+    account_id: ACCOUNT,
+    app_id: '1234567890',
+    page_id: PAGE_ID,
+    app_secret_encrypted: encrypt(APP_SECRET),
+    page_access_token_encrypted: encrypt(PAGE_TOKEN),
+    verify_token_encrypted: encrypt(VERIFY_TOKEN),
+  });
+}
+
+const totals = (counts: Record<string, number>) => ({
+  received: 0,
+  ingested: 0,
+  duplicates: 0,
+  rejected: 0,
+  failed: 0,
+  ...counts,
+});
+
+beforeEach(() => {
+  h.auth = new FakeConfigDb();
+  h.db = new FakeLeadDb({ accountId: ACCOUNT, ownerId: OWNER_ID });
+  h.db.tables.pipelines.push({ id: PIPELINE_ID, account_id: ACCOUNT, name: 'Sales Pipeline' });
+  h.db.tables.pipeline_stages.push({ id: STAGE_NEW_ID, pipeline_id: PIPELINE_ID, name: 'New Lead' });
+  h.user = admin;
+  h.runAutomations.mockReset();
+  h.sendWhatsApp.mockReset();
+  seedConfig();
+  graph = {
+    [`/${PAGE_ID}/leadgen_forms`]: {
+      data: [
+        { id: FORM_ID, name: 'VENDIORA – Lead Qualification – V1', status: 'ACTIVE' },
+        { id: '999000111', name: 'Old form', status: 'ARCHIVED' },
+      ],
+    },
+    [`/${FORM_ID}/leads`]: { data: [realLead('2001')] },
+  };
+  vi.stubEnv('META_APP_SECRET', ENV_SECRET);
+  vi.stubEnv('META_LEAD_VERIFY_TOKEN', 'env-verify-token-0123456789');
+  vi.stubEnv('META_PAGE_ACCESS_TOKEN', ENV_PAGE_TOKEN);
+  vi.stubEnv('LEAD_INTAKE_ACCOUNT_ID', ACCOUNT);
+  vi.stubEnv('LEAD_PIPELINE_ID', PIPELINE_ID);
+  vi.stubEnv('LEAD_PIPELINE_STAGE_NEW_ID', STAGE_NEW_ID);
+  vi.stubEnv('META_API_VERSION', 'v22.0');
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://supabase.invalid');
+  vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'service-role-test');
+  fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = new URL(String(input));
+    if (url.hostname !== 'graph.facebook.com') throw new Error('unexpected host');
+    const path = url.pathname.replace(/^\/v22\.0/, '');
+    const after = url.searchParams.get('after');
+    const reply = graph[after ? `${path}?after=${after}` : path];
+    if (reply === undefined) throw new Error('unexpected fetch');
+    if ('status' in reply && 'body' in reply) {
+      return Response.json(reply.body, { status: reply.status as number });
+    }
+    return Response.json(reply);
+  });
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+
+afterEach(() => {
+  // Backfill never sends or queues a WhatsApp message.
+  expect(h.sendWhatsApp).not.toHaveBeenCalled();
+  expect(h.db.tables.messages).toHaveLength(0);
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+describe('POST /api/meta/lead-ads/backfill — access', () => {
+  it.each([
+    ['anonymous', null, 401],
+    ['agent', agent, 403],
+  ])('rejects an %s caller with no Graph call and no write', async (_label, user, status) => {
+    h.user = user;
+    const before = h.db.counts();
+    const res = await backfill({});
+    expect(res.status).toBe(status);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(h.db.insertAttempts).toEqual([]);
+    expect(h.db.counts()).toEqual(before);
+    expect(h.runAutomations).not.toHaveBeenCalled();
+  });
+
+  it('answers 404 not_configured without a saved config', async () => {
+    h.db.tables.meta_lead_ads_configs = [];
+    const res = await backfill({});
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ ok: false, error: 'not_configured' });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, string]>([
+    ['malformed JSON', '{'],
+    ['a JSON array', '[]'],
+    ['a numeric form_id', JSON.stringify({ form_id: 1215680477458510 })],
+    ['a non-numeric form_id', JSON.stringify({ form_id: '../me/accounts' })],
+    ['an empty form_id', JSON.stringify({ form_id: '' })],
+  ])('rejects %s with 400 and no Graph call or write', async (_label, raw) => {
+    const res = await backfill(undefined, raw);
+    expect(res.status).toBe(400);
+    const json = (await res.json()) as Record<string, unknown>;
+    expect(json.ok).toBe(false);
+    expect(['invalid_body', 'invalid_form_id']).toContain(json.error);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(h.db.insertAttempts).toEqual([]);
+  });
+});
+
+describe('POST /api/meta/lead-ads/backfill — recording past leads', () => {
+  it('records a real-shaped lead from each ACTIVE form with contact and deal, without automations', async () => {
+    const res = await backfill();
+    const text = await res.text();
+    expect(res.status).toBe(200);
+    expect(JSON.parse(text)).toEqual({
+      ok: true,
+      forms: [
+        {
+          id: FORM_ID,
+          name: 'VENDIORA – Lead Qualification – V1',
+          ...totals({ received: 1, ingested: 1 }),
+        },
+      ],
+      ...totals({ received: 1, ingested: 1 }),
+    });
+    expectNoSecrets(text);
+    expectNoSecrets(loggedText());
+
+    // Only the ACTIVE form is read; the token travels in the header only.
+    const urls = graphUrls();
+    expect(urls.map((u) => u.pathname)).toEqual([
+      `/v22.0/${PAGE_ID}/leadgen_forms`,
+      `/v22.0/${FORM_ID}/leads`,
+    ]);
+    expect(urls[1].searchParams.get('limit')).toBe('100');
+    expect(urls[1].searchParams.get('fields')?.split(',')).toEqual(
+      expect.arrayContaining(['id', 'created_time', 'field_data', 'form_id', 'campaign_name'])
+    );
+    for (const call of fetchSpy.mock.calls as [string, RequestInit][]) {
+      expect(call[0]).not.toContain(PAGE_TOKEN);
+      expect((call[1].headers as Record<string, string>).authorization).toBe(`Bearer ${PAGE_TOKEN}`);
+    }
+
+    expect(h.db.tables.lead_intakes).toHaveLength(1);
+    const intake = h.db.tables.lead_intakes[0];
+    expect(intake).toMatchObject({
+      account_id: ACCOUNT,
+      external_id: '2001',
+      external_id_kind: 'meta_lead_id',
+      page_id: PAGE_ID,
+      form_id: FORM_ID,
+      campaign_name: 'VENDIORA – Lead Qualification',
+      ad_id: '120210000000000001',
+      name: 'Giulia Bianchi',
+      phone: '393331234567',
+      email: 'giulia.bianchi@example.test',
+    });
+    expect(h.db.tables.contacts).toHaveLength(1);
+    expect(h.db.tables.contacts[0]).toMatchObject({ account_id: ACCOUNT, phone: '393331234567' });
+    expect(intake.contact_id).toBe(h.db.tables.contacts[0].id);
+
+    // The segment tag is linked like a webhook lead, but no tag_added
+    // dispatch starts the welcome automation.
+    const segmentTag = h.db.tables.tags.find((t) => String(t.name).startsWith('segment:'));
+    expect(segmentTag).toBeDefined();
+    expect(h.db.tables.contact_tags).toEqual(
+      expect.arrayContaining([expect.objectContaining({ tag_id: segmentTag?.id })])
+    );
+    expect(h.runAutomations).not.toHaveBeenCalled();
+
+    // The env pipeline applies: LEAD_INTAKE_ACCOUNT_ID is this account.
+    expect(h.db.tables.deals).toHaveLength(1);
+    expect(h.db.tables.deals[0]).toMatchObject({
+      account_id: ACCOUNT,
+      pipeline_id: PIPELINE_ID,
+      stage_id: STAGE_NEW_ID,
+      lead_intake_id: intake.id,
+      contact_id: intake.contact_id,
+    });
+  });
+
+  it('counts an exact rerun as duplicates and leaves every table unchanged', async () => {
+    expect((await backfill({})).status).toBe(200);
+    const before = h.db.counts();
+    const attempts = h.db.insertAttempts.length;
+
+    const res = await backfill({});
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      ok: true,
+      forms: [
+        {
+          id: FORM_ID,
+          name: 'VENDIORA – Lead Qualification – V1',
+          ...totals({ received: 1, duplicates: 1 }),
+        },
+      ],
+      ...totals({ received: 1, duplicates: 1 }),
+    });
+    expect(h.db.counts()).toEqual(before);
+    expect(h.db.insertAttempts.length).toBe(attempts);
+    expect(h.runAutomations).not.toHaveBeenCalled();
+  });
+
+  it('skips the env pipeline when LEAD_INTAKE_ACCOUNT_ID is another account', async () => {
+    vi.stubEnv('LEAD_INTAKE_ACCOUNT_ID', '9b8c7d6e-5f4a-4b3c-8d2e-1f0a9b8c7d6e');
+    const res = await backfill({});
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, ingested: 1 });
+    expect(h.db.tables.lead_intakes).toHaveLength(1);
+    expect(h.db.tables.deals).toHaveLength(0);
+  });
+
+  it('backfills only the requested form_id without listing forms', async () => {
+    graph[`/555666777/leads`] = { data: [realLead('2101', { form_id: '555666777' })] };
+    const res = await backfill({ form_id: '555666777' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      ok: true,
+      forms: [{ id: '555666777', name: null, ...totals({ received: 1, ingested: 1 }) }],
+      ...totals({ received: 1, ingested: 1 }),
+    });
+    expect(graphUrls().map((u) => u.pathname)).toEqual(['/v22.0/555666777/leads']);
+    expect(h.db.tables.lead_intakes[0]).toMatchObject({ external_id: '2101', form_id: '555666777' });
+  });
+
+  it('rejects a lead with neither phone nor email and records nothing for it', async () => {
+    graph[`/${FORM_ID}/leads`] = {
+      data: [
+        realLead('2201', {
+          field_data: [
+            { name: 'full_name', values: ['Senza Contatti'] },
+            { name: 'phone_number', values: ['abc'] },
+          ],
+        }),
+        realLead('2202'),
+      ],
+    };
+    const res = await backfill({});
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      ok: true,
+      ...totals({ received: 2, ingested: 1, rejected: 1 }),
+    });
+    expect(h.db.tables.lead_intakes.map((i) => i.external_id)).toEqual(['2202']);
+    expect(h.db.tables.contacts).toHaveLength(1);
+    expect(h.runAutomations).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/meta/lead-ads/backfill — Graph paging and failures', () => {
+  it('follows paging.cursors.after while paging.next exists, never the raw next URL', async () => {
+    const leakyNext = `https://graph.facebook.com/v22.0/${FORM_ID}/leads?access_token=${PAGE_TOKEN}&after=CUR1`;
+    graph[`/${FORM_ID}/leads`] = {
+      data: [realLead('2301')],
+      paging: { cursors: { before: 'B0', after: 'CUR1' }, next: leakyNext },
+    };
+    graph[`/${FORM_ID}/leads?after=CUR1`] = {
+      data: [realLead('2302', { field_data: [{ name: 'email', values: ['p2@example.test'] }] })],
+      paging: { cursors: { before: 'B1', after: 'CUR2' } },
+    };
+    const res = await backfill({});
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, ...totals({ received: 2, ingested: 2 }) });
+
+    const leadCalls = graphUrls().filter((u) => u.pathname.endsWith('/leads'));
+    expect(leadCalls).toHaveLength(2);
+    expect(leadCalls[0].searchParams.get('after')).toBeNull();
+    expect(leadCalls[1].searchParams.get('after')).toBe('CUR1');
+    for (const u of graphUrls()) expect(u.searchParams.get('access_token')).toBeNull();
+    expect(h.db.tables.lead_intakes.map((i) => i.external_id)).toEqual(['2301', '2302']);
+  });
+
+  it('stops after 10 pages even when Graph keeps announcing a next page', async () => {
+    for (let page = 0; page < 12; page += 1) {
+      const key = page === 0 ? `/${FORM_ID}/leads` : `/${FORM_ID}/leads?after=C${page}`;
+      graph[key] = {
+        data: [realLead(`24${String(page).padStart(2, '0')}`)],
+        paging: { cursors: { after: `C${page + 1}` }, next: 'https://graph.facebook.com/next' },
+      };
+    }
+    const res = await backfill({});
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, received: 10 });
+    expect(graphUrls().filter((u) => u.pathname.endsWith('/leads'))).toHaveLength(10);
+  });
+
+  it.each<[string, Reply, string]>([
+    ['Meta rejects the token', { status: 400, body: { error: { message: `bad ${PAGE_TOKEN}` } } }, 'graph_error'],
+    ['the leads payload has no data list', { data: 'nope' }, 'graph_invalid'],
+    ['a lead has no string id', { data: [{ id: 2501, field_data: [] }] }, 'graph_invalid'],
+  ])('answers 502 with a category and writes nothing when %s', async (_label, reply, error) => {
+    graph[`/${FORM_ID}/leads`] = reply;
+    const res = await backfill({});
+    const text = await res.text();
+    expect(res.status).toBe(502);
+    expect(JSON.parse(text)).toEqual({ ok: false, error });
+    expectNoSecrets(text);
+    expectNoSecrets(loggedText());
+    expect(h.db.insertAttempts).toEqual([]);
+    expect(h.runAutomations).not.toHaveBeenCalled();
+  });
+
+  it('answers 502 when the forms list fails, with no lead read', async () => {
+    graph[`/${PAGE_ID}/leadgen_forms`] = { status: 403, body: { error: { message: PAGE_TOKEN } } };
+    const res = await backfill({});
+    const text = await res.text();
+    expect(res.status).toBe(502);
+    expect(JSON.parse(text)).toEqual({ ok: false, error: 'graph_error' });
+    expectNoSecrets(text);
+    expect(graphUrls()).toHaveLength(1);
+    expect(h.db.insertAttempts).toEqual([]);
+  });
+});

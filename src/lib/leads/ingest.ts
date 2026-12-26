@@ -22,6 +22,15 @@ interface IntakeRow {
   answers: Record<string, unknown> | null;
 }
 
+export interface IngestOptions {
+  /**
+   * Dispatch `tag_added` when a `segment:*` tag is newly linked (starts
+   * the segment welcome automation). Default true. A backfill of past
+   * leads passes false: the tag is linked, no automation starts.
+   */
+  dispatchSegmentAutomations?: boolean;
+}
+
 export interface IngestResult {
   duplicate: boolean;
   intakeId: string;
@@ -100,14 +109,16 @@ export async function resumeIngestedLead(
  * so a welcome automation fires exactly once per contact+segment, on the
  * first intake that attaches it. `form:*` tags never start automations,
  * and no automation fires for a segment with no welcome automation
- * configured (e.g. sito).
+ * configured (e.g. sito). With `dispatchSegment` false the segment tag
+ * is linked without dispatch, like a `form:*` tag.
  */
 async function applyTags(
   db: SupabaseClient,
   accountId: string,
   auditUserId: string,
   contactId: string,
-  tagNames: string[]
+  tagNames: string[],
+  dispatchSegment: boolean
 ): Promise<void> {
   const { tagIdByKey } = await resolveImportTagIds(db, {
     accountId,
@@ -118,7 +129,7 @@ async function applyTags(
   for (const name of tagNames) {
     const tagId = tagIdByKey.get(name.trim().toLowerCase());
     if (!tagId) throw new Error(`lead intake tag could not be resolved: ${name}`);
-    if (name.trim().toLowerCase().startsWith('segment:')) {
+    if (dispatchSegment && name.trim().toLowerCase().startsWith('segment:')) {
       await addContactTagAndDispatch({ db, accountId, contactId, tagId });
     } else {
       await addContactTagIfAbsent(db, { accountId, contactId, tagId });
@@ -140,13 +151,18 @@ async function applyTags(
  * any write, and after the intake exists — new, raced, or duplicate —
  * its single deal is ensured (see ./pipeline). A failure after the
  * intake insert is repaired by the caller's retry.
+ *
+ * `options.dispatchSegmentAutomations` (default true) controls whether a
+ * newly linked `segment:*` tag starts its welcome automation.
  */
 export async function ingestLead(
   db: SupabaseClient,
   accountId: string,
   lead: NormalizedLead,
-  pipeline: LeadPipelineConfig | null = null
+  pipeline: LeadPipelineConfig | null = null,
+  options: IngestOptions = {}
 ): Promise<IngestResult> {
+  const dispatchSegment = options.dispatchSegmentAutomations ?? true;
   const existing = await findIntake(db, accountId, lead.externalId);
   if (existing) return toResult(db, accountId, existing, true, pipeline);
 
@@ -163,7 +179,7 @@ export async function ingestLead(
       email: lead.email,
     });
     contactId = contact.id;
-    await applyTags(db, accountId, auditUserId, contactId, route.tags);
+    await applyTags(db, accountId, auditUserId, contactId, route.tags, dispatchSegment);
   }
 
   const { data, error } = await db

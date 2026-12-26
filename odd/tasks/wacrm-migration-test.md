@@ -120,6 +120,8 @@ The campaign is live. Port the basic automations with the legacy VendiOra messag
 L27: perfetto venivano mandati anche dei file in pdf puoi recupare anche quelli e rimettere tutto com'era?
 Recover the PDF files sent by the legacy VendiOra automation and restore document delivery in the new wacrm flow, keeping the improved official Meta Cloud API architecture and rewritten copy already approved.
 
+L31: T4F backfill implemented: admin-only POST `/api/meta/lead-ads/backfill` reads ACTIVE forms through the stored Page token, follows bounded cursor pagination, ingests through the standard idempotent path, and suppresses segment automation dispatch only for backfilled leads. Worker: 19 new tests, 2223 full-suite tests, TypeScript and ESLint clean. Independent verifier: S16/S5/S1 met in code, no blockers, 303 focused tests plus 17 scratch probes and 2223 full-suite tests passed. Approved for live `{}` run with failed=0, received<1000 per form, a duplicate-only rerun, and no automation or outbound-message creation. Live execution and UI readback remain.
+
 L30: Coolify deployment `2g1ikhioha5epk3byrove11m` finished. The Lead Ads UI now shows "Test and activate". Authenticated `POST /api/meta/lead-ads/test` returned HTTP 200 `{"ok":true,"page":{"id":"1494272853775018","name":"Vendioraonline"},"subscribed":true}`. Future leadgen delivery is enabled. Historical leads still require backfill; no backfill has run yet. Native review START for bbf2f2b failed with `candidate-owner-preparation-failed`, lineage_created false, no retry; the independent verifier passed and nativeReviewOutcome=unavailable was recorded for the exact candidate.
 
 L29: allora adesso invece sono arrivti dei lead a campagna ma non li vedo sul crm

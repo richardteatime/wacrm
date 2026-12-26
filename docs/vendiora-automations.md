@@ -70,6 +70,19 @@ The gallery template uses these customer-facing Italian strings:
 4. *Tempistiche:* `*Entro quando vorresti essere online?*`
 5. *Chiusura:* `Perfetto, ho tutto. Il prossimo passo è una *call conoscitiva gratuita* con Leonardo: vediamo se e come possiamo aiutarti, senza impegno. Prenota qui 👉 {{booking_link}}` followed by `Se preferisci, scrivimi quando sei libero e ti ricontattiamo noi.`
 
+## Historical lead recovery
+
+If leads were submitted while the Page was not subscribed to `leadgen`, an
+admin can recover them with `POST /api/meta/lead-ads/backfill` and an empty
+JSON body `{}`. The endpoint reads every ACTIVE form on the saved Page,
+normalizes and ingests each lead through the standard idempotent intake,
+and creates the matching tags and pipeline deal. It never starts the
+segment welcome automation and never sends WhatsApp during recovery.
+
+After running it, require `failed: 0` and no form with `received: 1000`
+(the paging cap). Run it a second time and confirm every lead is a
+duplicate and no outbound message or automation run was created.
+
 ## Activation checklist
 
 - Submit both welcome templates to Meta and wait for approval.
