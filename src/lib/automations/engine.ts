@@ -26,6 +26,9 @@ import { validateInteractivePayload } from '@/lib/whatsapp/interactive'
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf'
 import { isBlockedDestinationError, pinnedFetch } from '@/lib/webhooks/pinned-fetch'
 import { getT } from '@/lib/i18n/translate'
+import { findOrCreateConversationRow } from '@/lib/whatsapp/resolve-conversation'
+import { fillTemplateVariables } from '@/lib/whatsapp/template-variables'
+import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
 import { isWithinTimeWindow } from './time-of-day'
 
 /** Step errors land in automation_logs and are shown on the logs page. */
@@ -808,25 +811,15 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
       const cfg = step.step_config as SendTemplateStepConfig
       if (!args.contactId) throw new Error(tErr('needsContact', { step: 'send_template' }))
       if (!cfg.template_name) throw new Error(tErr('needsTemplateName'))
-      const conversationId = await resolveConversationId(args)
-      // Meta templates use positional {{1}}, {{2}}, … placeholders, so
-      // we MUST emit params in strict numeric order. Lexicographic sort
-      // of "1", "2", …, "10" yields "1", "10", "2", … which silently
-      // scrambles every template with ≥10 variables.
-      const params = cfg.variables
-        ? Object.keys(cfg.variables)
-            .sort((a, b) => {
-              const na = Number(a)
-              const nb = Number(b)
-              const aNum = Number.isFinite(na)
-              const bNum = Number.isFinite(nb)
-              if (aNum && bNum) return na - nb
-              if (aNum) return -1
-              if (bNum) return 1
-              return a.localeCompare(b)
-            })
-            .map((k) => String(cfg.variables![k]))
-        : []
+      // A template is how a conversation starts: the contact may be a form
+      // lead who has never written.
+      const conversationId = await resolveConversationId(args, { create: true })
+      const params = await fillTemplateVariables(db, {
+        accountId: args.automation.account_id,
+        contactId: args.contactId,
+        variables: cfg.variables,
+        other: (token) => interpolate(`{{${token}}}`, args),
+      })
       const { whatsapp_message_id } = await engineSendTemplate({
         accountId: args.automation.account_id,
         userId: args.automation.user_id,
@@ -1044,10 +1037,13 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
  * Pick the conversation a send-type step should use. Prefer the id the
  * webhook handed us (it's the one that just got the inbound message);
  * fall back to the contact's conversation for resumed/wait paths and
- * manual engine POSTs. Throws if none exists — send steps have
- * no meaningful target without a conversation.
+ * manual engine POSTs. Without one, `create` opens it; otherwise throws,
+ * since only a template may be a contact's first message.
  */
-async function resolveConversationId(args: ExecuteArgs): Promise<string> {
+async function resolveConversationId(
+  args: ExecuteArgs,
+  { create = false } = {},
+): Promise<string> {
   const fromCtx = args.context.conversation_id
   if (fromCtx) {
     // Re-verify rather than trust the context. Dispatch already checks
@@ -1072,6 +1068,18 @@ async function resolveConversationId(args: ExecuteArgs): Promise<string> {
     .eq('contact_id', args.contactId)
     .maybeSingle()
   if (error) throw new Error(getT('LibErrors.send')('conversationLookupFailed', { message: error.message }))
+  if (!data?.id && create) {
+    const { account_id: accountId, user_id: userId } = args.automation
+    const db = supabaseAdmin()
+    const opened = await findOrCreateConversationRow(db, accountId, args.contactId, userId)
+    if (opened.created) {
+      await dispatchWebhookEvent(db, accountId, 'conversation.created', {
+        conversation_id: opened.id,
+        contact_id: args.contactId,
+      })
+    }
+    return opened.id
+  }
   if (!data?.id) {
     throw new Error(
       tErr(args.triggerEvent === 'tag_added' ? 'tagAddedNoConversation' : 'noConversation'),

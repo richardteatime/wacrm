@@ -172,6 +172,17 @@ vi.mock("./admin-client", () => {
   };
 });
 
+const conversations = vi.hoisted(() => ({
+  findOrCreateConversationRow: vi.fn(),
+  dispatchWebhookEvent: vi.fn(),
+}));
+vi.mock("@/lib/whatsapp/resolve-conversation", () => ({
+  findOrCreateConversationRow: conversations.findOrCreateConversationRow,
+}));
+vi.mock("@/lib/webhooks/deliver", () => ({
+  dispatchWebhookEvent: conversations.dispatchWebhookEvent,
+}));
+
 vi.mock("./meta-send", () => ({
   engineSendText: vi.fn(async () => ({ whatsapp_message_id: "m1" })),
   engineSendTemplate: vi.fn(async () => ({ whatsapp_message_id: "m1" })),
@@ -188,7 +199,11 @@ import {
   runAutomationsForTrigger,
   triggerMatches,
 } from "./engine";
-import { engineSendInteractive, engineSendText } from "./meta-send";
+import {
+  engineSendInteractive,
+  engineSendTemplate,
+  engineSendText,
+} from "./meta-send";
 import type { Automation, KeywordMatchTriggerConfig } from "@/types";
 
 const ACCOUNT = "acct-1";
@@ -575,6 +590,74 @@ describe("tag_added — conversation policy", () => {
       status: "failed",
       error_message: "tag_added automation cannot send: contact has no existing conversation",
     }));
+  });
+});
+
+describe("send_template — a contact who has never written", () => {
+  const automation = {
+    id: "a1",
+    account_id: ACCOUNT,
+    user_id: "u1",
+    trigger_type: "tag_added",
+    trigger_config: { tag_id: "t1" },
+    is_active: true,
+  };
+  const welcome = (variables?: Record<string, string>) => ({
+    id: "s1",
+    automation_id: "a1",
+    step_type: "send_template",
+    position: 0,
+    parent_step_id: null,
+    branch: null,
+    step_config: { template_name: "welcome", language: "it", variables },
+  });
+  const tagAdded = () =>
+    runAutomationsForTrigger({
+      accountId: ACCOUNT,
+      triggerType: "tag_added",
+      contactId: "c1",
+      context: { tag_id: "t1" },
+    });
+
+  beforeEach(() => {
+    h.state.owned = { id: "c1", name: "Marco Bianchi" } as { id: string };
+    h.state.automations = [automation];
+    conversations.findOrCreateConversationRow.mockResolvedValue({ id: "conv-new", created: true });
+  });
+
+  it("opens the conversation and fills in the variables", async () => {
+    h.state.steps = [welcome({ "1": "{{ contact.first_name }}", "2": "domani" })];
+    await tagAdded();
+    expect(conversations.findOrCreateConversationRow).toHaveBeenCalledWith(
+      expect.anything(),
+      ACCOUNT,
+      "c1",
+      "u1",
+    );
+    expect(engineSendTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        conversationId: "conv-new",
+        contactId: "c1",
+        templateName: "welcome",
+        params: ["Marco", "domani"],
+      }),
+    );
+    expect(conversations.dispatchWebhookEvent).toHaveBeenCalledWith(
+      expect.anything(),
+      ACCOUNT,
+      "conversation.created",
+      { conversation_id: "conv-new", contact_id: "c1" },
+    );
+  });
+
+  it("writes in the conversation there is", async () => {
+    h.state.ownedConversation = { id: "conv-1" };
+    h.state.steps = [welcome()];
+    await tagAdded();
+    expect(conversations.findOrCreateConversationRow).not.toHaveBeenCalled();
+    expect(engineSendTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({ conversationId: "conv-1", params: [] }),
+    );
   });
 });
 
