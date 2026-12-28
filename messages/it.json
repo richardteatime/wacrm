@@ -2388,7 +2388,7 @@
       "qualifiedStage": "Metti i lead adatti in",
       "qualifiedStageDesc": "Crea qui la trattativa, con il riassunto nelle note. Se il lead ne ha già una aperta in questa pipeline, porta avanti quella.",
       "qualifiedStageNone": "Non creare trattative",
-      "maxAutoRepliesQualifyDesc": "Con l’ultimo messaggio il bot chiude e passa la chat a una persona.",
+      "maxAutoRepliesQualifyDesc": "Con l’ultima risposta il bot chiude e passa la chat a una persona. Una risposta può essere fatta di due o tre messaggi brevi.",
       "missingBusinessContext": "Prima descrivi la tua attività: al bot serve per parlare con i lead.",
       "calendarHint": "Con un <link>calendario</link> collegato, il bot propone due orari liberi e fissa la chiamata.",
       "followUps": {

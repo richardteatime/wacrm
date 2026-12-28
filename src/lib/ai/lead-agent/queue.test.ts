@@ -4,6 +4,7 @@ import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { OptedOutError } from '@/lib/whatsapp/opt-out';
 import { AiError, type AiConfig } from '../types';
 import { LeadSendError } from './send';
+import type { LeadMessage } from './messages';
 import type { LeadTurn, LeadTurnInput } from './turn';
 
 // The database functions are checked for real in
@@ -14,7 +15,8 @@ const h = vi.hoisted(() => ({
   db: null as unknown,
   loadAiConfig: vi.fn(),
   decideLeadTurn: vi.fn(),
-  sendLeadReply: vi.fn(),
+  sendLeadMessage: vi.fn(),
+  typingMs: vi.fn(),
   applyLeadOutcome: vi.fn(),
   notifyLeadOutcome: vi.fn(),
   checkRateLimit: vi.fn(),
@@ -25,8 +27,9 @@ vi.mock('../config', () => ({ loadAiConfig: h.loadAiConfig }));
 vi.mock('./turn', () => ({ decideLeadTurn: h.decideLeadTurn }));
 vi.mock('./send', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  sendLeadReply: h.sendLeadReply,
+  sendLeadMessage: h.sendLeadMessage,
 }));
+vi.mock('./messages', () => ({ typingMs: h.typingMs }));
 vi.mock('./outcome', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   applyLeadOutcome: h.applyLeadOutcome,
@@ -65,7 +68,8 @@ function queued(over: Row = {}) {
       status: 'queued',
       attempts: 0,
       run_at: new Date(0).toISOString(),
-      reply: null,
+      messages: null,
+      sent: 0,
       outcome: null,
       created_at: '2026-01-01T10:00:00.000Z',
       ...over,
@@ -86,11 +90,13 @@ const config: AiConfig = {
   embeddingsApiKey: null,
   leadAgent: { criteria: null, qualifiedStageId: null },
 };
+const says = (...texts: string[]): LeadMessage[] =>
+  texts.map((text) => ({ text }));
 const decision = (over: Partial<LeadTurn> = {}): LeadTurn => ({
   profile: {},
   outcome: 'continue',
   handoff_reason: '',
-  reply: 'Hai già un sito?',
+  messages: says('Hai già un sito?'),
   summary: 'Vuole un sito.',
   call: null,
   ...over,
@@ -104,6 +110,7 @@ beforeEach(() => {
   h.loadAiConfig.mockResolvedValue(config);
   h.decideLeadTurn.mockResolvedValue(decision());
   h.checkRateLimit.mockReturnValue({ success: true });
+  h.typingMs.mockReturnValue(0);
   h.loadAccountMetaCredentials.mockRejectedValue(new Error('no credentials'));
 
   db = new FakeLeadDb({ accountId: ACCOUNT, ownerId: 'owner' });
@@ -148,15 +155,26 @@ beforeEach(() => {
       };
     });
   };
-  db.functions.commit_ai_lead_turn = ({ p_decision }) => {
-    const { outcome, reply, handoff_note } = p_decision as Row;
+  db.functions.commit_ai_lead_turn = ({ p_decision, p_seen_inbound }) => {
+    const { outcome, messages, handoff_note } = p_decision as Row;
+    db.rawInsert('ai_lead_states', {
+      conversation_id: CONVERSATION,
+      answered_inbound: p_seen_inbound,
+      outcome,
+    });
     if (outcome !== 'continue') {
       Object.assign(conversation(), {
         ai_autoreply_disabled: true,
         ai_handoff_summary: handoff_note,
       });
     }
-    Object.assign(job(), { phase: 'send', reply, outcome, attempts: 1 });
+    Object.assign(job(), {
+      phase: 'send',
+      messages,
+      sent: 0,
+      outcome,
+      attempts: 1,
+    });
     return 'send';
   };
 });
@@ -211,16 +229,16 @@ function failWrite(
 describe('a turn that goes well', () => {
   it('decides, sends and closes the job without keeping the text', async () => {
     await expect(runDueLeadTurns()).resolves.toBe(1);
-    expect(h.sendLeadReply).toHaveBeenCalledWith(db, {
+    expect(h.sendLeadMessage).toHaveBeenCalledWith(db, {
       accountId: ACCOUNT,
       conversationId: CONVERSATION,
       contactId: 'ct',
-      text: 'Hai già un sito?',
+      message: { text: 'Hai già un sito?' },
       goodbye: false,
     });
     expect(job()).toMatchObject({
       status: 'done',
-      reply: null,
+      messages: null,
       last_error: null,
     });
     expect(h.applyLeadOutcome).not.toHaveBeenCalled();
@@ -231,7 +249,7 @@ describe('a turn that goes well', () => {
     h.loadAccountMetaCredentials.mockReturnValue(new Promise(() => {}));
     await runDueLeadTurns();
     expect(h.loadAccountMetaCredentials).toHaveBeenCalledTimes(1);
-    expect(h.sendLeadReply).toHaveBeenCalledTimes(1);
+    expect(h.sendLeadMessage).toHaveBeenCalledTimes(1);
   });
 
   it('records the outcome and alerts someone when the chat is over', async () => {
@@ -256,10 +274,10 @@ describe('a turn that goes well', () => {
 
   it('does not disturb anyone for a lead that is not interested', async () => {
     h.decideLeadTurn.mockResolvedValue(
-      decision({ outcome: 'opted_out', reply: '' })
+      decision({ outcome: 'opted_out', messages: [] })
     );
     await runDueLeadTurns();
-    expect(h.sendLeadReply).not.toHaveBeenCalled();
+    expect(h.sendLeadMessage).not.toHaveBeenCalled();
     expect(h.applyLeadOutcome).toHaveBeenCalledTimes(1);
     expect(h.notifyLeadOutcome).not.toHaveBeenCalled();
   });
@@ -272,7 +290,7 @@ describe('a turn that goes well', () => {
         return verdict;
       };
       await runDueLeadTurns();
-      expect(h.sendLeadReply).not.toHaveBeenCalled();
+      expect(h.sendLeadMessage).not.toHaveBeenCalled();
     }
   );
 });
@@ -357,7 +375,7 @@ describe('a call booked in the chat', () => {
     await runDueLeadTurns();
     expect(job().status).toBe('cancelled');
     expect(db.tables.appointments ?? []).toEqual([]);
-    expect(h.sendLeadReply).not.toHaveBeenCalled();
+    expect(h.sendLeadMessage).not.toHaveBeenCalled();
   });
 
   it('is not booked if they wrote something else: that is read first', async () => {
@@ -383,7 +401,7 @@ describe('a call booked in the chat', () => {
     expect(h.decideLeadTurn.mock.calls[1][0].messages.at(-1)).toMatchObject({
       content: 'anzi no, meglio alle 18',
     });
-    expect(h.sendLeadReply).toHaveBeenCalledTimes(1);
+    expect(h.sendLeadMessage).toHaveBeenCalledTimes(1);
   });
 
   describe('when the agent was stopped right after', () => {
@@ -400,7 +418,7 @@ describe('a call booked in the chat', () => {
 
     it('is announced all the same', async () => {
       await runDueLeadTurns();
-      expect(h.sendLeadReply).not.toHaveBeenCalled();
+      expect(h.sendLeadMessage).not.toHaveBeenCalled();
       expect(db.tables.notifications).toMatchObject([
         { user_id: 'owner', type: 'appointment_booked' },
       ]);
@@ -438,7 +456,7 @@ describe('a call booked in the chat', () => {
     expect(h.decideLeadTurn.mock.calls[0][0].calendar).toMatchObject({
       openings: [],
     });
-    expect(h.sendLeadReply).toHaveBeenCalledTimes(1);
+    expect(h.sendLeadMessage).toHaveBeenCalledTimes(1);
   });
 
   it('leaves the email address on the contact, unless there was one', async () => {
@@ -503,7 +521,7 @@ describe('a turn that should not run', () => {
     expect(job()).toMatchObject({ status: 'queued', attempts: 0 });
     h.checkRateLimit.mockReturnValue({ success: true });
     await runLater();
-    expect(h.sendLeadReply).toHaveBeenCalledTimes(1);
+    expect(h.sendLeadMessage).toHaveBeenCalledTimes(1);
   });
 
   it('waits for a voice note to become text, then answers it', async () => {
@@ -543,7 +561,7 @@ describe('a turn that should not run', () => {
       error_code: null,
     });
     await runDueLeadTurns();
-    expect(h.sendLeadReply).toHaveBeenCalledTimes(1);
+    expect(h.sendLeadMessage).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -563,7 +581,7 @@ describe('when the AI is down', () => {
     expect(Date.parse(String(job().run_at))).toBeGreaterThan(Date.now());
     await runLater();
     await runLater();
-    expect(h.sendLeadReply).toHaveBeenCalledTimes(1);
+    expect(h.sendLeadMessage).toHaveBeenCalledTimes(1);
     expect(job()).toMatchObject({ status: 'done', last_error: null });
   });
 
@@ -593,7 +611,7 @@ describe('when the AI is down', () => {
     expect(db.tables.ai_lead_states[0]).toMatchObject({
       outcome: 'needs_human',
     });
-    expect(h.sendLeadReply).not.toHaveBeenCalled();
+    expect(h.sendLeadMessage).not.toHaveBeenCalled();
     expect(h.notifyLeadOutcome).toHaveBeenCalledWith(
       db,
       expect.objectContaining({ alert: 'lead_needs_human' })
@@ -687,7 +705,7 @@ describe('when the reply does not go out', () => {
     );
 
   it('sends the same reply again, without asking the AI twice', async () => {
-    h.sendLeadReply.mockRejectedValueOnce(failure('retry'));
+    h.sendLeadMessage.mockRejectedValueOnce(failure('retry'));
     await runDueLeadTurns();
     expect(job()).toMatchObject({
       status: 'queued',
@@ -695,7 +713,7 @@ describe('when the reply does not go out', () => {
       last_error: 'meta_131047',
     });
     await runLater();
-    expect(h.sendLeadReply).toHaveBeenCalledTimes(2);
+    expect(h.sendLeadMessage).toHaveBeenCalledTimes(2);
     expect(h.decideLeadTurn).toHaveBeenCalledTimes(1);
     expect(job().status).toBe('done');
   });
@@ -706,9 +724,9 @@ describe('when the reply does not go out', () => {
   ] as const)(
     'hands a %s reply to a person, with its text',
     async (kind, note) => {
-      h.sendLeadReply.mockRejectedValue(failure(kind));
+      h.sendLeadMessage.mockRejectedValue(failure(kind));
       await runDueLeadTurns();
-      expect(h.sendLeadReply).toHaveBeenCalledTimes(1);
+      expect(h.sendLeadMessage).toHaveBeenCalledTimes(1);
       expect(conversation().ai_handoff_summary).toContain(note);
       expect(conversation().ai_handoff_summary).toContain('Hai già un sito?');
       expect(h.notifyLeadOutcome).toHaveBeenCalledTimes(1);
@@ -717,7 +735,7 @@ describe('when the reply does not go out', () => {
 
   it('keeps the outcome when only the closing message is lost', async () => {
     h.decideLeadTurn.mockResolvedValue(decision({ outcome: 'qualified' }));
-    h.sendLeadReply.mockRejectedValue(failure('refused'));
+    h.sendLeadMessage.mockRejectedValue(failure('refused'));
     await runDueLeadTurns();
     expect(conversation().ai_handoff_summary).toMatch(
       /not delivered.*Qualified lead.*Vuole un sito/
@@ -732,11 +750,11 @@ describe('when the reply does not go out', () => {
     queued({
       status: 'stalled',
       phase: 'send',
-      reply: 'Ciao',
+      messages: says('Ciao'),
       outcome: 'continue',
     });
     await runDueLeadTurns();
-    expect(h.sendLeadReply).not.toHaveBeenCalled();
+    expect(h.sendLeadMessage).not.toHaveBeenCalled();
     expect(conversation().ai_handoff_summary).toContain(
       'may not have been delivered'
     );
@@ -753,7 +771,7 @@ describe('when the reply does not go out', () => {
     const inSend = {
       status: 'stalled',
       phase: 'send',
-      reply: 'Ciao',
+      messages: says('Ciao'),
       outcome: 'continue',
     };
 
@@ -761,7 +779,7 @@ describe('when the reply does not go out', () => {
       queued(inSend);
       await recordReply();
       await runDueLeadTurns();
-      expect(h.sendLeadReply).not.toHaveBeenCalled();
+      expect(h.sendLeadMessage).not.toHaveBeenCalled();
       expect(conversation().ai_autoreply_disabled).toBe(false);
       expect(job().status).toBe('done');
     });
@@ -774,7 +792,7 @@ describe('when the reply does not go out', () => {
       });
       await runDueLeadTurns();
       await runAfterCrash();
-      expect(h.sendLeadReply).not.toHaveBeenCalled();
+      expect(h.sendLeadMessage).not.toHaveBeenCalled();
       expect(conversation().ai_autoreply_disabled).toBe(false);
       expect(job().status).toBe('done');
     });
@@ -805,7 +823,7 @@ describe('when the reply does not go out', () => {
         expect(conversation().ai_autoreply_disabled).toBe(false);
         await runAfterCrash();
       }
-      expect(h.sendLeadReply).not.toHaveBeenCalled();
+      expect(h.sendLeadMessage).not.toHaveBeenCalled();
       expect(conversation().ai_handoff_summary).toContain(
         'may not have been delivered'
       );
@@ -819,28 +837,35 @@ describe('when the reply does not go out', () => {
       'does not send it twice when closing a %s turn fails',
       async (outcome, matches) => {
         h.decideLeadTurn.mockResolvedValue(
-          decision({ outcome, reply: 'Ciao' })
+          decision({ outcome, messages: says('Ciao') })
         );
-        h.sendLeadReply.mockImplementation(recordReply);
+        h.sendLeadMessage.mockImplementation(recordReply);
         failWrite('ai_turn_jobs', matches);
         await runDueLeadTurns();
         await runAfterCrash();
-        expect(h.sendLeadReply).toHaveBeenCalledTimes(1);
+        expect(h.sendLeadMessage).toHaveBeenCalledTimes(1);
         expect(job()).toMatchObject({ status: 'done', outcome });
       }
     );
   });
 
+  const waiting = {
+    phase: 'send',
+    messages: says('Ciao'),
+    outcome: 'continue',
+    attempts: 1,
+  };
+
   it('drops a waiting reply once a person has taken the chat', async () => {
-    queued({ phase: 'send', reply: 'Ciao', outcome: 'continue', attempts: 1 });
+    queued(waiting);
     conversation().assigned_agent_id = 'sara';
     await runDueLeadTurns();
-    expect(h.sendLeadReply).not.toHaveBeenCalled();
+    expect(h.sendLeadMessage).not.toHaveBeenCalled();
     expect(job().status).toBe('done');
   });
 
   it('drops a waiting reply once a person has written', async () => {
-    queued({ phase: 'send', reply: 'Ciao', outcome: 'continue', attempts: 1 });
+    queued(waiting);
     db.rawInsert('messages', {
       conversation_id: CONVERSATION,
       sender_type: 'agent',
@@ -848,8 +873,125 @@ describe('when the reply does not go out', () => {
       created_at: '2026-01-01T10:02:00.000Z',
     });
     await runDueLeadTurns();
-    expect(h.sendLeadReply).not.toHaveBeenCalled();
+    expect(h.sendLeadMessage).not.toHaveBeenCalled();
     expect(job().status).toBe('done');
+  });
+});
+
+describe('several messages in a row', () => {
+  const burst = says('bello!', 'e hai già un sito?', 'https://acme.it');
+  const sent = () =>
+    h.sendLeadMessage.mock.calls.map(([, args]) => args.message.text);
+  const writes = (sender_type: string, content_text: string) =>
+    db.rawInsert('messages', {
+      conversation_id: CONVERSATION,
+      sender_type,
+      content_type: 'text',
+      content_text,
+      created_at: '2026-01-01T10:01:01.000Z',
+    });
+  /** What happens while the agent "types" its second message. */
+  const meanwhile = (happens: () => void) =>
+    h.typingMs.mockImplementationOnce(() => {
+      happens();
+      return 0;
+    });
+
+  beforeEach(() => {
+    h.decideLeadTurn.mockResolvedValue(decision({ messages: burst }));
+    h.sendLeadMessage.mockImplementation(async (_db, { message }) => {
+      writes('bot', message.text);
+    });
+  });
+
+  it('go out one at a time, with the pause each one takes to write', async () => {
+    const pauses: unknown[] = [];
+    h.typingMs.mockImplementation((next: LeadMessage) => {
+      pauses.push([sent().length, next.text]);
+      return 0;
+    });
+    await runDueLeadTurns();
+    expect(sent()).toEqual(burst.map((m) => m.text));
+    expect(pauses).toEqual([
+      [1, burst[1].text],
+      [2, burst[2].text],
+    ]);
+    expect(job()).toMatchObject({ status: 'done', messages: null });
+  });
+
+  it('show that there is more to come', async () => {
+    db.tables.messages[0].message_id = 'wamid.1';
+    await runDueLeadTurns();
+    // While it thinks, then before the second and the third.
+    expect(h.loadAccountMetaCredentials).toHaveBeenCalledTimes(3);
+  });
+
+  it.each<[string, () => void]>([
+    ['the lead writes', () => writes('customer', 'aspetta')],
+    ['a person writes', () => writes('agent', 'Sono Sara')],
+    [
+      'a person takes the chat',
+      () => (conversation().assigned_agent_id = 'sara'),
+    ],
+    [
+      'the agent is paused',
+      () => (conversation().ai_autoreply_disabled = true),
+    ],
+  ])('stop as soon as %s', async (_name, happens) => {
+    meanwhile(happens);
+    await runDueLeadTurns();
+    expect(sent()).toEqual([burst[0].text]);
+    expect(job().status).toBe('done');
+  });
+
+  it('stop at once for a STOP', async () => {
+    meanwhile(optOut);
+    await runDueLeadTurns();
+    expect(sent()).toEqual([burst[0].text]);
+    expect(job().status).toBe('cancelled');
+  });
+
+  it('get to the end when they are the last ones, whatever the lead writes', async () => {
+    h.decideLeadTurn.mockResolvedValue(
+      decision({ outcome: 'qualified', messages: burst })
+    );
+    meanwhile(() => writes('customer', 'ok grazie'));
+    await runDueLeadTurns();
+    expect(sent()).toHaveLength(3);
+    expect(h.notifyLeadOutcome).toHaveBeenCalledTimes(1);
+  });
+
+  it('carry on from the first missing one after a crash', async () => {
+    failWrite('ai_turn_jobs', (v) => v.sent === 1);
+    await runDueLeadTurns();
+    expect(sent()).toEqual([burst[0].text]);
+    await runAfterCrash();
+    expect(sent()).toEqual(burst.map((m) => m.text));
+    expect(h.decideLeadTurn).toHaveBeenCalledTimes(1);
+    expect(job().status).toBe('done');
+  });
+
+  it('try again only the one that did not go out', async () => {
+    const outage = new LeadSendError('retry', new Error('Meta is down'));
+    h.sendLeadMessage
+      .mockImplementationOnce(async () => void writes('bot', burst[0].text))
+      .mockRejectedValueOnce(outage);
+    await runDueLeadTurns();
+    expect(job()).toMatchObject({ status: 'queued', phase: 'send', sent: 1 });
+    await runLater();
+    expect(sent()).toEqual([0, 1, 1, 2].map((i) => burst[i].text));
+    expect(job().status).toBe('done');
+  });
+
+  it('leave a person with what is missing, and only that', async () => {
+    h.sendLeadMessage
+      .mockImplementationOnce(async () => void writes('bot', burst[0].text))
+      .mockRejectedValueOnce(new LeadSendError('refused'));
+    await runDueLeadTurns();
+    const note = conversation().ai_handoff_summary;
+    expect(note).toContain(`${burst[1].text} ${burst[2].text}`);
+    expect(note).not.toContain(burst[0].text);
+    expect(h.notifyLeadOutcome).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -863,7 +1005,7 @@ describe('when the outcome cannot be recorded', () => {
     await runDueLeadTurns();
     expect(h.notifyLeadOutcome).not.toHaveBeenCalled();
     await runLater();
-    expect(h.sendLeadReply).toHaveBeenCalledTimes(1);
+    expect(h.sendLeadMessage).toHaveBeenCalledTimes(1);
     expect(h.notifyLeadOutcome).toHaveBeenCalledTimes(1);
     expect(job().status).toBe('done');
   });
@@ -908,14 +1050,14 @@ describe('a lead who asks us to stop', () => {
       return decision({ outcome: 'qualified' });
     });
     await runDueLeadTurns();
-    expect(h.sendLeadReply).not.toHaveBeenCalled();
+    expect(h.sendLeadMessage).not.toHaveBeenCalled();
     expect(h.applyLeadOutcome).not.toHaveBeenCalled();
     expect(h.notifyLeadOutcome).not.toHaveBeenCalled();
-    expect(job()).toMatchObject({ status: 'cancelled', reply: null });
+    expect(job()).toMatchObject({ status: 'cancelled', messages: null });
   });
 
   it('is left alone when the STOP lands in the middle of sending', async () => {
-    h.sendLeadReply.mockRejectedValue(new OptedOutError());
+    h.sendLeadMessage.mockRejectedValue(new OptedOutError());
     await runDueLeadTurns();
     expect(job()).toMatchObject({ status: 'cancelled', last_error: null });
     expect(conversation().ai_autoreply_disabled).toBe(false);
@@ -924,9 +1066,9 @@ describe('a lead who asks us to stop', () => {
 
   it('is not passed on to a colleague afterwards', async () => {
     h.decideLeadTurn.mockResolvedValue(decision({ outcome: 'qualified' }));
-    h.sendLeadReply.mockImplementation(async () => optOut());
+    h.sendLeadMessage.mockImplementation(async () => optOut());
     await runDueLeadTurns();
-    expect(h.sendLeadReply).toHaveBeenCalledTimes(1);
+    expect(h.sendLeadMessage).toHaveBeenCalledTimes(1);
     expect(h.applyLeadOutcome).not.toHaveBeenCalled();
     expect(h.notifyLeadOutcome).not.toHaveBeenCalled();
     expect(job().status).toBe('cancelled');
@@ -940,13 +1082,16 @@ describe('a lead who asks us to stop', () => {
       return commit(args);
     };
     h.decideLeadTurn.mockResolvedValue(
-      decision({ outcome: 'opted_out', reply: 'Va bene, buona giornata.' })
+      decision({
+        outcome: 'opted_out',
+        messages: says('Va bene, buona giornata.'),
+      })
     );
     await runDueLeadTurns();
-    expect(h.sendLeadReply).toHaveBeenCalledWith(
+    expect(h.sendLeadMessage).toHaveBeenCalledWith(
       db,
       expect.objectContaining({
-        text: 'Va bene, buona giornata.',
+        message: { text: 'Va bene, buona giornata.' },
         goodbye: true,
       })
     );

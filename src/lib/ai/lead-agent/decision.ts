@@ -1,5 +1,6 @@
 import { getT } from '@/lib/i18n/translate';
 import { AiError } from '../types';
+import { MAX_MESSAGES } from './messages';
 
 // What the lead agent returns on every turn, and the checks that make it
 // safe to act on whichever provider produced it.
@@ -41,7 +42,8 @@ export interface LeadDecision {
   profile: LeadProfile;
   outcome: LeadOutcome;
   handoff_reason: string;
-  reply: string;
+  /** Sent one after the other. Empty: nothing to say. */
+  messages: string[];
   summary: string;
   /** The call they agreed to, "2026-12-29 12:30" in the account's time. */
   call_start: string | null;
@@ -51,7 +53,7 @@ export interface LeadDecision {
 export const LEAD_DECISION_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['profile', 'outcome', 'handoff_reason', 'reply', 'summary'],
+  required: ['profile', 'outcome', 'handoff_reason', 'messages', 'summary'],
   properties: {
     profile: {
       type: 'object',
@@ -86,7 +88,11 @@ export const LEAD_DECISION_SCHEMA = {
       type: 'string',
       description: 'Why a person takes over; empty when outcome is continue',
     },
-    reply: { type: 'string', description: 'The WhatsApp message to send' },
+    messages: {
+      type: 'array',
+      items: { type: 'string' },
+      description: `The WhatsApp messages to send, one after the other: 1 to ${MAX_MESSAGES}, short`,
+    },
     summary: {
       type: 'string',
       description: 'Conversation so far, for the colleague: 2-5 factual lines',
@@ -114,7 +120,7 @@ const MAX_FIELD_CHARS = 500;
 const MAX_AMOUNT = 9_999_999_999;
 const MAX_SUMMARY_CHARS = 2000;
 /** WhatsApp refuses text bodies above 4096 characters. */
-const MAX_REPLY_CHARS = 4000;
+const MAX_MESSAGE_CHARS = 4000;
 
 function badDecision(): AiError {
   return new AiError(getT('LibErrors')('ai.badDecision'), {
@@ -159,16 +165,30 @@ function readProfile(value: unknown): LeadProfile {
 }
 
 /** Turn what models write by habit into what WhatsApp displays. */
-function toWhatsAppText(reply: string): string {
-  return reply
+function toWhatsAppText(message: string): string {
+  return message
     .replace(/^\s*\[operatore umano\]\s*/i, '')
     .replace(/^\s*(?:assistente|assistant|ai|bot)\s*:\s*/i, '')
     .replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, '$1: $2')
     .replace(/\*\*(.+?)\*\*/g, '*$1*')
     .replace(/^#{1,6}\s+/gm, '')
-    .trim()
-    .slice(0, MAX_REPLY_CHARS)
-    .trimEnd();
+    .trim();
+}
+
+function readMessages(value: unknown): string[] {
+  // One string, from providers without schema support, holds them all.
+  const written = typeof value === 'string' ? value.split(/\n{2,}/) : value;
+  if (!Array.isArray(written)) return [];
+  const texts = written
+    .map((item) => (typeof item === 'string' ? toWhatsAppText(item) : ''))
+    .filter((item, i, all) => item && item !== all[i - 1]);
+  // One too many joins the last rather than being lost.
+  return [
+    ...texts.slice(0, MAX_MESSAGES - 1),
+    texts.slice(MAX_MESSAGES - 1).join('\n'),
+  ]
+    .filter(Boolean)
+    .map((item) => item.slice(0, MAX_MESSAGE_CHARS).trimEnd());
 }
 
 /**
@@ -179,16 +199,19 @@ export function parseLeadDecision(raw: string): LeadDecision {
   const data = readJsonObject(raw);
   const outcome = LEAD_OUTCOMES.find((o) => o === data.outcome);
   if (!outcome) throw badDecision();
-  const reply =
-    typeof data.reply === 'string' ? toWhatsAppText(data.reply) : '';
+  const messages = readMessages(data.messages);
   // Silence is fine once a person takes over, never mid-conversation.
-  if (outcome === 'continue' && !reply) throw badDecision();
+  if (outcome === 'continue' && messages.length === 0) throw badDecision();
   return {
     profile: readProfile(data.profile),
     outcome,
     handoff_reason:
       outcome === 'continue' ? '' : text(data.handoff_reason, MAX_FIELD_CHARS),
-    reply,
+    // Whoever wants no more messages gets the goodbye in one.
+    messages:
+      outcome === 'opted_out' && messages.length > 0
+        ? [messages.join('\n')]
+        : messages,
     summary: text(data.summary, MAX_SUMMARY_CHARS),
     call_start: text(data.call_start, MAX_FIELD_CHARS) || null,
   };

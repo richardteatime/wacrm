@@ -19,6 +19,7 @@ import {
   type LeadProfile,
 } from './decision';
 import { extractLinks, findUnknownLinks, withoutUnknownLinks } from './links';
+import { fullText, type LeadMessage } from './messages';
 import {
   buildLeadSystemPrompt,
   type LeadFacts,
@@ -53,10 +54,18 @@ export interface LeadTurnInput {
   onUsage?: (usage: AiUsage | null) => void;
 }
 
-export interface LeadTurn extends Omit<LeadDecision, 'call_start'> {
+export interface LeadTurn extends Omit<
+  LeadDecision,
+  'messages' | 'call_start'
+> {
+  messages: LeadMessage[];
   /** When the call with this lead is, if one is booked. */
   call: string | null;
 }
+
+/** An answer that can be acted on: whatever it says about a call is true. */
+type SettledDecision = Omit<LeadDecision, 'call_start'> &
+  Pick<LeadTurn, 'call'>;
 
 /**
  * One turn of the lead agent: what to answer and what to make of the lead.
@@ -137,7 +146,10 @@ export async function decideLeadTurn(input: LeadTurnInput): Promise<LeadTurn> {
         delete decision.profile.email;
       }
 
-      const unknown = findUnknownLinks(decision.reply, linkSources);
+      const unknown = findUnknownLinks(
+        fullText(decision.messages),
+        linkSources
+      );
       if (unknown.length === 0) return decision;
       if (call < MAX_MODEL_CALLS) {
         correction = `C'erano link o indirizzi che l'azienda non ha: ${unknown.join(', ')}. Scrivila senza. Se la persona ha chiesto proprio quello, di' che glielo manda un collega e scegli "needs_human".`;
@@ -146,7 +158,9 @@ export async function decideLeadTurn(input: LeadTurnInput): Promise<LeadTurn> {
       // Still inventing: send the rest, and let a person give the real one.
       return {
         ...decision,
-        reply: withoutUnknownLinks(decision.reply, linkSources),
+        messages: decision.messages
+          .map((message) => withoutUnknownLinks(message, linkSources))
+          .filter(Boolean),
         ...(decision.outcome === 'continue' && {
           outcome: 'needs_human' as const,
           handoff_reason: t('reasonLink'),
@@ -155,7 +169,7 @@ export async function decideLeadTurn(input: LeadTurnInput): Promise<LeadTurn> {
     }
   };
 
-  const { call, ...decision } = await settleCall(ask, input);
+  const decision = await settleCall(ask, input);
   const outOfReplies =
     decision.outcome === 'continue' && repliesSent + 1 >= maxReplies;
   return {
@@ -164,8 +178,8 @@ export async function decideLeadTurn(input: LeadTurnInput): Promise<LeadTurn> {
       outcome: 'needs_human' as const,
       handoff_reason: t('reasonLimit'),
     }),
+    messages: decision.messages.map((text) => ({ text })),
     profile: mergeProfile(profile, decision.profile),
-    call,
   };
 }
 
@@ -176,7 +190,7 @@ export async function decideLeadTurn(input: LeadTurnInput): Promise<LeadTurn> {
 async function settleCall(
   ask: (note?: string) => Promise<LeadDecision>,
   { calendar, book, lead, profile }: LeadTurnInput
-): Promise<LeadTurn> {
+): Promise<SettledDecision> {
   const stamp = (start: string) =>
     calendar ? localStamp(start, calendar.timeZone) : '';
   const existing = calendar?.appointment;
@@ -190,7 +204,7 @@ async function settleCall(
       decision.outcome === 'qualified' && !booked
         ? [...openings, ...(existing ? [existing.starts_at] : [])]
             .map(stamp)
-            .find((time) => namesTime(decision.reply, time))
+            .find((time) => namesTime(fullText(decision.messages), time))
         : undefined;
     const wanted = call_start ?? named;
     if (
@@ -210,7 +224,7 @@ async function settleCall(
     };
     // Still sure that it is booked: better silence, and a person.
     if (corrections === MAX_CALL_CORRECTIONS) {
-      return { ...decision, ...notBooked, reply: '' };
+      return { ...decision, ...notBooked, messages: [] };
     }
 
     const known = mergeProfile(profile, decision.profile);
@@ -236,13 +250,13 @@ async function settleCall(
         return { ...decision, outcome, call: start };
       }
       if (result.status === 'unconfirmed') {
-        const { call_start, reply, summary } = await ask(
+        const { call_start, messages, summary } = await ask(
           `Il calendario non ha confermato l'orario ${wanted}. Non dire che la chiamata è fissata: di' che un collega conferma l'orario a breve, con "call_start" null e "outcome" "needs_human".`
         );
         return {
           ...decision,
           ...notBooked,
-          reply: call_start ? '' : reply,
+          messages: call_start ? [] : messages,
           summary,
         };
       }

@@ -15,7 +15,7 @@ const DECISION = {
   },
   outcome: 'continue',
   handoff_reason: '',
-  reply: 'Ciao Marco! Hai già un sito?',
+  messages: ['Ciao Marco!', 'Hai già un sito?'],
   summary: 'Marco vuole un sito.',
 };
 const raw = (over: Record<string, unknown> = {}) =>
@@ -81,14 +81,15 @@ describe('parseLeadDecision', () => {
 
   it('reads JSON wrapped in a fence or a preamble', () => {
     const wrapped = `Ecco la risposta:\n\`\`\`json\n${raw()}\n\`\`\``;
-    expect(parseLeadDecision(wrapped).reply).toBe(DECISION.reply);
+    expect(parseLeadDecision(wrapped).messages).toEqual(DECISION.messages);
   });
 
   it.each([
     ['plain text', 'Ciao Marco!'],
     ['cut JSON', raw().slice(0, -20)],
     ['an unknown outcome', raw({ outcome: 'maybe' })],
-    ['silence in the middle of a chat', raw({ reply: '  ' })],
+    ['silence in the middle of a chat', raw({ messages: [' ', null] })],
+    ['an answer without messages', raw({ messages: undefined })],
   ])('refuses %s', (_name, text) => {
     expect(() => parseLeadDecision(text)).toThrow(
       expect.objectContaining({ code: 'bad_decision' })
@@ -100,13 +101,13 @@ describe('parseLeadDecision', () => {
       raw({
         outcome: 'needs_human',
         handoff_reason: 'chiede una chiamata',
-        reply: '',
+        messages: [],
       })
     );
     expect(decision).toMatchObject({
       outcome: 'needs_human',
       handoff_reason: 'chiede una chiamata',
-      reply: '',
+      messages: [],
     });
   });
 
@@ -116,23 +117,52 @@ describe('parseLeadDecision', () => {
     ).toBe('');
   });
 
+  const read = (messages: unknown, over = {}) =>
+    parseLeadDecision(raw({ messages, ...over })).messages;
+
   it('writes the way WhatsApp displays', () => {
-    const reply =
-      'Assistente: ## Ciao\n**Bello**, guarda [qui](https://acme.it/lavori)';
-    expect(parseLeadDecision(raw({ reply })).reply).toBe(
-      'Ciao\n*Bello*, guarda qui: https://acme.it/lavori'
-    );
+    expect(
+      read([
+        'Assistente: ## Ciao',
+        '**Bello**, guarda [qui](https://acme.it/lavori)',
+      ])
+    ).toEqual(['Ciao', '*Bello*, guarda qui: https://acme.it/lavori']);
   });
 
   it('never lets the model pose as a colleague', () => {
-    expect(
-      parseLeadDecision(raw({ reply: '[operatore umano] Ciao' })).reply
-    ).toBe('Ciao');
+    expect(read(['Ciao', '[operatore umano] sono Sara'])).toEqual([
+      'Ciao',
+      'sono Sara',
+    ]);
   });
 
-  it('keeps the reply within what WhatsApp accepts', () => {
-    const { reply } = parseLeadDecision(raw({ reply: 'a'.repeat(9000) }));
-    expect(reply.length).toBeLessThanOrEqual(4096);
+  it('sends a few messages at most, and loses none of the words', () => {
+    expect(read(['uno', 'due', 'tre', 'quattro'])).toEqual([
+      'uno',
+      'due',
+      'tre\nquattro',
+    ]);
+  });
+
+  it('says nothing twice in a row', () => {
+    expect(read(['ok', 'ok', '', 'dimmi'])).toEqual(['ok', 'dimmi']);
+  });
+
+  it('takes one text as several, from who cannot write a list', () => {
+    expect(read('ciao\n\ndimmi\ntutto')).toEqual(['ciao', 'dimmi\ntutto']);
+  });
+
+  it('says goodbye once to who wants no more messages', () => {
+    expect(read(['ok', 'non ti scrivo più'], { outcome: 'opted_out' })).toEqual(
+      ['ok\nnon ti scrivo più']
+    );
+  });
+
+  it('keeps each message within what WhatsApp accepts', () => {
+    const long = 'a'.repeat(3000);
+    for (const text of read([long + long, 'b', long, long])) {
+      expect(text.length).toBeLessThanOrEqual(4096);
+    }
   });
 });
 

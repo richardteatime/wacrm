@@ -19,6 +19,7 @@ import {
 } from '@/lib/whatsapp/template-body';
 import { buildSendComponents } from '@/lib/whatsapp/template-send-builder';
 import { fillTemplateVariables } from '@/lib/whatsapp/template-variables';
+import type { LeadMessage } from './messages';
 
 // Meta has no idempotency key, so a message is sent again only when it
 // surely never left. What the caller may do next is the whole point here:
@@ -110,20 +111,22 @@ interface LeadRecipient {
   contactId: string;
 }
 
-/** Send the agent's reply and record it. */
-export async function sendLeadReply(
+/** Send one message of the agent's reply and record it. */
+export async function sendLeadMessage(
   db: SupabaseClient,
   args: LeadRecipient & {
-    text: string;
+    message: LeadMessage;
     /** See `resolveEngineRecipient`. */
     goodbye?: boolean;
   }
 ): Promise<void> {
-  const { accountId, conversationId, text } = args;
+  const { accountId, conversationId } = args;
+  const { text } = args.message;
   const recipient = await resolveEngineRecipient(db, args);
   const credentials = await loadAccountMetaCredentials(db, accountId);
+  const previewUrl = /https?:\/\//.test(text);
   const messageId = await deliver(db, recipient, (to) =>
-    sendTextMessage({ ...credentials, to, text })
+    sendTextMessage({ ...credentials, to, text, previewUrl })
   );
   await record(db, {
     accountId,

@@ -2388,7 +2388,7 @@
       "qualifiedStage": "적합한 리드를 추가할 단계",
       "qualifiedStageDesc": "메모에 요약을 담아 이 단계에 거래를 만듭니다. 이 파이프라인에 이미 진행 중인 거래가 있으면 그 거래를 앞으로 옮깁니다.",
       "qualifiedStageNone": "거래를 만들지 않음",
-      "maxAutoRepliesQualifyDesc": "마지막 메시지에서 봇이 대화를 마무리하고 담당자에게 전달합니다.",
+      "maxAutoRepliesQualifyDesc": "마지막 응답에서 봇이 대화를 마무리하고 담당자에게 전달합니다. 한 번의 응답은 짧은 메시지 두세 개일 수 있습니다.",
       "missingBusinessContext": "먼저 비즈니스를 설명해 주세요. 봇이 리드와 대화하려면 필요합니다.",
       "calendarHint": "<link>캘린더</link>를 연결하면 봇이 비어 있는 시간 두 개를 제안하고 통화를 예약합니다.",
       "followUps": {

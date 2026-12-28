@@ -21,15 +21,16 @@ import { logAiUsage } from '../usage';
 import { loadLeadCalendar } from './calendar';
 import { loadLeadFacts, loadLeadKnowledge } from './context';
 import type { LeadOutcome, LeadProfile } from './decision';
+import { typingMs, type LeadMessage } from './messages';
 import { applyLeadOutcome, handoffNote, type FinalOutcome } from './outcome';
-import { LeadSendError, sendLeadReply } from './send';
+import { LeadSendError, sendLeadMessage } from './send';
 import { loadTranscript } from './transcript';
 import { decideLeadTurn } from './turn';
 
 // Runs the lead agent's turns from the `ai_turn_jobs` queue (migration 078,
-// which also explains the phases). A turn that fails is tried again; one
-// that keeps failing goes to a person. A lead is never left waiting without
-// anybody knowing.
+// which also explains the phases, and 084). A turn that fails is tried
+// again; one that keeps failing goes to a person. A lead is never left
+// waiting without anybody knowing.
 
 /** People send one thought over several messages: wait for the rest. */
 export const LEAD_TURN_DEBOUNCE_MS = 5_000;
@@ -47,12 +48,16 @@ interface TurnJob {
   conversation_id: string;
   phase: 'decide' | 'send' | 'effects';
   attempts: number;
-  reply: string | null;
+  messages: LeadMessage[] | null;
+  /** How many of them have left for sure. */
+  sent: number;
   outcome: LeadOutcome | null;
   created_at: string;
   /** Claimed after the process running it died. In `send`, also set once the
-   *  reply has left: either way it may be out, so check before sending. */
+   *  next message has left: either way it may be out, so check first. */
   interrupted: boolean;
+  /** What the reply answers, for the typing indicator. Lost in a restart. */
+  inboundId?: string | null;
 }
 
 /** The job to carry on with, or null when there is nothing more to do now. */
@@ -247,9 +252,11 @@ async function decide(db: SupabaseClient, job: TurnJob): Next {
     ...job,
     phase: 'send',
     attempts: 1,
-    reply: decision.reply,
+    messages: decision.messages,
+    sent: 0,
     outcome: decision.outcome,
     interrupted: false,
+    inboundId: transcript.lastInboundId,
   };
 }
 
@@ -269,11 +276,11 @@ function logUsage(
   });
 }
 
-/** "Typing…" while the model thinks. Cosmetic: the reply never waits for it. */
+/** "Typing…" for a moment. Cosmetic: the reply never waits for it. */
 async function showTyping(
   db: SupabaseClient,
   accountId: string,
-  messageId: string | null
+  messageId: string | null | undefined
 ): Promise<void> {
   if (!messageId) return;
   try {
@@ -285,36 +292,78 @@ async function showTyping(
 }
 
 // ------------------------------------------------------------
-// send: at most once (see ./send)
+// send: one message after the other, each at most once (see ./send)
 // ------------------------------------------------------------
 async function send(db: SupabaseClient, job: TurnJob): Next {
-  const text = job.reply?.trim();
-  if (!text) return closeTurn(db, job); // a final outcome may stay silent
-  if (job.interrupted) {
-    if (await wasRecorded(db, job, text)) return closeTurn(db, job);
-    throw new LeadSendError('uncertain');
-  }
+  // None at all when a final outcome stays silent.
+  const messages = job.messages ?? [];
+  while (job.sent < messages.length) {
+    const message = messages[job.sent];
+    if (job.interrupted) {
+      if (!(await wasRecorded(db, job, message.text))) {
+        throw new LeadSendError('uncertain');
+      }
+    } else {
+      const conversation = await loadConversation(db, job.conversation_id);
+      if (!conversation?.contact_id || askedToStop(conversation, job)) {
+        return end(db, job, 'cancelled');
+      }
+      if (await isOvertaken(db, job, conversation)) break;
+      await sendLeadMessage(db, {
+        accountId: job.account_id,
+        conversationId: job.conversation_id,
+        contactId: conversation.contact_id,
+        message,
+        goodbye: job.outcome === 'opted_out',
+      });
+      job.interrupted = true;
+    }
 
-  const conversation = await loadConversation(db, job.conversation_id);
-  if (!conversation?.contact_id || askedToStop(conversation, job)) {
-    return end(db, job, 'cancelled');
-  }
-  // After a final outcome the agent is off and a person may be assigned
-  // already: only something they wrote makes the closing message pointless.
-  const superseded =
-    (job.outcome === 'continue' && isHandedOver(conversation)) ||
-    (job.attempts > 1 && (await personWroteSince(db, job)));
-  if (!superseded) {
-    await sendLeadReply(db, {
-      accountId: job.account_id,
-      conversationId: job.conversation_id,
-      contactId: conversation.contact_id,
-      text,
-      goodbye: job.outcome === 'opted_out',
-    });
-    job.interrupted = true;
+    const next = messages[job.sent + 1];
+    if (!next) break;
+    void showTyping(db, job.account_id, job.inboundId);
+    await new Promise((resolve) => setTimeout(resolve, typingMs(next)));
+    // Only now: a crash during the pause leaves nothing in doubt.
+    const sent = job.sent + 1;
+    await updateJob(db, job, { sent, locked_at: new Date().toISOString() });
+    job.sent = sent;
+    job.interrupted = false;
   }
   return closeTurn(db, job);
+}
+
+/** Somebody wrote meanwhile, and what is left to send comes too late. */
+async function isOvertaken(
+  db: SupabaseClient,
+  job: TurnJob,
+  conversation: ConversationRow
+): Promise<boolean> {
+  // After a final outcome the agent is off and a person may be assigned
+  // already: only something they wrote makes the closing words pointless.
+  const goesOn = job.outcome === 'continue';
+  if (goesOn && isHandedOver(conversation)) return true;
+  // Committed a moment ago: the database has just checked.
+  if (job.sent === 0 && job.attempts === 1) return false;
+  if (await personWroteSince(db, job)) return true;
+  // The lead: the turn of that message starts from what they have read. When
+  // the chat is over there is no other turn, so they get to the end of it.
+  return goesOn && (await hasUnanswered(db, job.conversation_id));
+}
+
+async function hasUnanswered(
+  db: SupabaseClient,
+  conversationId: string
+): Promise<boolean> {
+  const [inbound, state] = await Promise.all([
+    countInbound(db, conversationId),
+    db
+      .from('ai_lead_states')
+      .select('answered_inbound')
+      .eq('conversation_id', conversationId)
+      .maybeSingle(),
+  ]);
+  if (state.error) throw state.error;
+  return inbound > (state.data?.answered_inbound ?? 0);
 }
 
 async function wasRecorded(
@@ -415,7 +464,7 @@ async function recover(db: SupabaseClient, job: TurnJob, err: unknown): Next {
   let failure = err instanceof LeadSendError ? err.failure : 'retry';
   const triesLeft = job.attempts < MAX_ATTEMPTS;
   if (failure === 'retry' && job.phase === 'send' && job.interrupted) {
-    // The reply may be out and only the bookkeeping failed. Queued again it
+    // The message may be out and only the bookkeeping failed. Queued again it
     // would be sent again: leave the job as a crash would, to be checked.
     if (triesLeft) throw err;
     failure = 'uncertain';
@@ -439,11 +488,12 @@ async function giveUp(
   }
 
   const t = getT('Handoff');
+  const missing = (job.messages ?? []).slice(job.sent).map((m) => m.text);
   const problem =
     job.phase === 'decide'
       ? t('aiUnavailable')
       : t(failure === 'uncertain' ? 'replyUncertain' : 'replyNotSent', {
-          reply: job.reply ?? '',
+          reply: missing.join(' '),
         });
 
   if (job.outcome && job.outcome !== 'continue') {
@@ -601,7 +651,7 @@ async function end(
   status: 'done' | 'failed' | 'cancelled',
   lastError: string | null = null
 ): Promise<null> {
-  await updateJob(db, job, { status, reply: null, last_error: lastError });
+  await updateJob(db, job, { status, messages: null, last_error: lastError });
   return null;
 }
 
@@ -613,7 +663,7 @@ async function toEffects(
   await updateJob(db, job, {
     phase: 'effects',
     attempts: 1,
-    reply: null,
+    messages: null,
     outcome,
     locked_at: new Date().toISOString(),
   });
@@ -621,7 +671,7 @@ async function toEffects(
     ...job,
     phase: 'effects',
     attempts: 1,
-    reply: null,
+    messages: null,
     outcome,
     interrupted: false,
   };

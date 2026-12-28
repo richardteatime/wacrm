@@ -478,6 +478,8 @@ export interface SendTextMessageArgs {
   accessToken: string
   to: string
   text: string
+  /** Show the title and picture of the first http(s) link in the text. */
+  previewUrl?: boolean
   /** Meta's message_id of the message being replied to. Adds a `context` field
    *  so WhatsApp renders the new message as a reply with a quote preview. */
   contextMessageId?: string
@@ -490,13 +492,13 @@ export interface SendTextMessageArgs {
 export async function sendTextMessage(
   args: SendTextMessageArgs
 ): Promise<MetaSendResult> {
-  const { phoneNumberId, accessToken, to, text, contextMessageId } = args
+  const { phoneNumberId, accessToken, to, text, previewUrl, contextMessageId } = args
   return postMessage({
     phoneNumberId,
     accessToken,
     to,
     type: 'text',
-    payload: { body: text },
+    payload: { body: text, ...(previewUrl && { preview_url: true }) },
     contextMessageId,
   })
 }

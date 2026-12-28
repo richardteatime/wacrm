@@ -72,7 +72,7 @@ describe('buildLeadSystemPrompt', () => {
   });
 
   it('says so when this is the last message, even if the cap was lowered meanwhile', () => {
-    const last = 'ULTIMO MESSAGGIO';
+    const last = 'ULTIMA RISPOSTA';
     expect(buildLeadSystemPrompt({ ...INPUT, repliesSent: 10 })).not.toContain(
       last
     );

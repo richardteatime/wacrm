@@ -2388,7 +2388,7 @@
       "qualifiedStage": "Añadir los leads calificados a",
       "qualifiedStageDesc": "Crea aquí el negocio con el resumen en las notas. Si el lead ya tiene uno abierto en este pipeline, lo hace avanzar.",
       "qualifiedStageNone": "No crear negocios",
-      "maxAutoRepliesQualifyDesc": "Con su último mensaje, el bot cierra el chat y lo pasa a una persona.",
+      "maxAutoRepliesQualifyDesc": "Con su última respuesta, el bot cierra el chat y lo pasa a una persona. Una respuesta puede tener dos o tres mensajes cortos.",
       "missingBusinessContext": "Primero describe tu negocio: el bot lo necesita para conversar con los leads.",
       "calendarHint": "Con un <link>calendario</link> conectado, el bot propone dos horas libres y reserva la llamada.",
       "followUps": {

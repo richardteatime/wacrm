@@ -1,4 +1,4 @@
--- Behaviour of the lead agent (migrations 078, 079 and 083), run by
+-- Behaviour of the lead agent (migrations 078, 079, 083 and 084), run by
 -- `.github/workflows/migrations.yml` against the freshly migrated
 -- database. Everything happens in one transaction and is rolled back, so
 -- now() stands still: due times are moved by hand.
@@ -119,7 +119,7 @@ BEGIN
     RAISE EXCEPTION 'two turns ran at once on the same conversation';
   END IF;
 
-  v_text := commit_ai_lead_turn(v_first, 1, '{"outcome":"continue","reply":"hi"}', NULL);
+  v_text := commit_ai_lead_turn(v_first, 1, '{"outcome":"continue","messages":[{"text":"hi"}]}', NULL);
   IF v_text <> 'stale' OR (SELECT status FROM ai_turn_jobs WHERE id = v_first) <> 'done' THEN
     RAISE EXCEPTION 'an outdated reply was not dropped: %', v_text;
   END IF;
@@ -132,7 +132,7 @@ BEGIN
     RAISE EXCEPTION 'the second turn was not claimed after the first ended';
   END IF;
   v_text := commit_ai_lead_turn(v_second, 2,
-    '{"outcome":"continue","reply":"hi","summary":"s1","profile":{"need":"site"}}', NULL);
+    '{"outcome":"continue","messages":[{"text":"hi"},{"text":"got a site?"}],"summary":"s1","profile":{"need":"site"}}', NULL);
   IF v_text <> 'send' THEN
     RAISE EXCEPTION 'a valid turn was refused: %', v_text;
   END IF;
@@ -145,24 +145,27 @@ BEGIN
     WHERE id = v_conv AND ai_reply_count = 1 AND NOT ai_autoreply_disabled AND ai_handoff_summary IS NULL
   ) OR NOT EXISTS (
     SELECT 1 FROM ai_turn_jobs
-    WHERE id = v_second AND phase = 'send' AND status = 'running' AND reply = 'hi' AND attempts = 1
+    WHERE id = v_second AND phase = 'send' AND status = 'running' AND attempts = 1
+      AND messages = '[{"text":"hi"},{"text":"got a site?"}]' AND sent = 0
   ) THEN
     RAISE EXCEPTION 'the committed turn was not stored correctly';
   END IF;
 
-  v_text := commit_ai_lead_turn(v_second, 2, '{"outcome":"continue","reply":"hi"}', NULL);
+  v_text := commit_ai_lead_turn(v_second, 2, '{"outcome":"continue","messages":[{"text":"hi"}]}', NULL);
   IF v_text <> 'lost' THEN
     RAISE EXCEPTION 'the same turn was committed twice: %', v_text;
   END IF;
 
-  -- The process dies while sending: reclaimed, but flagged.
-  UPDATE ai_turn_jobs SET locked_at = now() - interval '4 minutes' WHERE id = v_second;
+  -- The process dies after the first message: reclaimed, but flagged, and
+  -- knowing where it was.
+  UPDATE ai_turn_jobs SET sent = 1, locked_at = now() - interval '4 minutes' WHERE id = v_second;
   SELECT * INTO v_job FROM claim_ai_turn_jobs(10);
-  IF v_job.job_id IS DISTINCT FROM v_second OR NOT v_job.interrupted OR v_job.phase <> 'send' THEN
+  IF v_job.job_id IS DISTINCT FROM v_second OR NOT v_job.interrupted OR v_job.phase <> 'send'
+     OR v_job.sent <> 1 OR jsonb_array_length(v_job.messages) <> 2 THEN
     RAISE EXCEPTION 'an interrupted send was not flagged: %', v_job;
   END IF;
 
-  -- Its reply waits for a retry when the lead writes again: start over.
+  -- What is left waits for a retry when the lead writes again: start over.
   UPDATE ai_turn_jobs
   SET status = 'queued', attempts = 3, run_at = now() + interval '4 minutes',
       created_at = now() - interval '5 minutes'
@@ -170,7 +173,7 @@ BEGIN
   PERFORM enqueue_ai_turn(v_a, v_conv, 5000);
   IF NOT EXISTS (
     SELECT 1 FROM ai_turn_jobs
-    WHERE id = v_second AND phase = 'decide' AND reply IS NULL AND outcome IS NULL
+    WHERE id = v_second AND phase = 'decide' AND messages IS NULL AND sent = 0 AND outcome IS NULL
       AND attempts = 0 AND created_at = now() AND run_at = now() + interval '5 seconds'
   ) THEN
     RAISE EXCEPTION 'a new message did not restart a turn waiting for a retry';
@@ -180,7 +183,7 @@ BEGIN
   -- Same messages again: already answered.
   PERFORM enqueue_ai_turn(v_a, v_conv, 0);
   SELECT * INTO v_job FROM claim_ai_turn_jobs(10);
-  v_text := commit_ai_lead_turn(v_job.job_id, 2, '{"outcome":"continue","reply":"again"}', NULL);
+  v_text := commit_ai_lead_turn(v_job.job_id, 2, '{"outcome":"continue","messages":[{"text":"again"}]}', NULL);
   IF v_text <> 'answered' THEN
     RAISE EXCEPTION 'an answered message was answered again: %', v_text;
   END IF;
@@ -190,7 +193,7 @@ BEGIN
   PERFORM enqueue_ai_turn(v_a, v_conv, 0);
   SELECT * INTO v_job FROM claim_ai_turn_jobs(10);
   INSERT INTO messages (conversation_id, sender_type, content_text) VALUES (v_conv, 'customer', 'fourth');
-  v_text := commit_ai_lead_turn(v_job.job_id, 3, '{"outcome":"continue","reply":"x"}', NULL);
+  v_text := commit_ai_lead_turn(v_job.job_id, 3, '{"outcome":"continue","messages":[{"text":"x"}]}', NULL);
   IF v_text <> 'stale' OR NOT EXISTS (
     SELECT 1 FROM ai_turn_jobs WHERE id = v_job.job_id AND status = 'queued' AND attempts = 0
   ) THEN
@@ -212,7 +215,7 @@ BEGIN
   PERFORM enqueue_ai_turn(v_a, v_conv, 0);
   SELECT * INTO v_job FROM claim_ai_turn_jobs(1, v_conv);
   v_text := commit_ai_lead_turn(v_job.job_id, 1,
-    '{"outcome":"qualified","reply":"a colleague will write","summary":"wants a site","profile":{}}', v_owner);
+    '{"outcome":"qualified","messages":[{"text":"a colleague will write"}],"summary":"wants a site","profile":{}}', v_owner);
   IF v_text <> 'send' OR NOT EXISTS (
     SELECT 1 FROM conversations
     WHERE id = v_conv AND ai_autoreply_disabled AND assigned_agent_id = v_owner
@@ -240,7 +243,7 @@ BEGIN
   PERFORM enqueue_ai_turn(v_a, v_conv, 0);
   SELECT * INTO v_job FROM claim_ai_turn_jobs(1, v_conv);
   v_text := commit_ai_lead_turn(v_job.job_id, 1,
-    '{"outcome":"opted_out","reply":"ok, bye","summary":"not interested","handoff_note":"Opted out. not interested"}', v_owner);
+    '{"outcome":"opted_out","messages":[{"text":"ok, bye"}],"summary":"not interested","handoff_note":"Opted out. not interested"}', v_owner);
   IF v_text <> 'send' OR NOT EXISTS (
     SELECT 1 FROM conversations
     WHERE id = v_conv AND ai_autoreply_disabled AND assigned_agent_id IS NULL AND status = 'closed'
@@ -278,7 +281,7 @@ BEGIN
   PERFORM enqueue_ai_turn(v_a, v_conv, 0);
   SELECT * INTO v_job FROM claim_ai_turn_jobs(1, v_conv);
   UPDATE conversations SET assigned_agent_id = v_owner WHERE id = v_conv;
-  v_text := commit_ai_lead_turn(v_job.job_id, 1, '{"outcome":"continue","reply":"hi"}', NULL);
+  v_text := commit_ai_lead_turn(v_job.job_id, 1, '{"outcome":"continue","messages":[{"text":"hi"}]}', NULL);
   IF v_text <> 'stopped' OR (SELECT assigned_agent_id FROM conversations WHERE id = v_conv) <> v_owner THEN
     RAISE EXCEPTION 'the agent spoke over a person: %', v_text;
   END IF;
@@ -287,7 +290,7 @@ BEGIN
   PERFORM enqueue_ai_turn(v_a, v_conv, 0);
   SELECT * INTO v_job FROM claim_ai_turn_jobs(1, v_conv);
   UPDATE conversations SET ai_autoreply_disabled = true WHERE id = v_conv;
-  v_text := commit_ai_lead_turn(v_job.job_id, 1, '{"outcome":"continue","reply":"hi"}', NULL);
+  v_text := commit_ai_lead_turn(v_job.job_id, 1, '{"outcome":"continue","messages":[{"text":"hi"}]}', NULL);
   IF v_text <> 'stopped' THEN
     RAISE EXCEPTION 'the agent spoke after being paused: %', v_text;
   END IF;

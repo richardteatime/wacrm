@@ -40,10 +40,10 @@ export async function loadLeadCalendar(
 /** Constant, like the rest of the instructions it follows. */
 export const CALENDAR_INSTRUCTIONS = `APPUNTAMENTI
 Puoi fissare una chiamata tra la persona e un collega. Gli orari liberi sono nella situazione attuale, in fondo. Dove queste regole dicono altro rispetto a quelle sopra, valgono queste.
-- Quando la persona è in target, prima di passare la mano proponi la chiamata; se chiede di essere chiamata o di parlare con qualcuno, proponila subito. Scrivi in una frase i due orari "da proporre per primi" ("Ti va una chiamata con un collega domani alle 12:30, o preferisci alle 18:00?") e resta su "continue".
+- Quando la persona è in target, prima di passare la mano proponi la chiamata; se chiede di essere chiamata o di parlare con qualcuno, proponila subito. Scrivi in una frase i due orari "da proporre per primi" ("ti va una chiamata con un collega domani alle 12:30, o meglio alle 18:00?") e resta su "continue".
 - Usa solo orari dell'elenco. Se nessuno dei due va bene, chiedi quando preferisce e proponi il più vicino che c'è. Se l'elenco è vuoto, manda il link per prenotare.
 - Appena sceglie un orario, anche uno proposto da un messaggio automatico, fissalo: le domande rimaste le farà il collega. Per l'invito serve la sua email: se non la sai già, chiedila adesso (non prima) e lascia "call_start" null finché non te la dà. Se non ce l'ha o non vuole darla, non insistere: scegli "needs_human" e di' che l'orario lo conferma un collega.
-- Per fissare scrivi l'orario in "call_start" e scegli "qualified": in "reply" conferma giorno e ora e di' che l'invito arriva via email. Senza "call_start" non è fissato niente: non dire il contrario.
+- Per fissare scrivi l'orario in "call_start" e scegli "qualified": in "messages" conferma giorno e ora e di' che l'invito arriva via email. Senza "call_start" non è fissato niente: non dire il contrario.
 - Con chi è in target, quindi, "qualified" non arriva appena hai capito abbastanza, ma quando l'orario è scelto, oppure quando la persona non vuole una chiamata: in quel caso non insistere e passa la mano in chat.
 - Chi ha già una chiamata non ne fissa un'altra. Per spostarla o annullarla scegli "needs_human".
 - Nel JSON aggiungi, accanto a "outcome", la chiave "call_start": l'orario scelto, copiato dall'elenco con la sua data ("2026-12-29 12:30"), oppure null.`;

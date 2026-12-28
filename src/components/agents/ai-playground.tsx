@@ -8,7 +8,9 @@ import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { LeadOutcome } from '@/lib/ai/lead-agent/decision';
+import { typingMs, type LeadMessage } from '@/lib/ai/lead-agent/messages';
 
+/** One message of the chat: a reply can take several. */
 interface Turn {
   role: 'user' | 'assistant';
   content: string;
@@ -72,18 +74,24 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
         setInput(text);
         return;
       }
-      setTurns([
-        ...next,
-        {
-          role: 'assistant',
-          content:
-            typeof data.reply === 'string' && data.reply.trim()
-              ? data.reply
-              : '',
-          handoff: Boolean(data.handoff),
-          lead: data.lead,
-        },
-      ]);
+      // One at a time, at the pace of WhatsApp. What the agent made of it
+      // comes with the last one, or alone if it says nothing.
+      const replies: Turn[] = ((data.messages ?? []) as LeadMessage[]).map(
+        ({ text }) => ({ role: 'assistant', content: text }),
+      );
+      if (replies.length === 0) replies.push({ role: 'assistant', content: '' });
+      Object.assign(replies[replies.length - 1], {
+        handoff: Boolean(data.handoff),
+        lead: data.lead,
+      });
+      for (const [i, reply] of replies.entries()) {
+        if (i > 0) {
+          await new Promise((resolve) =>
+            setTimeout(resolve, typingMs({ text: reply.content })),
+          );
+        }
+        setTurns([...next, ...replies.slice(0, i + 1)]);
+      }
     } catch {
       toast.error(t('unreachable'));
       setTurns(turns);
@@ -125,7 +133,7 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
       </div>
 
       {/* Transcript */}
-      <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto p-4">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto p-4">
         {turns.length === 0 && (
           <div className="flex h-full flex-col items-center justify-center text-center text-sm text-muted-foreground">
             <Bot className="mb-2 h-8 w-8 text-muted-foreground/60" />
@@ -147,53 +155,13 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
         )}
 
         {turns.map((turn, i) => (
-          <div
-            key={i}
-            className={cn(
-              'flex gap-2',
-              turn.role === 'user' ? 'justify-end' : 'justify-start',
-            )}
-          >
-            {turn.role === 'assistant' && (
-              <Bot className="mt-1 h-5 w-5 shrink-0 text-primary" />
-            )}
-            <div
-              className={cn(
-                'max-w-[80%] rounded-2xl px-3.5 py-2 text-sm',
-                turn.role === 'user'
-                  ? 'rounded-br-sm bg-primary text-primary-foreground'
-                  : 'rounded-bl-sm bg-muted text-foreground',
-              )}
-            >
-              {turn.content && <p className="whitespace-pre-wrap">{turn.content}</p>}
-              {turn.role === 'assistant' && turn.handoff && (
-                <p
-                  className={cn(
-                    'flex items-center gap-1 text-xs text-amber-500',
-                    turn.content && 'mt-1.5 border-t border-border/50 pt-1.5',
-                  )}
-                >
-                  <UserCircle2 className="h-3.5 w-3.5" />
-                  {t('handoff')}
-                </p>
-              )}
-              {turn.lead?.call && (
-                <p className="mt-1.5 flex items-start gap-1 border-t border-border/50 pt-1.5 text-xs text-muted-foreground">
-                  <CalendarDays className="mt-px h-3.5 w-3.5 shrink-0" />
-                  {t('call', { time: turn.lead.call })}
-                </p>
-              )}
-            </div>
-            {turn.role === 'user' && (
-              <UserCircle2 className="mt-1 h-5 w-5 shrink-0 text-muted-foreground" />
-            )}
-          </div>
+          <Bubble key={i} turn={turn} before={turns[i - 1]} />
         ))}
 
         {verdict && (
           <section
             aria-label={t('verdict')}
-            className="ml-7 max-w-[80%] space-y-1.5 border-l-2 border-border pl-3 text-xs text-muted-foreground"
+            className="mt-4 ml-7 max-w-[80%] space-y-1.5 border-l-2 border-border pl-3 text-xs text-muted-foreground"
           >
             <p className="flex flex-wrap items-center gap-2">
               {t('verdict')}
@@ -209,7 +177,7 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
         )}
 
         {sending && (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <div className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
             <Bot className="h-5 w-5 text-primary" />
             <Loader2 className="h-4 w-4 animate-spin" /> {t('thinking')}
           </div>
@@ -239,6 +207,65 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
           )}
         </Button>
       </div>
+    </div>
+  );
+}
+
+function Bubble({ turn, before }: { turn: Turn; before?: Turn }) {
+  const t = useTranslations('Agents.playground');
+  const isOurs = turn.role === 'assistant';
+  // Messages in a row stay close, as in a chat.
+  const goesOn = before?.role === turn.role;
+  // Silence: what the agent made of it is shown below.
+  if (!turn.content && !turn.handoff && !turn.lead?.call) return null;
+  return (
+    <div
+      className={cn(
+        'flex gap-2',
+        isOurs ? 'justify-start' : 'justify-end',
+        before && (goesOn ? 'mt-1' : 'mt-4'),
+      )}
+    >
+      {isOurs && (
+        <Bot
+          className={cn(
+            'mt-1 h-5 w-5 shrink-0 text-primary',
+            goesOn && 'invisible',
+          )}
+        />
+      )}
+      <div
+        className={cn(
+          'max-w-[80%] rounded-2xl px-3.5 py-2 text-sm',
+          isOurs
+            ? 'rounded-bl-sm bg-muted text-foreground'
+            : 'rounded-br-sm bg-primary text-primary-foreground',
+        )}
+      >
+        {turn.content && (
+          <p className="whitespace-pre-wrap break-words">{turn.content}</p>
+        )}
+        {isOurs && turn.handoff && (
+          <p
+            className={cn(
+              'flex items-center gap-1 text-xs text-amber-500',
+              turn.content && 'mt-1.5 border-t border-border/50 pt-1.5',
+            )}
+          >
+            <UserCircle2 className="h-3.5 w-3.5" />
+            {t('handoff')}
+          </p>
+        )}
+        {turn.lead?.call && (
+          <p className="mt-1.5 flex items-start gap-1 border-t border-border/50 pt-1.5 text-xs text-muted-foreground">
+            <CalendarDays className="mt-px h-3.5 w-3.5 shrink-0" />
+            {t('call', { time: turn.lead.call })}
+          </p>
+        )}
+      </div>
+      {!isOurs && (
+        <UserCircle2 className="mt-1 h-5 w-5 shrink-0 text-muted-foreground" />
+      )}
     </div>
   );
 }

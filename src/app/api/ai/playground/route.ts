@@ -31,7 +31,8 @@ const MAX_TURNS = 20
  * master switch is off (requireActive:false) so you can try it before
  * going live. Stateless: the client sends the running transcript each turn.
  *
- * In `qualify` mode the reply comes with what the agent made of the lead.
+ * Answers with the `messages` the customer would get, in order. In
+ * `qualify` mode they come with what the agent made of the lead.
  */
 export async function POST(request: Request) {
   try {
@@ -85,25 +86,28 @@ export async function POST(request: Request) {
     if (config.leadAgent) {
       const messages = transcript.slice(-MAX_TRANSCRIPT_MESSAGES)
       const calendar = await loadLeadCalendar(supabase, accountId, null, new Date())
-      const { reply, outcome, handoff_reason, summary, call } = await decideLeadTurn({
+      const turn = await decideLeadTurn({
         config,
         messages,
         lead: UNKNOWN_LEAD,
         knowledge: await loadLeadKnowledge(supabase, accountId, config, messages),
         profile: {},
-        repliesSent: messages.filter((m) => m.role === 'assistant').length,
+        // A reply may take several messages.
+        repliesSent: messages.filter(
+          (m, i) => m.role === 'assistant' && messages[i - 1]?.role !== 'assistant',
+        ).length,
         calendar,
         // The times are real, the call is not.
         book: async () => ({ status: 'booked' }),
       })
       return NextResponse.json({
-        reply,
+        messages: turn.messages,
         handoff: false,
         lead: {
-          outcome,
-          reason: handoff_reason,
-          summary,
-          call: calendar && call && callTime(call, calendar.timeZone),
+          outcome: turn.outcome,
+          reason: turn.handoff_reason,
+          summary: turn.summary,
+          call: calendar && turn.call && callTime(turn.call, calendar.timeZone),
         },
       })
     }
@@ -122,7 +126,7 @@ export async function POST(request: Request) {
     })
 
     const { text, handoff } = await generateReply({ config, systemPrompt, messages })
-    return NextResponse.json({ reply: text, handoff })
+    return NextResponse.json({ messages: text ? [{ text }] : [], handoff })
   } catch (err) {
     if (err instanceof AiError) {
       return NextResponse.json(

@@ -2388,7 +2388,7 @@
       "qualifiedStage": "Add qualified leads to",
       "qualifiedStageDesc": "Creates the deal here with the summary in its notes. If the lead already has an open deal in this pipeline, moves that one forward.",
       "qualifiedStageNone": "Don’t create deals",
-      "maxAutoRepliesQualifyDesc": "With its last message the bot closes the chat and passes it to a person.",
+      "maxAutoRepliesQualifyDesc": "With its last reply the bot closes the chat and passes it to a person. One reply may be two or three short messages.",
       "missingBusinessContext": "Describe your business first: the bot needs it to talk with leads.",
       "calendarHint": "With a <link>calendar</link> connected, the bot offers two free times and books the call.",
       "followUps": {

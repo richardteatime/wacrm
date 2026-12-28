@@ -43,7 +43,7 @@ beforeEach(() => {
   h.loadAiConfig.mockReset().mockResolvedValue({ systemPrompt: 'Acme' })
   h.generateReply.mockReset().mockResolvedValue({ text: 'Hi', handoff: true })
   h.decideLeadTurn.mockReset().mockResolvedValue({
-    reply: 'Hai già un sito?',
+    messages: [{ text: 'bello!' }, { text: 'hai già un sito?' }],
     outcome: 'continue',
     handoff_reason: '',
     summary: 'Vuole un sito.',
@@ -57,7 +57,7 @@ describe('POST /api/ai/playground', () => {
   it('answers like the plain bot by default', async () => {
     await expect(post(chat(41))).resolves.toEqual({
       status: 200,
-      body: { reply: 'Hi', handoff: true },
+      body: { messages: [{ text: 'Hi' }], handoff: true },
     })
     expect(h.generateReply.mock.calls[0][0].messages).toHaveLength(20)
     expect(h.decideLeadTurn).not.toHaveBeenCalled()
@@ -68,7 +68,7 @@ describe('POST /api/ai/playground', () => {
     await expect(post(chat(41))).resolves.toEqual({
       status: 200,
       body: {
-        reply: 'Hai già un sito?',
+        messages: [{ text: 'bello!' }, { text: 'hai già un sito?' }],
         handoff: false,
         lead: { outcome: 'continue', reason: '', summary: 'Vuole un sito.', call: null },
       },
@@ -76,6 +76,18 @@ describe('POST /api/ai/playground', () => {
     const turn = h.decideLeadTurn.mock.calls[0][0]
     expect(turn.messages).toHaveLength(41)
     expect(turn.repliesSent).toBe(20)
+  })
+
+  it('counts as one reply the messages it wrote in a row', async () => {
+    h.loadAiConfig.mockResolvedValue({ leadAgent: { criteria: null, qualifiedStageId: null } })
+    const says = (role: string, ...texts: string[]) => texts.map((content) => ({ role, content }))
+    await post([
+      ...says('assistant', 'ciao!', 'come posso aiutarti?'),
+      ...says('user', 'vorrei un sito', 'per un bar'),
+      ...says('assistant', 'bello!', 'ne hai già uno?', 'https://acme.it'),
+      ...says('user', 'no'),
+    ])
+    expect(h.decideLeadTurn.mock.calls[0][0].repliesSent).toBe(2)
   })
 
   it('offers real times, but books nothing', async () => {

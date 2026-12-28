@@ -27,15 +27,15 @@ vi.mock('@/lib/whatsapp/engine-send', async (importOriginal) => ({
   persistBotMessage: h.persistBotMessage,
 }));
 
-import { sendLeadReply, sendLeadTemplate } from './send';
+import { sendLeadMessage, sendLeadTemplate } from './send';
 
 const db = {} as SupabaseClient;
-const send = () =>
-  sendLeadReply(db, {
+const send = (text = 'Ciao!') =>
+  sendLeadMessage(db, {
     accountId: 'a',
     conversationId: 'c',
     contactId: 'ct',
-    text: 'Ciao!',
+    message: { text },
   });
 const network = (code?: string) =>
   Object.assign(new TypeError('fetch failed'), {
@@ -52,7 +52,7 @@ beforeEach(() => {
   });
 });
 
-describe('sendLeadReply', () => {
+describe('sendLeadMessage', () => {
   it('sends the text and records it as written by the AI', async () => {
     await send();
     expect(h.sendTextMessage).toHaveBeenCalledWith(
@@ -66,6 +66,14 @@ describe('sendLeadReply', () => {
       conversationId: 'c',
       row: { content_text: 'Ciao!', message_id: 'wamid.1', ai_generated: true },
     });
+  });
+
+  it.each([
+    ['https://acme.it/lavori', true],
+    ['guarda acme.it', false], // WhatsApp shows no preview without a scheme
+  ])('asks for the preview of the link in %s: %s', async (text, previewUrl) => {
+    await send(text);
+    expect(h.sendTextMessage.mock.calls[0][0].previewUrl).toBe(previewUrl);
   });
 
   it.each([
@@ -107,7 +115,7 @@ describe('sendLeadReply', () => {
     expect(h.persistBotMessage).not.toHaveBeenCalled();
   });
 
-  it('does not report a delivered reply as failed when only recording it fails', async () => {
+  it('does not report a delivered message as failed when only recording it fails', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     h.persistBotMessage.mockRejectedValue(new Error('db'));
     await expect(send()).resolves.toBeUndefined();

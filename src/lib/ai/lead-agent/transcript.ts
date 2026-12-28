@@ -5,7 +5,8 @@ import type { ChatMessage } from '../types';
 // context, nothing is skipped: the welcome template says what the lead is
 // answering to, and a voice note left out would look like silence.
 
-export const MAX_TRANSCRIPT_MESSAGES = 60;
+/** A whole chat: twenty replies of a few messages, and what they answer. */
+export const MAX_TRANSCRIPT_MESSAGES = 100;
 const MAX_MESSAGE_CHARS = 1500;
 /** People say more than they write: this is six or seven minutes. */
 const MAX_VOICE_NOTE_CHARS = 6000;
