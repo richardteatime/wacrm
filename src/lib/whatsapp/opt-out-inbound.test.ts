@@ -67,10 +67,12 @@ describe('a STOP', () => {
     expect(h.notifyWroteAgain).not.toHaveBeenCalled();
   });
 
-  it('leaves the chat open for whoever has it', async () => {
+  it('leaves the chat open for whoever has it, and lets them know', async () => {
     conversation().assigned_agent_id = 'agent';
     await receive('STOP');
     expect(conversation().status).toBe('open');
+    // The inbox reads the contact again when the chat moves.
+    expect(conversation().updated_at).toBeTruthy();
   });
 
   it('ends the flow the contact was in, and no other', async () => {

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { resolveAuditUserId } from '@/lib/api/v1/contacts';
-import { BOOKED_TAG, nextAppointment } from '@/lib/calendar/appointments';
+import { BOOKED_TAG } from '@/lib/calendar/appointments';
+import { nextAppointment } from '@/lib/calendar/next-appointment';
 import { addNamedTag, removeNamedTags } from '@/lib/contacts/named-tag';
 import { getT } from '@/lib/i18n/translate';
 import type { LeadOutcome, LeadProfile } from './decision';

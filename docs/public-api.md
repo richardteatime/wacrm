@@ -174,8 +174,9 @@ Response (201):
 ```
 
 Domain error codes beyond the table above: `whatsapp_not_configured`
-(400), `meta_error` (502 — the request reached Meta and it rejected the
-send), `template_malformed` (500).
+(400), `opted_out` (403 — the contact asked not to be written to, and
+nothing was sent), `meta_error` (502 — the request reached Meta and it
+rejected the send), `template_malformed` (500).
 
 ### `GET /api/v1/contacts`
 
@@ -285,7 +286,9 @@ Invalid phone numbers — including any without a leading `+` and country
 code — are dropped and counted as `rejected`; if none are valid the
 request fails with `400 bad_request`. Recipients that resolve to a
 contact already listed earlier in the same request are messaged once and
-counted as `duplicates`. Response (202):
+counted as `duplicates`. Contacts who asked not to be written to are
+accepted but never written to: they end up in `failed_count`. Response
+(202):
 
 ```json
 {

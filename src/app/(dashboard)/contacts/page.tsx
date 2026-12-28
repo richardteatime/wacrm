@@ -51,6 +51,7 @@ import {
   SlidersHorizontal,
   Filter,
   X,
+  BellOff,
 } from 'lucide-react';
 import { ContactForm } from '@/components/contacts/contact-form';
 import { ContactDetailView } from '@/components/contacts/contact-detail-view';
@@ -58,6 +59,7 @@ import { ImportModal } from '@/components/contacts/import-modal';
 import { CustomFieldsManager } from '@/components/contacts/custom-fields-manager';
 import { PhoneCountrySelect } from '@/components/contacts/phone-country-select';
 import { phoneCountryLikePattern } from '@/lib/contacts/phone-country';
+import { isSilenced } from '@/lib/whatsapp/opt-out';
 import { useCan } from '@/hooks/use-can';
 import { GatedButton } from '@/components/ui/gated-button';
 import { useLocale, useTranslations } from 'next-intl';
@@ -96,6 +98,7 @@ function ContactsPageInner() {
     contactParam && isUuid(contactParam) ? contactParam : null;
   const locale = useLocale();
   const tGate = useTranslations('GatedButton');
+  const tOptOut = useTranslations('OptOut');
   const supabase = createClient();
   const canEdit = useCan('send-messages');
   const canEditSettings = useCan('edit-settings');
@@ -677,6 +680,12 @@ function ContactsPageInner() {
                   </TableCell>
                   <TableCell className="text-foreground font-medium">
                     {contact.name || <span className="text-muted-foreground italic">{t('unnamed')}</span>}
+                    {isSilenced(contact) && (
+                      <span title={tOptOut('silenced')} className="ml-1.5 inline-block align-middle text-muted-foreground">
+                        <BellOff className="size-3.5" />
+                        <span className="sr-only">{tOptOut('silenced')}</span>
+                      </span>
+                    )}
                   </TableCell>
                   <TableCell className="text-muted-foreground font-mono text-xs">
                     {contact.phone}

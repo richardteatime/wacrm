@@ -9,6 +9,7 @@ import {
   normalizeConversation,
 } from "@/lib/inbox/conversations";
 import type { Conversation, Message, Contact, ConversationStatus } from "@/types";
+import { OPT_OUT_COLUMNS, type OptOut } from "@/lib/whatsapp/opt-out";
 import { useRealtime } from "@/hooks/use-realtime";
 import { ConversationList } from "@/components/inbox/conversation-list";
 import { parseInboxFilter } from "@/lib/inbox/inbox-filters";
@@ -422,6 +423,37 @@ function InboxPageInner() {
     setResyncToken((n) => n + 1);
   }, []);
 
+  const handleOptOutChange = useCallback((mark: OptOut) => {
+    // The same object when nothing changed: the sidebar reloads otherwise.
+    setActiveContact((prev) =>
+      prev && prev.opted_out_at !== mark.opted_out_at
+        ? { ...prev, ...mark }
+        : prev,
+    );
+  }, []);
+
+  /**
+   * Contacts have no realtime events, but a STOP always moves the
+   * conversation too: that is when to look at the mark again.
+   */
+  const activeContactId = activeContact?.id;
+  const activeMovedAt = activeConversation?.updated_at;
+  useEffect(() => {
+    if (!activeContactId) return;
+    let cancelled = false;
+    void createClient()
+      .from("contacts")
+      .select(OPT_OUT_COLUMNS)
+      .eq("id", activeContactId)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!cancelled && data) handleOptOutChange(data as OptOut);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeContactId, activeMovedAt, resyncToken, handleOptOutChange]);
+
   const handleConversationsLoaded = useCallback(
     (loaded: Conversation[]) => {
       setConversations(loaded);
@@ -679,6 +711,7 @@ function InboxPageInner() {
             onUpdateMessage={handleUpdateMessage}
             onStatusChange={handleStatusChange}
             onAssignChange={handleAssignChange}
+            onOptOutChange={handleOptOutChange}
             onBack={handleCloseConversation}
             resyncToken={resyncToken}
             onRefresh={handleManualRefresh}
@@ -693,7 +726,10 @@ function InboxPageInner() {
             toggle — which is itself desktop-only — never affects it. */}
         {contactPanelOpen && panelFits && (
           <div className="hidden lg:block">
-            <ContactSidebar contact={activeContact} />
+            <ContactSidebar
+              contact={activeContact}
+              onOptOutChange={handleOptOutChange}
+            />
           </div>
         )}
       </div>

@@ -84,6 +84,30 @@ describe('notificationText for lead_received', () => {
     expect(notificationHref(lead)).toBe(`/inbox?c=${CONVERSATION_ID}`);
   });
 
+  it.each([
+    ['appointment_booked', 'Call booked'],
+    ['appointment_cancelled', 'Call cancelled'],
+  ] as const)('says who and when for %s', (type, title) => {
+    const call = note({ type, title: 'stored', body: 'Giulia Bianchi · Tue, Dec 29, 12:30 PM' });
+    expect(notificationText(call, {}, t)).toEqual({ title, body: call.body });
+  });
+
+  it('opens the contact when somebody books a call without ever writing', () => {
+    const call = note({ type: 'appointment_booked', contact_id: CONTACT_ID });
+    expect(notificationHref(call)).toBe(`/contacts/${CONTACT_ID}`);
+    expect(notificationHref({ ...call, conversation_id: CONVERSATION_ID })).toBe(
+      `/inbox?c=${CONVERSATION_ID}`
+    );
+  });
+
+  it('opens the limit when it is reached', () => {
+    const limit = note({ type: 'daily_limit_reached', title: 'stored', body: 'stored' });
+    expect(notificationHref(limit)).toBe('/settings?tab=sending');
+    expect(notificationText(limit, {}, t).body).toBe(
+      'The remaining ones go out tomorrow. You can change the limit in Settings.'
+    );
+  });
+
   it('leaves conversation_assigned copy unchanged', () => {
     expect(
       notificationText(note({ type: 'conversation_assigned' }), { actor: 'Ana', contact: 'Acme' }, t)

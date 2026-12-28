@@ -14,7 +14,7 @@ import {
   OptedOutError,
   refusesTemplate,
 } from '@/lib/whatsapp/opt-out';
-import { assertUnderDailyLimit } from '@/lib/whatsapp/sending-rules';
+import { assertUnderDailyLimit } from '@/lib/whatsapp/daily-limit';
 import { getT } from '@/lib/i18n/translate';
 
 const t = getT('LibErrors');

@@ -495,6 +495,7 @@ export function Step2SelectAudience({
             {t('selectAudience.selectTypeForEstimate')}
           </p>
         )}
+        <p className="mt-2 text-xs text-muted-foreground">{t('selectAudience.optedOut')}</p>
       </div>
 
       <div className="flex items-center justify-between border-t border-border pt-4">

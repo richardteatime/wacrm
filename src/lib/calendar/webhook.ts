@@ -3,8 +3,9 @@ import { isUuid } from '@/lib/api/v1/pagination';
 import { findExistingContact } from '@/lib/contacts/dedupe';
 import { addNamedTag, removeNamedTags } from '@/lib/contacts/named-tag';
 import { decrypt } from '@/lib/whatsapp/encryption';
-import { announceCall, BOOKED_TAG, nextAppointment } from './appointments';
+import { announceCall, BOOKED_TAG } from './appointments';
 import type { CalendarEvent } from './calcom';
+import { nextAppointment } from './next-appointment';
 
 /** `accounts.calendar_secret`, or null when it is missing or unreadable. */
 export function openCalendarSecret(stored: string | null): string | null {

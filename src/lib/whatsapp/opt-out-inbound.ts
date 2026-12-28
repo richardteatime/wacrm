@@ -181,10 +181,16 @@ async function settle(
       async () => {
         const { error } = await db
           .from('conversations')
-          .update({ status: 'closed', updated_at: now })
+          .update({ status: 'closed' })
           .eq('id', conversationId)
           .is('assigned_agent_id', null);
         if (error) throw error;
+        // Whoever has it open sees that they can no longer write.
+        const moved = await db
+          .from('conversations')
+          .update({ updated_at: now })
+          .eq('id', conversationId);
+        if (moved.error) throw moved.error;
       },
     ],
     [

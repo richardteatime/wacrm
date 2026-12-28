@@ -35,12 +35,16 @@ import { useLocale, useTranslations } from "next-intl";
 import { getDateLocale } from "@/i18n/date-locale";
 import { contactHandle } from "@/lib/whatsapp/wa-identity";
 import { addContactTag, deleteContactTag } from "@/lib/contacts/tag-api";
+import { NextCall } from "@/components/contacts/next-call";
+import { OptOutStatus } from "@/components/contacts/opt-out";
+import type { OptOut } from "@/lib/whatsapp/opt-out";
 
 interface ContactSidebarProps {
   contact: Contact | null;
+  onOptOutChange: (mark: OptOut) => void;
 }
 
-export function ContactSidebar({ contact }: ContactSidebarProps) {
+export function ContactSidebar({ contact, onOptOutChange }: ContactSidebarProps) {
   const tSidebar = useTranslations("Inbox.sidebar");
   const dateLocale = getDateLocale(useLocale());
   const tThread = useTranslations("Inbox.messageThread");
@@ -221,6 +225,11 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
                 <span className="truncate">{contact.email}</span>
               </div>
             )}
+          </div>
+
+          <div className="mt-2 space-y-3 px-3">
+            <NextCall key={contact.id} contactId={contact.id} />
+            <OptOutStatus contact={contact} onChange={onOptOutChange} />
           </div>
 
           {/* Divider */}

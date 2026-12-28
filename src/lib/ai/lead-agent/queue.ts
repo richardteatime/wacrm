@@ -1,9 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import {
-  announceCall,
-  bookCall,
-  nextAppointment,
-} from '@/lib/calendar/appointments';
+import { announceCall, bookCall } from '@/lib/calendar/appointments';
+import { nextAppointment } from '@/lib/calendar/next-appointment';
 import { callTime } from '@/lib/calendar/openings';
 import { loadAccountMetaCredentials } from '@/lib/flows/meta-send';
 import { getT } from '@/lib/i18n/translate';

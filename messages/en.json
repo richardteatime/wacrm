@@ -798,6 +798,10 @@
       "toastRenameFailed": "Could not rename field.",
       "toastDeleteFailed": "Could not delete field.",
       "toastDeleted": "Deleted \"{name}\"."
+    },
+    "nextCall": {
+      "title": "Call: {time}",
+      "unconfirmed": "Not confirmed yet: check it in Cal.com."
     }
   },
   "Pipelines": {
@@ -1074,7 +1078,8 @@
         "audienceSummary": "Audience Summary",
         "calculating": "Calculating…",
         "estimatedRecipients": "estimated recipients",
-        "selectTypeForEstimate": "Select an audience type to see the estimate."
+        "selectTypeForEstimate": "Select an audience type to see the estimate.",
+        "optedOut": "Whoever asked not to be written to gets nothing."
       },
       "personalize": {
         "title": "Personalize Variables",
@@ -2054,7 +2059,9 @@
       "deals": "Deals & currency",
       "inbox": "Inbox",
       "members": "Team members",
-      "api": "API keys"
+      "api": "API keys",
+      "sending": "Automatic messages",
+      "calendar": "Calendar"
     },
     "groups": {
       "account": "Account",
@@ -2318,7 +2325,21 @@
       "qualifiedStageDesc": "Creates the deal here with the summary in its notes. If the lead already has an open deal in this pipeline, moves that one forward.",
       "qualifiedStageNone": "Don’t create deals",
       "maxAutoRepliesQualifyDesc": "With its last message the bot closes the chat and passes it to a person.",
-      "missingBusinessContext": "Describe your business first: the bot needs it to talk with leads."
+      "missingBusinessContext": "Describe your business first: the bot needs it to talk with leads.",
+      "calendarHint": "With a <link>calendar</link> connected, the bot offers two free times and books the call.",
+      "followUps": {
+        "title": "Follow-ups",
+        "description": "When a lead stops answering, the bot writes again with a WhatsApp template. It stops as soon as they answer, book a call, ask you to stop or are passed to a person. Follow-ups only go out in the <link>hours you chose</link>.",
+        "noTemplates": "Follow-ups need a template approved by Meta. Create one in <link>Templates</link>.",
+        "loadFailed": "Couldn't load the templates",
+        "add": "Add a follow-up",
+        "step": "Follow-up {n}",
+        "remove": "Remove follow-up {n}",
+        "hours": "Hours without an answer",
+        "template": "Template",
+        "choose": "Choose a template",
+        "notApproved": "Meta has not approved this template, or it no longer exists. This follow-up will not go out."
+      }
     },
     "aiKnowledge": {
       "loadFailed": "Failed to load knowledge base",
@@ -2370,6 +2391,51 @@
       "textPlaceholder": "The message text to insert",
       "cancel": "Cancel",
       "save": "Save"
+    },
+    "sending": {
+      "title": "Automatic messages",
+      "description": "What happens when somebody asks you to stop, when automatic messages go out, and how many.",
+      "adminOnlyHint": "Only account admins can change these rules.",
+      "loadFailed": "Couldn't load the rules",
+      "saveFailed": "Couldn't save the rules",
+      "saveSuccess": "Rules updated",
+      "save": "Save",
+      "stopTitle": "When somebody asks you to stop",
+      "stopDesc": "Whoever writes STOP, or says it in other words, gets nothing more: no AI, automations, follow-ups or broadcasts. The chat shows it, and you can take it back there.",
+      "reply": "Last message (optional)",
+      "replyPlaceholder": "All right, we won't write to you again on WhatsApp. If you change your mind, just write here.",
+      "replyHint": "Sent once, right after the request. Leave it empty to say nothing.",
+      "hoursTitle": "Hours and daily limit",
+      "hoursDesc": "Follow-ups, and automations that were waiting, only go out in these hours. Answers to somebody who has just written always go out.",
+      "from": "From",
+      "to": "To",
+      "timeZone": "Time zone",
+      "hoursHint": "What comes due outside these hours goes out as soon as they start again.",
+      "allDay": "The same time twice means all day: automatic messages go out at night too.",
+      "cap": "Automatic templates a day (optional)",
+      "capPlaceholder": "No limit",
+      "capHint": "Counts what automations and the AI agent send, not broadcasts. Admins are told when it is reached, and the rest go out the next day.",
+      "capInvalid": "Enter a whole number from 1 to {max}, or leave it empty."
+    },
+    "calendar": {
+      "title": "Calendar",
+      "description": "The AI agent offers two free times from your Cal.com calendar and books the call.",
+      "adminOnlyHint": "Only account admins can see and change the calendar.",
+      "loadFailed": "Couldn't load the calendar",
+      "saveFailed": "Couldn't save the calendar. Try again.",
+      "saveSuccess": "Calendar connected",
+      "turnedOff": "Bookings turned off",
+      "save": "Save",
+      "linkTitle": "Booking page",
+      "linkDesc": "The page where people book a call with you. The agent reads its free times and books there, so no Cal.com key is needed.",
+      "link": "Cal.com link",
+      "linkHint": "The public link of one event, as you would send it to a customer. Leave it empty to turn bookings off.",
+      "freeTimes": "{count, plural, =0 {Connected, but there are no free times in the next few days: the agent has none to offer.} one {Connected: # free time in the next few days.} other {Connected: # free times in the next few days.}}",
+      "webhookTitle": "Calls booked on the page",
+      "webhookDesc": "To see here the calls people book, move or cancel on their own, create a webhook in Cal.com under Settings, Developer, Webhooks. Paste these two values and choose the events: booking created, requested, rescheduled, cancelled and rejected.",
+      "copy": "Copy {field}",
+      "copied": "Copied",
+      "copyFailed": "Couldn't copy. Let the browser use the clipboard, then try again."
     }
   },
   "SignupPage": {
@@ -2508,7 +2574,8 @@
       "outcomeQualified": "Qualified",
       "outcomeNotQualified": "Not a good fit",
       "outcomeNeedsHuman": "Needs a person",
-      "outcomeOptedOut": "Does not want to be contacted"
+      "outcomeOptedOut": "Does not want to be contacted",
+      "call": "The bot would book this call: {time}. It is only a test, nothing was booked."
     },
     "usage": {
       "title": "Token usage",
@@ -2874,7 +2941,8 @@
       "matchTypeInvalid": "match type must be \"exact\", \"contains\" or \"word\"",
       "scheduleRequired": "schedule is required",
       "replyIdRequired": "at least one reply id is required",
-      "replyIdsEmpty": "reply ids cannot be empty strings"
+      "replyIdsEmpty": "reply ids cannot be empty strings",
+      "templateVariableRequired": "write what goes in {variable} of the template"
     },
     "templates": {
       "nameRequired": "Template name is required.",
@@ -3246,5 +3314,44 @@
     "appointmentBookedBody": "Open wacrm to see who and when.",
     "appointmentCancelledTitle": "Call cancelled",
     "appointmentCancelledBody": "Open wacrm to see whose it was."
+  },
+  "OptOut": {
+    "silenced": "Asked not to be written to",
+    "noMarketing": "Does not want promotions",
+    "wroteAgain": "They have written again since: you can answer, but nothing automatic goes out.",
+    "nothingLeaves": "No message, template or broadcast goes out to them.",
+    "via": {
+      "message": "They wrote it on {date}",
+      "ai": "The AI agent understood it from the chat, {date}",
+      "team": "Marked by hand, {date}",
+      "whatsapp": "Chosen in WhatsApp, {date}"
+    },
+    "stop": {
+      "button": "Stop all messages",
+      "title": "Stop all messages to this contact?",
+      "description": "They will get nothing more from here: no replies, automations or broadcasts. You can take it back at any time.",
+      "done": "This contact gets no more messages"
+    },
+    "allow": {
+      "button": "Allow messages again",
+      "title": "Write to this contact again?",
+      "description": "Only if they asked for it: whoever wrote STOP does not expect to hear from you.",
+      "done": "Messages are allowed again"
+    },
+    "cancel": "Cancel",
+    "failed": "Could not save. Try again."
+  },
+  "TemplateVariables": {
+    "label": "What goes in {variable}",
+    "hint": "Write a text, or press a button to put in a value of each contact. Without a calendar, the two times become a question.",
+    "tokens": {
+      "contact": {
+        "first_name": "First name",
+        "name": "Full name"
+      },
+      "calendar": {
+        "two_times": "Two free times"
+      }
+    }
   }
 }

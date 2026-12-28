@@ -53,6 +53,7 @@ import type {
   InteractiveMessagePayload,
   KeywordMatchTriggerConfig,
   MessageTemplate,
+  SendTemplateStepConfig,
   Tag as TagRecord,
 } from "@/types"
 import {
@@ -60,7 +61,9 @@ import {
   blankButtonsPayload,
   blankListPayload,
 } from "@/components/interactive/interactive-builder"
+import { TemplateVariables } from "@/components/templates/template-variables"
 import { interactivePayloadPreviewText } from "@/lib/whatsapp/interactive"
+import { extractTemplateVariables } from "@/lib/whatsapp/template-validators"
 import { createClient } from "@/lib/supabase/client"
 import {
   childPath,
@@ -576,12 +579,14 @@ function DealPipelineFields({
 function SendTemplateFields({
   templateName,
   language,
+  variables,
   onChange,
   t,
 }: {
   templateName: string
   language: string
-  onChange: (patch: { template_name: string; language: string }) => void
+  variables: Record<string, string>
+  onChange: (patch: Partial<SendTemplateStepConfig>) => void
   t: ReturnType<typeof useTranslations>
 }) {
   const { templates } = useResources()
@@ -615,36 +620,53 @@ function SendTemplateFields({
   // share a name across languages stay distinct.
   const toValue = (name: string, lang: string) => `${name}::${lang}`
   const current = templateName ? toValue(templateName, language) : ""
-  const hasMatch = templates.some(
-    (t) => toValue(t.name, t.language ?? "en_US") === current,
-  )
+  const find = (value: string) =>
+    templates.find((t) => toValue(t.name, t.language ?? "en_US") === value)
+  const match = find(current)
 
   return (
-    <FieldBlock label={t("templates.templateLabel")}>
-      <select
-        value={current}
-        onChange={(e) => {
-          const [name, lang] = e.target.value.split("::")
-          onChange({ template_name: name ?? "", language: lang ?? "" })
-        }}
-        className={SELECT_CLASS}
-      >
-        <option value="">{t("templates.select")}</option>
-        {templates.map((tmpl) => {
-          const lang = tmpl.language ?? "en_US"
-          return (
-            <option key={tmpl.id} value={toValue(tmpl.name, lang)}>
-              {tmpl.name} ({lang})
+    <>
+      <FieldBlock label={t("templates.templateLabel")}>
+        <select
+          value={current}
+          onChange={(e) => {
+            const [name, lang] = e.target.value.split("::")
+            const body = find(e.target.value)?.body_text ?? ""
+            onChange({
+              template_name: name ?? "",
+              language: lang ?? "",
+              // Listed even while empty: activating the automation asks for them.
+              variables: Object.fromEntries(
+                extractTemplateVariables(body).map((key) => [key, ""]),
+              ),
+            })
+          }}
+          className={SELECT_CLASS}
+        >
+          <option value="">{t("templates.select")}</option>
+          {templates.map((tmpl) => {
+            const lang = tmpl.language ?? "en_US"
+            return (
+              <option key={tmpl.id} value={toValue(tmpl.name, lang)}>
+                {tmpl.name} ({lang})
+              </option>
+            )
+          })}
+          {current && !match && (
+            <option value={current}>
+              {t("templates.unknown", { name: templateName, lang: language || t("templates.unknownLang") })}
             </option>
-          )
-        })}
-        {current && !hasMatch && (
-          <option value={current}>
-            {t("templates.unknown", { name: templateName, lang: language || t("templates.unknownLang") })}
-          </option>
-        )}
-      </select>
-    </FieldBlock>
+          )}
+        </select>
+      </FieldBlock>
+      {match && (
+        <TemplateVariables
+          body={match.body_text}
+          values={variables}
+          onChange={(variables) => onChange({ variables })}
+        />
+      )}
+    </>
   )
 }
 
@@ -1453,7 +1475,8 @@ function StepEditor({
         <SendTemplateFields
           templateName={(cfg.template_name as string) ?? ""}
           language={(cfg.language as string) ?? ""}
-          onChange={(patch) => set(patch)}
+          variables={(cfg.variables as Record<string, string>) ?? {}}
+          onChange={set}
           t={t}
         />
       )

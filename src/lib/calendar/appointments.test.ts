@@ -9,9 +9,9 @@ import {
   announceCall,
   bookCall,
   loadCalendar,
-  nextAppointment,
   type AccountCalendar,
 } from './appointments';
+import { nextAppointment } from './next-appointment';
 
 const START = '2026-12-29T11:30:00.000Z';
 const LATER = '2026-12-29T17:00:00.000Z';

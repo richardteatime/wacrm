@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { toast } from 'sonner';
 import { Loader2, Sparkles, CheckCircle2, Trash2, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
@@ -28,6 +29,8 @@ import {
 } from '@/components/ui/select';
 import { SettingsPanelHead } from './settings-panel-head';
 import { AiKnowledgeCard } from './ai-knowledge';
+import { LeadFollowUps } from './lead-follow-ups';
+import type { FollowUpStep } from '@/lib/ai/lead-agent/follow-up-steps';
 import { AI_PROVIDER_DEFAULT_MODEL } from '@/lib/ai/defaults';
 import type { AiProvider } from '@/lib/ai/types';
 import type { AccountMember } from '@/types';
@@ -92,6 +95,7 @@ export function AiConfig() {
   // Empty string = don't create deals.
   const [qualifiedStageId, setQualifiedStageId] = useState('');
   const [stages, setStages] = useState<{ id: string; label: string }[]>([]);
+  const [followUps, setFollowUps] = useState<FollowUpStep[]>([]);
 
   // Guard keyed on the account (not a bare boolean) so an in-place
   // account switch — ownership transfer, multi-account membership —
@@ -122,6 +126,7 @@ export function AiConfig() {
         setReplyMode(data.auto_reply_mode ?? 'answer');
         setCriteria(data.qualify_criteria ?? '');
         setQualifiedStageId(data.qualified_stage_id ?? '');
+        setFollowUps(data.followup_steps ?? []);
         setHasStoredKey(Boolean(data.has_key));
         setApiKey(data.has_key ? MASKED_KEY : '');
         setKeyEdited(false);
@@ -193,6 +198,8 @@ export function AiConfig() {
     auto_reply_mode: replyMode,
     qualify_criteria: criteria.trim() || null,
     qualified_stage_id: qualifiedStageId || null,
+    // Left alone in the other mode, where nobody could see what is wrong.
+    followup_steps: replyMode === 'qualify' ? followUps : undefined,
   });
 
   const handleTest = async () => {
@@ -279,6 +286,7 @@ export function AiConfig() {
         setReplyMode('answer');
         setCriteria('');
         setQualifiedStageId('');
+        setFollowUps([]);
       } else {
         const data = await res.json();
         toast.error(data.error ?? t('removeFailed'));
@@ -569,6 +577,18 @@ export function AiConfig() {
                     </SelectContent>
                   </Select>
                 </div>
+                <p className="text-xs text-muted-foreground">
+                  {t.rich('calendarHint', {
+                    link: (chunks) => (
+                      <Link
+                        href="/settings?tab=calendar"
+                        className="text-primary underline-offset-4 hover:underline"
+                      >
+                        {chunks}
+                      </Link>
+                    ),
+                  })}
+                </p>
               </>
             )}
 
@@ -628,6 +648,14 @@ export function AiConfig() {
             </div>
           </CardContent>
         </Card>
+
+        {replyMode === 'qualify' && (
+          <LeadFollowUps
+            steps={followUps}
+            onChange={setFollowUps}
+            disabled={disabled}
+          />
+        )}
 
         <AiKnowledgeCard
           accountId={accountId}

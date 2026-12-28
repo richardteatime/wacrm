@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { Bot, RotateCcw, Send, Loader2, UserCircle2, ArrowRight } from 'lucide-react';
+import { Bot, CalendarDays, RotateCcw, Send, Loader2, UserCircle2, ArrowRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -15,7 +15,13 @@ interface Turn {
   /** assistant-only: the agent signalled a human handoff on this turn. */
   handoff?: boolean;
   /** assistant-only, `qualify` mode: what the agent made of the lead. */
-  lead?: { outcome: LeadOutcome; reason: string; summary: string };
+  lead?: {
+    outcome: LeadOutcome;
+    reason: string;
+    summary: string;
+    /** When the call it would have booked on this turn is. */
+    call: string | null;
+  };
 }
 
 const OUTCOME_KEY: Record<LeadOutcome, string> = {
@@ -169,6 +175,12 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
                 >
                   <UserCircle2 className="h-3.5 w-3.5" />
                   {t('handoff')}
+                </p>
+              )}
+              {turn.lead?.call && (
+                <p className="mt-1.5 flex items-start gap-1 border-t border-border/50 pt-1.5 text-xs text-muted-foreground">
+                  <CalendarDays className="mt-px h-3.5 w-3.5 shrink-0" />
+                  {t('call', { time: turn.lead.call })}
                 </p>
               )}
             </div>

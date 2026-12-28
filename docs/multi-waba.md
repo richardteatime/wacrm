@@ -31,7 +31,9 @@ brands. Nothing to configure beyond a single-tenant install.
 1. Create one Meta App and add the WhatsApp product. Under
    **WhatsApp → Configuration** set the callback URL to
    `https://<your host>/api/whatsapp/webhook` and subscribe to the
-   `messages` field. Set `META_APP_SECRET` to this app's secret.
+   `messages` field, and to `user_preferences` to know who turns
+   marketing messages off in WhatsApp. Set `META_APP_SECRET` to this
+   app's secret.
 2. For each WABA, make sure the Business portfolio that owns it has
    access to the app (Business Settings → Accounts → WhatsApp accounts →
    Assigned assets, or add the WABA through the app's WhatsApp product).
@@ -64,8 +66,8 @@ so wacrm needs all of them.
 
 1. In **every** Meta App, set the same callback URL
    (`https://<your host>/api/whatsapp/webhook`) and subscribe to
-   `messages`. Use a verify token that at least one wacrm account has
-   saved (see the note above).
+   `messages` and `user_preferences`. Use a verify token that at least
+   one wacrm account has saved (see the note above).
 2. Set `META_APP_SECRET` to the comma-separated list of all those apps'
    secrets:
 

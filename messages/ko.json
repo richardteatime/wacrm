@@ -798,6 +798,10 @@
       "toastRenameFailed": "필드 이름을 변경할 수 없습니다.",
       "toastDeleteFailed": "필드를 삭제할 수 없습니다.",
       "toastDeleted": "\"{name}\"을(를) 삭제했습니다."
+    },
+    "nextCall": {
+      "title": "통화: {time}",
+      "unconfirmed": "아직 확정되지 않았습니다. Cal.com에서 확인하세요."
     }
   },
   "Pipelines": {
@@ -1074,7 +1078,8 @@
         "audienceSummary": "대상 요약",
         "calculating": "계산 중…",
         "estimatedRecipients": "예상 수신자",
-        "selectTypeForEstimate": "예상치를 보려면 대상 유형을 선택하세요."
+        "selectTypeForEstimate": "예상치를 보려면 대상 유형을 선택하세요.",
+        "optedOut": "수신을 거부한 사람에게는 발송되지 않습니다."
       },
       "personalize": {
         "title": "변수 개인화",
@@ -2054,7 +2059,9 @@
       "deals": "딜 & 통화",
       "inbox": "인박스",
       "members": "팀원",
-      "api": "API 키"
+      "api": "API 키",
+      "sending": "자동 메시지",
+      "calendar": "캘린더"
     },
     "groups": {
       "account": "계정",
@@ -2318,7 +2325,21 @@
       "qualifiedStageDesc": "메모에 요약을 담아 이 단계에 거래를 만듭니다. 이 파이프라인에 이미 진행 중인 거래가 있으면 그 거래를 앞으로 옮깁니다.",
       "qualifiedStageNone": "거래를 만들지 않음",
       "maxAutoRepliesQualifyDesc": "마지막 메시지에서 봇이 대화를 마무리하고 담당자에게 전달합니다.",
-      "missingBusinessContext": "먼저 비즈니스를 설명해 주세요. 봇이 리드와 대화하려면 필요합니다."
+      "missingBusinessContext": "먼저 비즈니스를 설명해 주세요. 봇이 리드와 대화하려면 필요합니다.",
+      "calendarHint": "<link>캘린더</link>를 연결하면 봇이 비어 있는 시간 두 개를 제안하고 통화를 예약합니다.",
+      "followUps": {
+        "title": "후속 메시지",
+        "description": "리드가 답장을 멈추면 봇이 WhatsApp 템플릿으로 다시 메시지를 보냅니다. 답장하거나, 통화를 예약하거나, 수신을 거부하거나, 담당자에게 넘어가면 바로 멈춥니다. 후속 메시지는 <link>설정한 시간</link>에만 발송됩니다.",
+        "noTemplates": "후속 메시지에는 Meta가 승인한 템플릿이 필요합니다. <link>템플릿</link>에서 만드세요.",
+        "loadFailed": "템플릿을 불러오지 못했습니다",
+        "add": "후속 메시지 추가",
+        "step": "후속 메시지 {n}",
+        "remove": "후속 메시지 {n} 삭제",
+        "hours": "답장이 없는 시간(시간 단위)",
+        "template": "템플릿",
+        "choose": "템플릿 선택",
+        "notApproved": "Meta가 이 템플릿을 승인하지 않았거나 템플릿이 더 이상 없습니다. 이 후속 메시지는 발송되지 않습니다."
+      }
     },
     "aiKnowledge": {
       "loadFailed": "지식베이스를 불러오지 못했습니다",
@@ -2370,6 +2391,51 @@
       "textPlaceholder": "삽입할 메시지 텍스트",
       "cancel": "취소",
       "save": "저장"
+    },
+    "sending": {
+      "title": "자동 메시지",
+      "description": "누군가 수신을 거부했을 때의 처리, 자동 메시지를 보내는 시간과 개수를 정합니다.",
+      "adminOnlyHint": "계정 관리자만 이 규칙을 변경할 수 있습니다.",
+      "loadFailed": "규칙을 불러오지 못했습니다",
+      "saveFailed": "규칙을 저장하지 못했습니다",
+      "saveSuccess": "규칙이 업데이트되었습니다",
+      "save": "저장",
+      "stopTitle": "수신을 거부하면",
+      "stopDesc": "STOP이라고 쓰거나 다른 말로 요청한 사람에게는 AI, 자동화, 후속 메시지, 단체 메시지를 포함해 아무것도 보내지 않습니다. 대화에 표시되며 그곳에서 되돌릴 수 있습니다.",
+      "reply": "마지막 메시지(선택)",
+      "replyPlaceholder": "알겠습니다. 더 이상 WhatsApp으로 연락드리지 않겠습니다. 생각이 바뀌시면 언제든지 여기로 메시지를 보내주세요.",
+      "replyHint": "요청 직후 한 번만 보냅니다. 아무 말도 하지 않으려면 비워 두세요.",
+      "hoursTitle": "발송 시간과 일일 한도",
+      "hoursDesc": "후속 메시지와 대기 중이던 자동화는 이 시간에만 발송됩니다. 방금 메시지를 보낸 사람에게는 언제든지 답장합니다.",
+      "from": "시작",
+      "to": "종료",
+      "timeZone": "시간대",
+      "hoursHint": "이 시간 외에 보낼 차례가 된 메시지는 다음 시작 시간에 발송됩니다.",
+      "allDay": "시작과 종료가 같으면 하루 종일이라는 뜻입니다. 자동 메시지가 밤에도 발송됩니다.",
+      "cap": "하루 자동 템플릿 수(선택)",
+      "capPlaceholder": "한도 없음",
+      "capHint": "자동화와 AI 에이전트가 보낸 것만 세며 단체 메시지는 포함하지 않습니다. 한도에 도달하면 관리자에게 알리고 나머지는 다음 날 발송됩니다.",
+      "capInvalid": "1에서 {max} 사이의 정수를 입력하거나 비워 두세요."
+    },
+    "calendar": {
+      "title": "캘린더",
+      "description": "AI 에이전트가 Cal.com 캘린더에서 비어 있는 시간 두 개를 제안하고 통화를 예약합니다.",
+      "adminOnlyHint": "계정 관리자만 캘린더를 보고 변경할 수 있습니다.",
+      "loadFailed": "캘린더를 불러오지 못했습니다",
+      "saveFailed": "캘린더를 저장하지 못했습니다. 다시 시도하세요.",
+      "saveSuccess": "캘린더가 연결되었습니다",
+      "turnedOff": "예약이 꺼졌습니다",
+      "save": "저장",
+      "linkTitle": "예약 페이지",
+      "linkDesc": "통화를 예약하는 페이지입니다. 에이전트가 이 페이지의 비어 있는 시간을 읽고 예약하므로 Cal.com 키가 필요하지 않습니다.",
+      "link": "Cal.com 링크",
+      "linkHint": "고객에게 보내는 것과 같은 이벤트 하나의 공개 링크입니다. 예약을 끄려면 비워 두세요.",
+      "freeTimes": "{count, plural, =0 {연결되었지만 앞으로 며칠 동안 비어 있는 시간이 없어 에이전트가 제안할 수 없습니다.} other {연결됨: 앞으로 며칠 동안 비어 있는 시간 #개.}}",
+      "webhookTitle": "페이지에서 예약한 통화",
+      "webhookDesc": "사람들이 직접 예약, 변경, 취소한 통화를 여기에서 보려면 Cal.com의 Settings, Developer, Webhooks에서 웹훅을 만드세요. 아래 두 값을 붙여 넣고 booking created, requested, rescheduled, cancelled, rejected 이벤트를 선택하세요.",
+      "copy": "{field} 복사",
+      "copied": "복사됨",
+      "copyFailed": "복사하지 못했습니다. 브라우저의 클립보드 사용을 허용한 뒤 다시 시도하세요."
     }
   },
   "SignupPage": {
@@ -2508,7 +2574,8 @@
       "outcomeQualified": "적합",
       "outcomeNotQualified": "조건에 맞지 않음",
       "outcomeNeedsHuman": "담당자 필요",
-      "outcomeOptedOut": "연락을 원하지 않음"
+      "outcomeOptedOut": "연락을 원하지 않음",
+      "call": "봇이 이 통화를 예약합니다: {time}. 테스트이므로 실제로 예약되지 않았습니다."
     },
     "usage": {
       "title": "토큰 사용량",
@@ -2874,7 +2941,8 @@
       "matchTypeInvalid": "일치 유형은 \"exact\", \"contains\" 또는 \"word\"여야 합니다",
       "scheduleRequired": "일정은 필수입니다",
       "replyIdRequired": "응답 ID가 하나 이상 필요합니다",
-      "replyIdsEmpty": "응답 ID는 빈 문자열일 수 없습니다"
+      "replyIdsEmpty": "응답 ID는 빈 문자열일 수 없습니다",
+      "templateVariableRequired": "템플릿의 {variable}에 들어갈 내용을 입력하세요"
     },
     "templates": {
       "nameRequired": "템플릿 이름은 필수입니다.",
@@ -3246,5 +3314,44 @@
     "appointmentBookedBody": "wacrm을 열어 상대와 시간을 확인하세요.",
     "appointmentCancelledTitle": "통화 취소",
     "appointmentCancelledBody": "wacrm을 열어 누구의 통화였는지 확인하세요."
+  },
+  "OptOut": {
+    "silenced": "메시지 수신을 거부했습니다",
+    "noMarketing": "광고성 메시지를 원하지 않습니다",
+    "wroteAgain": "이후 다시 메시지를 보냈습니다. 직접 답장할 수 있지만 자동 메시지는 발송되지 않습니다.",
+    "nothingLeaves": "메시지, 템플릿, 단체 메시지가 모두 발송되지 않습니다.",
+    "via": {
+      "message": "{date}에 직접 요청했습니다",
+      "ai": "AI 에이전트가 대화에서 파악했습니다, {date}",
+      "team": "직접 표시함, {date}",
+      "whatsapp": "WhatsApp에서 설정함, {date}"
+    },
+    "stop": {
+      "button": "모든 메시지 중지",
+      "title": "이 연락처로 보내는 모든 메시지를 중지할까요?",
+      "description": "답장, 자동화, 단체 메시지를 포함해 아무것도 발송되지 않습니다. 언제든지 되돌릴 수 있습니다.",
+      "done": "이 연락처로 더 이상 메시지를 보내지 않습니다"
+    },
+    "allow": {
+      "button": "메시지 다시 허용",
+      "title": "이 연락처로 다시 메시지를 보낼까요?",
+      "description": "본인이 요청한 경우에만 허용하세요. STOP을 보낸 사람은 연락을 기대하지 않습니다.",
+      "done": "메시지가 다시 허용되었습니다"
+    },
+    "cancel": "취소",
+    "failed": "저장하지 못했습니다. 다시 시도하세요."
+  },
+  "TemplateVariables": {
+    "label": "{variable}에 들어갈 내용",
+    "hint": "내용을 직접 쓰거나 버튼을 눌러 각 연락처의 값을 넣으세요. 캘린더가 없으면 두 시간 대신 질문이 들어갑니다.",
+    "tokens": {
+      "contact": {
+        "first_name": "이름",
+        "name": "전체 이름"
+      },
+      "calendar": {
+        "two_times": "비어 있는 시간 두 개"
+      }
+    }
   }
 }

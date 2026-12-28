@@ -798,6 +798,10 @@
       "toastRenameFailed": "No se pudo renombrar el campo.",
       "toastDeleteFailed": "No se pudo eliminar el campo.",
       "toastDeleted": "\"{name}\" eliminado."
+    },
+    "nextCall": {
+      "title": "Llamada: {time}",
+      "unconfirmed": "Aún sin confirmar: compruébala en Cal.com."
     }
   },
   "Pipelines": {
@@ -1074,7 +1078,8 @@
         "audienceSummary": "Resumen de la audiencia",
         "calculating": "Calculando…",
         "estimatedRecipients": "destinatarios estimados",
-        "selectTypeForEstimate": "Selecciona un tipo de audiencia para ver la estimación."
+        "selectTypeForEstimate": "Selecciona un tipo de audiencia para ver la estimación.",
+        "optedOut": "Quien pidió que no le escribas no recibe nada."
       },
       "personalize": {
         "title": "Personalizar variables",
@@ -2054,7 +2059,9 @@
       "deals": "Negocios y moneda",
       "inbox": "Bandeja de entrada",
       "members": "Miembros del equipo",
-      "api": "Claves de API"
+      "api": "Claves de API",
+      "sending": "Mensajes automáticos",
+      "calendar": "Calendario"
     },
     "groups": {
       "account": "Cuenta",
@@ -2318,7 +2325,21 @@
       "qualifiedStageDesc": "Crea aquí el negocio con el resumen en las notas. Si el lead ya tiene uno abierto en este pipeline, lo hace avanzar.",
       "qualifiedStageNone": "No crear negocios",
       "maxAutoRepliesQualifyDesc": "Con su último mensaje, el bot cierra el chat y lo pasa a una persona.",
-      "missingBusinessContext": "Primero describe tu negocio: el bot lo necesita para conversar con los leads."
+      "missingBusinessContext": "Primero describe tu negocio: el bot lo necesita para conversar con los leads.",
+      "calendarHint": "Con un <link>calendario</link> conectado, el bot propone dos horas libres y reserva la llamada.",
+      "followUps": {
+        "title": "Recordatorios",
+        "description": "Cuando un lead deja de responder, el bot vuelve a escribirle con una plantilla de WhatsApp. Se detiene en cuanto responde, reserva una llamada, pide que no le escribas o pasa a una persona. Los recordatorios solo salen en el <link>horario que elegiste</link>.",
+        "noTemplates": "Los recordatorios necesitan una plantilla aprobada por Meta. Crea una en <link>Plantillas</link>.",
+        "loadFailed": "No se pudieron cargar las plantillas",
+        "add": "Añadir un recordatorio",
+        "step": "Recordatorio {n}",
+        "remove": "Quitar el recordatorio {n}",
+        "hours": "Horas sin respuesta",
+        "template": "Plantilla",
+        "choose": "Elige una plantilla",
+        "notApproved": "Meta no ha aprobado esta plantilla, o ya no existe. Este recordatorio no saldrá."
+      }
     },
     "aiKnowledge": {
       "loadFailed": "Error al cargar la base de conocimiento",
@@ -2370,6 +2391,51 @@
       "textPlaceholder": "El texto del mensaje que se insertará",
       "cancel": "Cancelar",
       "save": "Guardar"
+    },
+    "sending": {
+      "title": "Mensajes automáticos",
+      "description": "Qué pasa cuando alguien pide que no le escribas, a qué horas salen los mensajes automáticos y cuántos.",
+      "adminOnlyHint": "Solo los administradores de la cuenta pueden cambiar estas reglas.",
+      "loadFailed": "No se pudieron cargar las reglas",
+      "saveFailed": "No se pudieron guardar las reglas",
+      "saveSuccess": "Reglas actualizadas",
+      "save": "Guardar",
+      "stopTitle": "Cuando alguien pide que no le escribas más",
+      "stopDesc": "Quien escribe STOP, o lo dice con otras palabras, no recibe nada más: ni IA, ni automatizaciones, ni recordatorios, ni difusiones. El chat lo muestra y ahí puedes deshacerlo.",
+      "reply": "Último mensaje (opcional)",
+      "replyPlaceholder": "De acuerdo, no te escribiremos más por WhatsApp. Si cambias de idea, escríbenos aquí.",
+      "replyHint": "Se envía una sola vez, justo después de la petición. Déjalo vacío para no decir nada.",
+      "hoursTitle": "Horario y límite diario",
+      "hoursDesc": "Los recordatorios, y las automatizaciones que estaban en espera, solo salen en este horario. Las respuestas a quien acaba de escribir salen siempre.",
+      "from": "Desde",
+      "to": "Hasta",
+      "timeZone": "Zona horaria",
+      "hoursHint": "Lo que vence fuera de este horario sale en cuanto vuelve a empezar.",
+      "allDay": "La misma hora dos veces significa todo el día: los mensajes automáticos salen también de noche.",
+      "cap": "Plantillas automáticas al día (opcional)",
+      "capPlaceholder": "Sin límite",
+      "capHint": "Cuenta lo que envían las automatizaciones y el agente de IA, no las difusiones. Los administradores reciben un aviso cuando se alcanza, y lo demás sale al día siguiente.",
+      "capInvalid": "Introduce un número entero de 1 a {max}, o déjalo vacío."
+    },
+    "calendar": {
+      "title": "Calendario",
+      "description": "El agente de IA propone dos horas libres de tu calendario de Cal.com y reserva la llamada.",
+      "adminOnlyHint": "Solo los administradores de la cuenta pueden ver y cambiar el calendario.",
+      "loadFailed": "No se pudo cargar el calendario",
+      "saveFailed": "No se pudo guardar el calendario. Inténtalo de nuevo.",
+      "saveSuccess": "Calendario conectado",
+      "turnedOff": "Reservas desactivadas",
+      "save": "Guardar",
+      "linkTitle": "Página de reservas",
+      "linkDesc": "La página donde se reserva una llamada contigo. El agente lee sus horas libres y reserva ahí, así que no hace falta ninguna clave de Cal.com.",
+      "link": "Enlace de Cal.com",
+      "linkHint": "El enlace público de un evento, tal como lo enviarías a un cliente. Déjalo vacío para desactivar las reservas.",
+      "freeTimes": "{count, plural, =0 {Conectado, pero no hay horas libres en los próximos días: el agente no tiene ninguna que proponer.} one {Conectado: # hora libre en los próximos días.} other {Conectado: # horas libres en los próximos días.}}",
+      "webhookTitle": "Llamadas reservadas en la página",
+      "webhookDesc": "Para ver aquí las llamadas que la gente reserva, mueve o cancela por su cuenta, crea un webhook en Cal.com en Settings, Developer, Webhooks. Pega estos dos valores y elige los eventos: booking created, requested, rescheduled, cancelled y rejected.",
+      "copy": "Copiar {field}",
+      "copied": "Copiado",
+      "copyFailed": "No se pudo copiar. Permite que el navegador use el portapapeles e inténtalo de nuevo."
     }
   },
   "SignupPage": {
@@ -2508,7 +2574,8 @@
       "outcomeQualified": "Calificado",
       "outcomeNotQualified": "No encaja",
       "outcomeNeedsHuman": "Necesita una persona",
-      "outcomeOptedOut": "No quiere que lo contacten"
+      "outcomeOptedOut": "No quiere que lo contacten",
+      "call": "El bot reservaría esta llamada: {time}. Es solo una prueba, no se reservó nada."
     },
     "usage": {
       "title": "Uso de tokens",
@@ -2874,7 +2941,8 @@
       "matchTypeInvalid": "el tipo de coincidencia debe ser \"exact\", \"contains\" o \"word\"",
       "scheduleRequired": "la programación es obligatoria",
       "replyIdRequired": "se requiere al menos un ID de respuesta",
-      "replyIdsEmpty": "los IDs de respuesta no pueden estar vacíos"
+      "replyIdsEmpty": "los IDs de respuesta no pueden estar vacíos",
+      "templateVariableRequired": "escribe qué va en {variable} de la plantilla"
     },
     "templates": {
       "nameRequired": "El nombre de la plantilla es obligatorio.",
@@ -3246,5 +3314,44 @@
     "appointmentBookedBody": "Abre wacrm para ver con quién y cuándo.",
     "appointmentCancelledTitle": "Llamada cancelada",
     "appointmentCancelledBody": "Abre wacrm para ver de quién era."
+  },
+  "OptOut": {
+    "silenced": "Pidió que no le escribamos",
+    "noMarketing": "No quiere promociones",
+    "wroteAgain": "Después volvió a escribir: puedes responder, pero no sale nada automático.",
+    "nothingLeaves": "No se le envía ningún mensaje, plantilla ni difusión.",
+    "via": {
+      "message": "Lo escribió el {date}",
+      "ai": "El agente de IA lo entendió por el chat, {date}",
+      "team": "Marcado a mano, {date}",
+      "whatsapp": "Lo eligió en WhatsApp, {date}"
+    },
+    "stop": {
+      "button": "Detener todos los mensajes",
+      "title": "¿Detener todos los mensajes a este contacto?",
+      "description": "No recibirá nada más desde aquí: ni respuestas, ni automatizaciones, ni difusiones. Puedes deshacerlo cuando quieras.",
+      "done": "Este contacto ya no recibe mensajes"
+    },
+    "allow": {
+      "button": "Permitir mensajes de nuevo",
+      "title": "¿Volver a escribir a este contacto?",
+      "description": "Solo si te lo pidió: quien escribió STOP no espera recibir más mensajes.",
+      "done": "Los mensajes vuelven a estar permitidos"
+    },
+    "cancel": "Cancelar",
+    "failed": "No se pudo guardar. Inténtalo de nuevo."
+  },
+  "TemplateVariables": {
+    "label": "Qué va en {variable}",
+    "hint": "Escribe un texto o pulsa un botón para poner un dato de cada contacto. Sin calendario, las dos horas se convierten en una pregunta.",
+    "tokens": {
+      "contact": {
+        "first_name": "Nombre",
+        "name": "Nombre completo"
+      },
+      "calendar": {
+        "two_times": "Dos horas libres"
+      }
+    }
   }
 }

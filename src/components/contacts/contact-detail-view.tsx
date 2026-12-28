@@ -47,6 +47,9 @@ import { contactHandle } from '@/lib/whatsapp/wa-identity';
 import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
 import { ContactReferralSourceLine } from '@/components/contacts/contact-referral-source';
 import { ContactLeadAnswers } from '@/components/contacts/contact-lead-answers';
+import { NextCall } from '@/components/contacts/next-call';
+import { OptOutStatus } from '@/components/contacts/opt-out';
+import { isSilenced } from '@/lib/whatsapp/opt-out';
 
 interface ContactDetailViewProps {
   open: boolean;
@@ -437,7 +440,7 @@ export function ContactDetailView({
                 <Button
                   size="sm"
                   onClick={() => setTemplatePickerOpen(true)}
-                  disabled={sendingTemplate}
+                  disabled={sendingTemplate || isSilenced(contact)}
                   className="bg-primary text-primary-foreground hover:bg-primary/90"
                 >
                   {sendingTemplate ? (
@@ -447,6 +450,17 @@ export function ContactDetailView({
                   )}
                   {t('sendTemplateBtn')}
                 </Button>
+              </div>
+              <NextCall key={contact.id} contactId={contact.id} className="mt-3" />
+              <div className="mt-3">
+                <OptOutStatus
+                  contact={contact}
+                  onChange={(mark) => {
+                    setContact((prev) => prev && { ...prev, ...mark });
+                    fetchTags();
+                    onUpdated();
+                  }}
+                />
               </div>
             </SheetHeader>
 

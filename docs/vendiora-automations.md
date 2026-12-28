@@ -34,9 +34,10 @@ link, then activate it.
 ## Meta welcome templates
 
 These bodies must be submitted to Meta and approved before the welcome
-automations can send them. `{{1}}` is the lead's first name. The STOP line
-is part of the opt-out wording; STOP handling must also be configured in
-the CRM before production use.
+automations can send them. `{{1}}` is the lead's first name: put
+`{{ contact.first_name }}` in it in the automation. The STOP line is part
+of the opt-out wording: from then on the CRM writes nothing more to that
+contact (see Settings → Automatic messages for an optional goodbye).
 
 ### `vendiora_benvenuto_ecommerce`
 
@@ -91,8 +92,10 @@ duplicate and no outbound message or automation run was created.
 - Do not create a welcome automation for `segment:sito`.
 - Clone `vendiora_qualifica` from the flow gallery, replace
   `{{booking_link}}`, and activate the flow.
-- Configure STOP and the booked/lost follow-up guard before enabling any
-  timed follow-ups.
+- STOP ends timed follow-ups by itself. In an automation with wait steps,
+  guard the ones after a wait with a condition on the `lead:booked` tag;
+  the follow-ups of the AI agent already stop on a booked call and on a
+  closed deal.
 - Test with synthetic leads and mocked or test-number Meta sends first.
   Verify that exact intake retries do not send a second welcome.
 

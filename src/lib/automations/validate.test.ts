@@ -42,6 +42,25 @@ describe("validateStepsForActivation", () => {
     ]);
   });
 
+  it("wants a value for every variable of a template", () => {
+    const issues = validateStepsForActivation([
+      {
+        step_type: "send_template",
+        step_config: {
+          template_name: "welcome",
+          variables: { "1": "{{ contact.first_name }}", "2": " " },
+        },
+      },
+      { step_type: "send_template", step_config: { template_name: "plain" } },
+    ]);
+    expect(issues).toEqual([
+      {
+        path: "steps[0].variables.2",
+        message: "write what goes in {{2}} of the template",
+      },
+    ]);
+  });
+
   it("checks wait amount and unit boundaries", () => {
     const issues = validateStepsForActivation([
       { step_type: "wait", step_config: { amount: 0, unit: "minutes" } },

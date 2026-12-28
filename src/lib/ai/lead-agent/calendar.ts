@@ -1,11 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   loadCalendar,
-  nextAppointment,
   type AccountCalendar,
-  type Appointment,
 } from '@/lib/calendar/appointments';
 import { fetchFreeTimes } from '@/lib/calendar/calcom';
+import {
+  nextAppointment,
+  type Appointment,
+} from '@/lib/calendar/next-appointment';
 import { localStamp, pickTwo, sayTwoTimes } from '@/lib/calendar/openings';
 
 // The calendar as the lead agent sees it, only when the account has one.

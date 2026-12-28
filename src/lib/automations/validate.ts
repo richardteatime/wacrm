@@ -77,6 +77,14 @@ function validateOne(step: StepLike, path: string, issues: ValidationIssue[]): v
       if (!nonEmpty(c.template_name)) {
         issues.push({ path: `${path}.template_name`, message: t('templateNameRequired') })
       }
+      // Meta refuses an empty value.
+      for (const [key, text] of Object.entries(c.variables ?? {})) {
+        if (nonEmpty(text)) continue
+        issues.push({
+          path: `${path}.variables.${key}`,
+          message: t('templateVariableRequired', { variable: `{{${key}}}` }),
+        })
+      }
       break
     case 'add_tag':
     case 'remove_tag':
