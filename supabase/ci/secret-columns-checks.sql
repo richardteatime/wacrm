@@ -10,7 +10,11 @@ BEGIN
       ('whatsapp_config', 'app_secret_binding'),
       ('ai_configs', 'api_key'),
       ('ai_configs', 'embeddings_api_key'),
-      ('webhook_endpoints', 'secret')
+      ('webhook_endpoints', 'secret'),
+      ('calendar_secrets', 'secret'),
+      ('meta_lead_ads_configs', 'app_secret_encrypted'),
+      ('meta_lead_ads_configs', 'page_access_token_encrypted'),
+      ('meta_lead_ads_configs', 'verify_token_encrypted')
     ) AS s(tbl, col)
   LOOP
     IF has_column_privilege('authenticated', ('public.' || secret.tbl)::regclass, secret.col, 'SELECT') THEN
@@ -38,6 +42,11 @@ BEGIN
   IF has_table_privilege('authenticated', 'public.webhook_endpoints', 'INSERT')
      OR has_table_privilege('authenticated', 'public.webhook_endpoints', 'UPDATE') THEN
     RAISE EXCEPTION 'authenticated can still write webhook_endpoints directly, so a pasted ciphertext could be decrypted';
+  END IF;
+
+  IF has_table_privilege('authenticated', 'public.calendar_secrets', 'INSERT')
+     OR has_table_privilege('authenticated', 'public.calendar_secrets', 'UPDATE') THEN
+    RAISE EXCEPTION 'authenticated can write calendar_secrets directly, so a pasted ciphertext could be decrypted';
   END IF;
 END
 $$;

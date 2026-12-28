@@ -7,11 +7,23 @@ import { announceCall, BOOKED_TAG, setCallTag } from './appointments';
 import type { CalendarEvent } from './calcom';
 import { nextAppointment } from './next-appointment';
 
-/** `accounts.calendar_secret`, or null when it is missing or unreadable. */
-export function openCalendarSecret(stored: string | null): string | null {
-  if (!stored) return null;
+/**
+ * What signs the events Cal.com sends for this account, or null when it is
+ * missing or unreadable. `db` must be the service role: nobody else may read it.
+ */
+export async function loadCalendarSecret(
+  db: SupabaseClient,
+  accountId: string
+): Promise<string | null> {
+  const { data, error } = await db
+    .from('calendar_secrets')
+    .select('secret')
+    .eq('account_id', accountId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
   try {
-    return decrypt(stored);
+    return decrypt(data.secret);
   } catch {
     return null;
   }

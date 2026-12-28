@@ -8,7 +8,7 @@ import {
   parseCalendarEvent,
   parseNoShow,
 } from '@/lib/calendar/calcom';
-import { applyCalendarEvent, openCalendarSecret } from '@/lib/calendar/webhook';
+import { applyCalendarEvent, loadCalendarSecret } from '@/lib/calendar/webhook';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 import { readCappedBody } from '@/lib/whatsapp/webhook-body';
 
@@ -32,13 +32,7 @@ export async function POST(
   if (rawBody === null) return fail('payload_too_large', 413);
   try {
     const db = supabaseAdmin();
-    const { data, error } = await db
-      .from('accounts')
-      .select('calendar_secret')
-      .eq('id', accountId)
-      .maybeSingle();
-    if (error) throw error;
-    const secret = openCalendarSecret(data?.calendar_secret ?? null);
+    const secret = await loadCalendarSecret(db, accountId);
     const signature = request.headers.get('x-cal-signature-256');
     if (!secret || !isSignedByCalendar(rawBody, signature, secret)) {
       return fail('invalid_signature', 401);

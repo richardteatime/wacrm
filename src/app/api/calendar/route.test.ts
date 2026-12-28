@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeLeadDb } from '@/lib/leads/testing/fake-lead-db';
 
-const h = vi.hoisted(() => ({ requireRole: vi.fn() }));
+const h = vi.hoisted(() => ({ requireRole: vi.fn(), db: null as unknown }));
+vi.mock('@/lib/flows/admin-client', () => ({ supabaseAdmin: () => h.db }));
 vi.mock('@/lib/auth/account', () => ({
   requireRole: h.requireRole,
   toErrorResponse: () => Response.json({}, { status: 500 }),
@@ -33,7 +34,9 @@ beforeEach(() => {
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
   db = new FakeLeadDb({ accountId: 'acc', ownerId: 'owner' });
-  Object.assign(account(), { booking_url: null, calendar_secret: null });
+  db.tables.calendar_secrets = [];
+  h.db = db;
+  account().booking_url = null;
   h.requireRole.mockReset();
   h.requireRole.mockResolvedValue({
     supabase: db,
@@ -61,7 +64,13 @@ describe('/api/calendar', () => {
       },
     });
     const secret = saved.body.webhook_secret;
-    expect(account().calendar_secret).not.toContain(secret);
+    expect(db.tables.calendar_secrets).toEqual([
+      expect.objectContaining({
+        account_id: 'acc',
+        secret: expect.not.stringContaining(secret),
+      }),
+    ]);
+    expect(JSON.stringify(account())).not.toContain('secret');
     await expect((await GET()).json()).resolves.toMatchObject({
       booking_url: 'https://cal.com/ada/intro',
       webhook_secret: secret,

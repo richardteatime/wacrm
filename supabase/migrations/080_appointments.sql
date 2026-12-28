@@ -7,13 +7,21 @@
 
 ALTER TABLE accounts
   -- The page people book on, such as https://cal.com/ada/intro.
-  ADD COLUMN IF NOT EXISTS booking_url text,
-  -- Signs what Cal.com's webhook sends us. Encrypted like every secret.
-  ADD COLUMN IF NOT EXISTS calendar_secret text;
+  ADD COLUMN IF NOT EXISTS booking_url text;
 ALTER TABLE accounts DROP CONSTRAINT IF EXISTS accounts_booking_url_shape;
 ALTER TABLE accounts
   ADD CONSTRAINT accounts_booking_url_shape
   CHECK (char_length(booking_url) BETWEEN 1 AND 500);
+
+-- Signs what Cal.com's webhook sends us. Encrypted like every secret, and
+-- not a column of `accounts`, which the browser can read.
+CREATE TABLE IF NOT EXISTS calendar_secrets (
+  account_id uuid PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+  secret     text NOT NULL
+);
+ALTER TABLE calendar_secrets ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE calendar_secrets FROM anon, authenticated;
+GRANT ALL ON TABLE calendar_secrets TO service_role;
 
 CREATE TABLE IF NOT EXISTS appointments (
   id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),

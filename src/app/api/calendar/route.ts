@@ -6,7 +6,8 @@ import {
   fetchFreeTimes,
   parseBookingUrl,
 } from '@/lib/calendar/calcom';
-import { openCalendarSecret } from '@/lib/calendar/webhook';
+import { loadCalendarSecret } from '@/lib/calendar/webhook';
+import { supabaseAdmin } from '@/lib/flows/admin-client';
 import { getT } from '@/lib/i18n/translate';
 import {
   checkRateLimit,
@@ -17,17 +18,16 @@ import { encrypt } from '@/lib/whatsapp/encryption';
 
 const t = getT('Api');
 
-interface CalendarRow {
-  booking_url: string | null;
-  calendar_secret: string | null;
-}
-
 /** The page people book on, and what to type in Cal.com's webhook. */
-function describe(accountId: string, row: CalendarRow) {
+function describe(
+  accountId: string,
+  bookingUrl: string | null,
+  secret: string | null
+) {
   return {
-    booking_url: row.booking_url,
+    booking_url: bookingUrl,
     webhook_path: `/api/calendar/webhook/${accountId}`,
-    webhook_secret: openCalendarSecret(row.calendar_secret),
+    webhook_secret: secret,
   };
 }
 
@@ -38,13 +38,16 @@ const badRequest = (error: string) =>
 export async function GET() {
   try {
     const { supabase, accountId } = await requireRole('admin');
-    const { data, error } = await supabase
-      .from('accounts')
-      .select('booking_url, calendar_secret')
-      .eq('id', accountId)
-      .single();
+    const [{ data, error }, secret] = await Promise.all([
+      supabase
+        .from('accounts')
+        .select('booking_url')
+        .eq('id', accountId)
+        .single(),
+      loadCalendarSecret(supabaseAdmin(), accountId),
+    ]);
     if (error) throw error;
-    return NextResponse.json(describe(accountId, data));
+    return NextResponse.json(describe(accountId, data.booking_url, secret));
   } catch (err) {
     return toErrorResponse(err);
   }
@@ -84,24 +87,27 @@ export async function PUT(request: Request) {
       }
     }
 
-    const { data: current, error: readErr } = await supabase
-      .from('accounts')
-      .select('calendar_secret')
-      .eq('id', accountId)
-      .single();
-    if (readErr) throw readErr;
+    const db = supabaseAdmin();
     // Kept as long as we can read it: it is already typed in Cal.com.
-    const secret = openCalendarSecret(current.calendar_secret)
-      ? current.calendar_secret
-      : encrypt(randomBytes(24).toString('hex'));
-    const row = { booking_url: page?.url ?? null, calendar_secret: secret };
+    let secret = await loadCalendarSecret(db, accountId);
+    if (!secret) {
+      secret = randomBytes(24).toString('hex');
+      const { error } = await db
+        .from('calendar_secrets')
+        .upsert(
+          { account_id: accountId, secret: encrypt(secret) },
+          { onConflict: 'account_id' }
+        );
+      if (error) throw error;
+    }
+    const bookingUrl = page?.url ?? null;
     const { error } = await supabase
       .from('accounts')
-      .update(row)
+      .update({ booking_url: bookingUrl })
       .eq('id', accountId);
     if (error) throw error;
     return NextResponse.json({
-      ...describe(accountId, row),
+      ...describe(accountId, bookingUrl, secret),
       free_times: freeTimes,
     });
   } catch (err) {

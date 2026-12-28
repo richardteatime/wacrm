@@ -49,7 +49,9 @@ beforeEach(() => {
   h.applyCalendarEvent.mockReset();
   h.reportMissedCall.mockReset();
   db = new FakeLeadDb({ accountId: ACCOUNT, ownerId: 'owner' });
-  db.tables.accounts[0].calendar_secret = encrypt(SECRET);
+  db.tables.calendar_secrets = [
+    { account_id: ACCOUNT, secret: encrypt(SECRET) },
+  ];
   h.db = db;
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -105,7 +107,7 @@ describe('POST /api/calendar/webhook/[accountId]', () => {
     expect((await post(event, { accountId: 'x' })).status).toBe(401);
     expect((await post('not json')).status).toBe(400);
     expect((await post('x'.repeat(300_000))).status).toBe(413);
-    db.tables.accounts[0].calendar_secret = null;
+    db.tables.calendar_secrets = [];
     expect((await post(event)).status).toBe(401);
     expect(h.applyCalendarEvent).not.toHaveBeenCalled();
   });
