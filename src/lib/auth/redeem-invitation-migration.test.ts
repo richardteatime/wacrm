@@ -20,6 +20,8 @@ const tablesWithoutDomainData = new Set([
   "ai_turn_jobs",
   // Always hang off a contact, which is checked.
   "appointments",
+  // Only signs Cal.com's events: saving the calendar makes a new one.
+  "calendar_secrets",
 ]);
 
 function accountScopedTables(): Set<string> {
