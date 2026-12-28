@@ -133,7 +133,9 @@ CREATE FUNCTION pg_temp.fill_form(p_ago interval) RETURNS void LANGUAGE sql AS $
   SELECT account_id, id, 'lead-1', 'content_hash', 'site', phone, '{}', now() - p_ago FROM contacts;
 $$;
 SELECT pg_temp.expect('only ever got a broadcast', NULL, 'SELECT pg_temp.never_wrote()');
-SELECT pg_temp.expect('never answered the welcome after a form', 0,
+SELECT pg_temp.expect('never answered the welcome, sent just before the form was recorded', 0,
+  $$SELECT pg_temp.never_wrote(), pg_temp.fill_form('2998 minutes')$$);
+SELECT pg_temp.expect('never answered the welcome, sent an hour after the form', 0,
   $$SELECT pg_temp.never_wrote(), pg_temp.fill_form('51 hours')$$);
 SELECT pg_temp.expect('the same, a month later', 0,
   $$UPDATE ai_configs SET followup_steps = '[{"hours":720,"template":"first","language":"it"}]';

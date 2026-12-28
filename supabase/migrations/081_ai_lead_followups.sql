@@ -56,12 +56,13 @@ AS $$
       SELECT used.index, cfg.followup_steps -> used.index AS step,
              make_interval(hours => (cfg.followup_steps -> used.index ->> 'hours')::integer) AS wait
     ) next
-    -- The first thing we wrote after the last thing they did.
+    -- The first thing we wrote after the last thing they did. A form is
+    -- recorded after the automations it starts, so the welcome comes first.
     CROSS JOIN LATERAL (
       SELECT min(m.created_at) AS since
       FROM messages m
       WHERE m.conversation_id = c.id AND m.sender_type <> 'customer' AND m.status <> 'failed'
-        AND m.created_at > GREATEST(c.last_inbound_at, form.at)
+        AND m.created_at > GREATEST(c.last_inbound_at, form.at - interval '5 minutes')
     ) silence
     WHERE cfg.account_id = p_account_id
       AND cfg.is_active AND cfg.auto_reply_enabled AND cfg.auto_reply_mode = 'qualify'
