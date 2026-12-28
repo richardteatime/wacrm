@@ -47,7 +47,7 @@ import { contactHandle } from '@/lib/whatsapp/wa-identity';
 import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
 import { ContactReferralSourceLine } from '@/components/contacts/contact-referral-source';
 import { ContactLeadAnswers } from '@/components/contacts/contact-lead-answers';
-import { NextCall } from '@/components/contacts/next-call';
+import { ContactCall } from '@/components/contacts/contact-call';
 import { OptOutStatus } from '@/components/contacts/opt-out';
 import { isSilenced } from '@/lib/whatsapp/opt-out';
 
@@ -451,7 +451,12 @@ export function ContactDetailView({
                   {t('sendTemplateBtn')}
                 </Button>
               </div>
-              <NextCall key={contact.id} contactId={contact.id} className="mt-3" />
+              <ContactCall
+                key={contact.id}
+                contactId={contact.id}
+                onChange={fetchTags}
+                className="mt-3"
+              />
               <div className="mt-3">
                 <OptOutStatus
                   contact={contact}

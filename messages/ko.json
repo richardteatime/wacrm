@@ -805,9 +805,24 @@
       "toastDeleteFailed": "필드를 삭제할 수 없습니다.",
       "toastDeleted": "\"{name}\"을(를) 삭제했습니다."
     },
-    "nextCall": {
+    "call": {
       "title": "통화: {time}",
-      "unconfirmed": "아직 확정되지 않았습니다. Cal.com에서 확인하세요."
+      "unconfirmed": "아직 확정되지 않았습니다. Cal.com에서 확인하세요.",
+      "missed": "통화 불참: {time}",
+      "mark": "나타나지 않음",
+      "confirmTitle": "통화 불참으로 표시할까요?",
+      "agent": "AI 에이전트가 대화를 다시 맡아, 다른 시간을 찾기 위해 연락처에 메시지를 보냅니다.",
+      "template": "연락처의 마지막 메시지 이후 시간이 너무 지나 자유롭게 쓸 수 없으므로 “{template}” 템플릿을 보냅니다. 답장이 오면 AI 에이전트가 다른 시간을 찾습니다.",
+      "now": "메시지는 바로 발송됩니다.",
+      "later": "메시지는 발송 시간이 다시 시작되는 {time}에 발송됩니다.",
+      "agent_off": "AI 에이전트가 꺼져 있어 메시지를 보내지 않습니다.",
+      "opted_out": "메시지를 원하지 않는다고 했으므로 보내지 않습니다.",
+      "no_template": "연락처의 마지막 메시지 이후 시간이 너무 지나 템플릿 없이는 보낼 수 없는데, 통화 불참용 템플릿이 없어 메시지를 보내지 않습니다. AI 에이전트의 설정에서 선택할 수 있습니다.",
+      "other": "메시지를 보내지 않습니다.",
+      "action": "불참으로 표시",
+      "cancel": "취소",
+      "done": "통화를 불참으로 표시했습니다",
+      "failed": "통화를 표시하지 못했습니다. 다시 시도하세요."
     }
   },
   "Pipelines": {
@@ -2422,15 +2437,23 @@
         "removeNudge": "메시지 {n} 삭제",
         "afterDay": "24시간 이후",
         "afterDayDesc": "하루가 지나면 WhatsApp은 Meta가 승인한 템플릿만 받습니다. 봇은 여기에서 선택한 템플릿을 보냅니다.",
-        "noTemplates": "아직 승인된 템플릿이 없습니다. <link>템플릿</link>에서 만드세요.",
-        "loadFailed": "템플릿을 불러오지 못했습니다",
         "add": "후속 메시지 추가",
         "step": "후속 메시지 {n}",
         "remove": "후속 메시지 {n} 삭제",
-        "hours": "답장이 없는 시간(시간 단위)",
-        "template": "템플릿",
+        "hours": "답장이 없는 시간(시간 단위)"
+      },
+      "missedCalls": {
+        "title": "리드가 통화에 나타나지 않을 때",
+        "description": "대화에서 통화 옆의 “나타나지 않음”을 누르면 봇이 대화를 다시 맡아, 다른 시간을 찾기 위해 리드에게 한 번만 메시지를 보냅니다.",
+        "templateDesc": "리드가 마지막으로 메시지를 보낸 지 24시간이 넘었다면 WhatsApp은 Meta가 승인한 템플릿만 받습니다. 템플릿이 없으면 통화만 표시됩니다.",
+        "none": "템플릿 없음"
+      },
+      "templates": {
+        "label": "템플릿",
         "choose": "템플릿 선택",
-        "notApproved": "Meta가 이 템플릿을 승인하지 않았거나 템플릿이 더 이상 없습니다. 이 후속 메시지는 발송되지 않습니다."
+        "empty": "아직 승인된 템플릿이 없습니다. <link>템플릿</link>에서 만드세요.",
+        "loadFailed": "템플릿을 불러오지 못했습니다",
+        "notApproved": "Meta가 이 템플릿을 승인하지 않았거나 템플릿이 더 이상 없습니다. 발송되지 않습니다."
       },
       "transcribe": "음성 메시지를 텍스트로 변환",
       "transcribeDesc": "고객이 말한 내용이 음성 메시지 아래에 텍스트로 표시됩니다. 어시스턴트는 다른 메시지와 똑같이 답변합니다.",
@@ -2532,7 +2555,7 @@
       "linkHint": "고객에게 보내는 것과 같은 이벤트 하나의 공개 링크입니다. 예약을 끄려면 비워 두세요.",
       "freeTimes": "{count, plural, =0 {연결되었지만 앞으로 며칠 동안 비어 있는 시간이 없어 에이전트가 제안할 수 없습니다.} other {연결됨: 앞으로 며칠 동안 비어 있는 시간 #개.}}",
       "webhookTitle": "페이지에서 예약한 통화",
-      "webhookDesc": "사람들이 직접 예약, 변경, 취소한 통화를 여기에서 보려면 Cal.com의 Settings, Developer, Webhooks에서 웹훅을 만드세요. 아래 두 값을 붙여 넣고 booking created, requested, rescheduled, cancelled, rejected 이벤트를 선택하세요.",
+      "webhookDesc": "사람들이 직접 예약, 변경, 취소한 통화를 여기에서 보려면 Cal.com의 Settings, Developer, Webhooks에서 웹훅을 만드세요. 아래 두 값을 붙여 넣고 booking created, requested, rescheduled, cancelled, rejected, no-show updated 이벤트를 선택하세요. 마지막 이벤트는 Cal.com에서 표시한 불참을 여기로 가져옵니다.",
       "copy": "{field} 복사",
       "copied": "복사됨",
       "copyFailed": "복사하지 못했습니다. 브라우저의 클립보드 사용을 허용한 뒤 다시 시도하세요."
@@ -2762,6 +2785,7 @@
     "reasonLimit": "봇이 메시지를 모두 사용했습니다",
     "reasonLink": "지식베이스에 없는 자료를 요청했습니다",
     "aiUnavailable": "⚠️ 여러 번 시도했지만 AI가 응답하지 않았습니다. 마지막 메시지에 아직 답변하지 않았습니다.",
+    "missedCallNotSent": "⚠️ AI 에이전트가 통화에 나타나지 않은 리드에게 메시지를 보내지 못했습니다.",
     "replyNotSent": "⚠️ 이 답변은 전달되지 않았습니다: “{reply}”",
     "replyUncertain": "⚠️ 이 답변이 전달되지 않았을 수 있습니다. 다시 보내기 전에 확인하세요: “{reply}”",
     "noteCall": "통화 일시: {time}",
@@ -3234,15 +3258,20 @@
       "materialFile": "자료 {n}: 파일을 다시 업로드하세요.",
       "nudgesTooMany": "처음 24시간 동안 봇은 최대 {max}번까지 메시지를 보낼 수 있습니다.",
       "nudgeHours": "메시지 {n}: 시간은 {min}에서 {max} 사이의 정수여야 합니다.",
+      "followUp": "후속 메시지 {n}",
+      "missedCall": "통화 불참",
       "followUpsTooMany": "후속 메시지는 최대 {max}개까지 설정할 수 있습니다.",
       "followUpHours": "후속 메시지 {n}: 시간은 {min}에서 {max} 사이의 정수여야 합니다.",
-      "followUpTemplate": "후속 메시지 {n}: 템플릿을 선택하세요.",
-      "followUpVariable": "후속 메시지 {n}: {variable}에 들어갈 내용을 입력하세요.",
-      "followUpProblem": "후속 메시지 {n}: 이 템플릿은 자동으로 보낼 수 없습니다. {message}",
+      "templateMissing": "{what}: 템플릿을 선택하세요.",
+      "templateVariable": "{what}: {variable}에 들어갈 내용을 입력하세요.",
+      "templateProblem": "{what}: 이 템플릿은 자동으로 보낼 수 없습니다. {message}",
       "followUpRepeated": "후속 메시지 {n}: 다른 후속 메시지에서 이미 이 템플릿을 사용합니다. 같은 템플릿은 두 번 보내지 않습니다.",
       "transcriptionNeedsKey": "Anthropic은 음성을 지원하지 않습니다. 음성 메시지를 변환하려면 임베딩 키에 OpenAI 키를 추가하세요.",
       "transcriptionError": "음성 메시지: {message}",
       "validateTranscriptionFailed": "음성 변환 모델을 확인할 수 없습니다."
+    },
+    "appointments": {
+      "notPast": "이 통화는 더 이상 표시할 수 없습니다. 변경되었거나 취소되었을 수 있습니다."
     },
     "automations": {
       "copyName": "{name} (복사본)",
@@ -3474,6 +3503,7 @@
     "not_qualified": "조건에 맞지 않는 리드",
     "needs_human": "담당자 필요",
     "opted_out": "메시지를 원하지 않음",
-    "booked": "통화 예약됨"
+    "booked": "통화 예약됨",
+    "missed": "통화 불참"
   }
 }

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isUniqueViolation } from '@/lib/contacts/dedupe';
+import { addNamedTag, removeNamedTags } from '@/lib/contacts/named-tag';
 import { getT } from '@/lib/i18n/translate';
 import { alertAboutContact } from '@/lib/notifications/contact-alert';
 import { normalizePhone } from '@/lib/whatsapp/phone-utils';
@@ -13,10 +14,26 @@ import {
 } from './calcom';
 import { callTime, sayTwoTimes } from './openings';
 
-// The calls the CRM knows of (migration 080).
+// The calls the CRM knows of (migrations 080 and 087).
+
+const tTag = getT('LeadTags');
 
 /** On every contact with a call booked, for filters and automations. */
-export const BOOKED_TAG = getT('LeadTags')('booked');
+export const BOOKED_TAG = tTag('booked');
+/** On who did not show up for the last one. */
+export const MISSED_TAG = tTag('missed');
+
+/** One of the two above in place of the other. */
+export async function setCallTag(
+  db: SupabaseClient,
+  contact: { accountId: string; contactId: string },
+  name: string
+): Promise<void> {
+  const { accountId, contactId } = contact;
+  const other = name === BOOKED_TAG ? MISSED_TAG : BOOKED_TAG;
+  await removeNamedTags(db, { accountId, contactId, names: [other] });
+  await addNamedTag(db, { accountId, contactId, name });
+}
 
 export interface AccountCalendar {
   page: BookingPage;

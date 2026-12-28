@@ -11,7 +11,11 @@ import {
   loadCalendar,
   type AccountCalendar,
 } from './appointments';
-import { nextAppointment } from './next-appointment';
+import {
+  currentAppointment,
+  missedCall,
+  nextAppointment,
+} from './next-appointment';
 
 const START = '2026-12-29T11:30:00.000Z';
 const LATER = '2026-12-29T17:00:00.000Z';
@@ -72,10 +76,11 @@ describe('loadCalendar', () => {
   });
 });
 
+const add = (starts_at: string, status: string) =>
+  db.rawInsert('appointments', { contact_id: 'ct', starts_at, status });
+
 describe('nextAppointment', () => {
   it('is the first one ahead that was not cancelled', async () => {
-    const add = (starts_at: string, status: string) =>
-      db.rawInsert('appointments', { contact_id: 'ct', starts_at, status });
     await expect(nextAppointment(client(), 'ct')).resolves.toBeNull();
     add('2026-12-27T11:30:00.000Z', 'booked');
     add('2026-12-28T11:30:00.000Z', 'cancelled');
@@ -85,6 +90,43 @@ describe('nextAppointment', () => {
     await expect(nextAppointment(client(), 'ct')).resolves.toMatchObject({
       starts_at: START,
     });
+  });
+});
+
+describe('currentAppointment', () => {
+  const current = () => currentAppointment(client(), 'ct');
+
+  it('is the last one of these days, until there is one ahead', async () => {
+    add('2026-12-24T11:30:00.000Z', 'booked');
+    await expect(current()).resolves.toBeNull();
+    add('2026-12-27T11:30:00.000Z', 'no_show');
+    // Never confirmed, or called off: neither took place.
+    add('2026-12-27T15:00:00.000Z', 'requested');
+    add('2026-12-27T16:00:00.000Z', 'cancelled');
+    await expect(current()).resolves.toMatchObject({ status: 'no_show' });
+    add('2026-12-28T08:30:00.000Z', 'booked');
+    await expect(current()).resolves.toMatchObject({
+      starts_at: '2026-12-28T08:30:00.000Z',
+    });
+    add(LATER, 'booked');
+    add(START, 'requested');
+    await expect(current()).resolves.toMatchObject({ starts_at: START });
+  });
+});
+
+describe('missedCall', () => {
+  const missed = () => missedCall(client(), 'ct');
+
+  it('is when it was, unless they have another one since', async () => {
+    await expect(missed()).resolves.toBeNull();
+    add('2026-12-20T11:30:00.000Z', 'booked');
+    await expect(missed()).resolves.toBeNull();
+    const yesterday = '2026-12-27T11:30:00.000Z';
+    add(yesterday, 'no_show');
+    add(LATER, 'cancelled');
+    await expect(missed()).resolves.toBe(yesterday);
+    add(START, 'requested');
+    await expect(missed()).resolves.toBeNull();
   });
 });
 

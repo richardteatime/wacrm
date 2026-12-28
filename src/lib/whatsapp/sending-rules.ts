@@ -95,6 +95,20 @@ export function nextDayOpening(rules: Hours, now: Date): Date {
   return nextOpening(rules, zonedDayStart(tomorrow, rules.timeZone));
 }
 
+/** WhatsApp takes free text for a day: the last half hour is for retries. */
+const FREE_TEXT_MS = 23.5 * 60 * MINUTE_MS;
+
+/** Can we write in our own words, or does it take a template? */
+export function canWriteFreely(
+  lastInboundAt: string | null,
+  at: Date = new Date()
+): boolean {
+  return (
+    lastInboundAt !== null &&
+    at.getTime() - Date.parse(lastInboundAt) < FREE_TEXT_MS
+  );
+}
+
 /** Nothing was sent, but it may be from `until` on. */
 export class NotYetError extends Error {
   constructor(

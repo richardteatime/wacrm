@@ -805,9 +805,24 @@
       "toastDeleteFailed": "Não foi possível excluir o campo.",
       "toastDeleted": "\"{name}\" excluído."
     },
-    "nextCall": {
+    "call": {
       "title": "Chamada: {time}",
-      "unconfirmed": "Ainda não confirmada: verifique no Cal.com."
+      "unconfirmed": "Ainda não confirmada: verifique no Cal.com.",
+      "missed": "Faltou à chamada: {time}",
+      "mark": "Não compareceu",
+      "confirmTitle": "Marcar que não compareceu à chamada?",
+      "agent": "O agente de IA retoma a conversa e escreve ao contato para encontrar outro horário.",
+      "template": "Passou tempo demais desde a última mensagem do contato para escrever livremente, então sai o modelo “{template}”. Se ele responder, o agente de IA encontra outro horário.",
+      "now": "A mensagem sai na hora.",
+      "later": "A mensagem sai {time}, quando o horário de envio reabrir.",
+      "agent_off": "O agente de IA está desligado, então nenhuma mensagem sai.",
+      "opted_out": "Pediu para não receber mensagens, então nenhuma sai.",
+      "no_template": "Passou tempo demais desde a última mensagem do contato para escrever sem um modelo, e não há nenhum para este caso: nenhuma mensagem sai. Você pode escolher um em Agentes de IA, Configuração.",
+      "other": "Nenhuma mensagem sai.",
+      "action": "Marcar que não compareceu",
+      "cancel": "Cancelar",
+      "done": "Chamada marcada",
+      "failed": "Não foi possível marcar a chamada. Tente de novo."
     }
   },
   "Pipelines": {
@@ -2422,15 +2437,23 @@
         "removeNudge": "Remover a mensagem {n}",
         "afterDay": "Depois de 24 horas",
         "afterDayDesc": "Depois de um dia, o WhatsApp só aceita modelos aprovados pela Meta: o bot envia os que você escolher aqui.",
-        "noTemplates": "Você ainda não tem nenhum: crie um em <link>Modelos</link>.",
-        "loadFailed": "Não foi possível carregar os modelos",
         "add": "Adicionar um lembrete",
         "step": "Lembrete {n}",
         "remove": "Remover o lembrete {n}",
-        "hours": "Horas sem resposta",
-        "template": "Modelo",
+        "hours": "Horas sem resposta"
+      },
+      "missedCalls": {
+        "title": "Quando o lead falta à chamada",
+        "description": "Na conversa, ao lado da chamada, toque em “Não compareceu”: o bot retoma a conversa e escreve ao lead, uma única vez, para encontrar outro horário.",
+        "templateDesc": "Se o lead escreveu pela última vez há mais de 24 horas, o WhatsApp só aceita um modelo aprovado pela Meta. Sem ele, a chamada só fica marcada.",
+        "none": "Nenhum modelo"
+      },
+      "templates": {
+        "label": "Modelo",
         "choose": "Escolha um modelo",
-        "notApproved": "A Meta não aprovou este modelo, ou ele não existe mais. Este lembrete não vai sair."
+        "empty": "Você ainda não tem nenhum: crie um em <link>Modelos</link>.",
+        "loadFailed": "Não foi possível carregar os modelos",
+        "notApproved": "A Meta não aprovou este modelo, ou ele não existe mais: não vai sair."
       },
       "transcribe": "Transcrever as mensagens de voz",
       "transcribeDesc": "O que o cliente diz aparece em texto abaixo da mensagem de voz. O assistente responde como a qualquer outra mensagem.",
@@ -2532,7 +2555,7 @@
       "linkHint": "O link público de um evento, como você enviaria a um cliente. Deixe em branco para desativar as reservas.",
       "freeTimes": "{count, plural, =0 {Conectado, mas não há horários livres nos próximos dias: o agente não tem nenhum para oferecer.} one {Conectado: # horário livre nos próximos dias.} other {Conectado: # horários livres nos próximos dias.}}",
       "webhookTitle": "Chamadas marcadas na página",
-      "webhookDesc": "Para ver aqui as chamadas que as pessoas marcam, mudam ou cancelam por conta própria, crie um webhook no Cal.com em Settings, Developer, Webhooks. Cole estes dois valores e escolha os eventos: booking created, requested, rescheduled, cancelled e rejected.",
+      "webhookDesc": "Para ver aqui as chamadas que as pessoas marcam, mudam ou cancelam por conta própria, crie um webhook no Cal.com em Settings, Developer, Webhooks. Cole estes dois valores e escolha os eventos: booking created, requested, rescheduled, cancelled, rejected e no-show updated. O último traz para cá as ausências que você marca no Cal.com.",
       "copy": "Copiar {field}",
       "copied": "Copiado",
       "copyFailed": "Não foi possível copiar. Permita que o navegador use a área de transferência e tente de novo."
@@ -2762,6 +2785,7 @@
     "reasonLimit": "o bot usou todas as mensagens",
     "reasonLink": "pediu algo que não está na base de conhecimento",
     "aiUnavailable": "⚠️ A IA não respondeu após várias tentativas: a última mensagem ainda está sem resposta.",
+    "missedCallNotSent": "⚠️ O agente de IA não conseguiu escrever ao lead depois da chamada à qual ele faltou.",
     "replyNotSent": "⚠️ Esta resposta não foi entregue: “{reply}”",
     "replyUncertain": "⚠️ Esta resposta pode não ter sido entregue. Verifique antes de escrevê-la de novo: “{reply}”",
     "noteCall": "Chamada: {time}",
@@ -3234,15 +3258,20 @@
       "materialFile": "Material {n}: envie o arquivo novamente.",
       "nudgesTooMany": "Nas primeiras 24 horas o bot pode escrever no máximo {max} vezes.",
       "nudgeHours": "Mensagem {n}: as horas devem ser um número inteiro de {min} a {max}.",
+      "followUp": "Lembrete {n}",
+      "missedCall": "Falta à chamada",
       "followUpsTooMany": "Você pode configurar no máximo {max} lembretes.",
       "followUpHours": "Lembrete {n}: as horas devem ser um número inteiro de {min} a {max}.",
-      "followUpTemplate": "Lembrete {n}: escolha um modelo.",
-      "followUpVariable": "Lembrete {n}: escreva o que vai em {variable}.",
-      "followUpProblem": "Lembrete {n}: este modelo não pode ser enviado automaticamente. {message}",
+      "templateMissing": "{what}: escolha um modelo.",
+      "templateVariable": "{what}: escreva o que vai em {variable}.",
+      "templateProblem": "{what}: este modelo não pode ser enviado automaticamente. {message}",
       "followUpRepeated": "Lembrete {n}: outro já usa este modelo. Ninguém recebe o mesmo duas vezes.",
       "transcriptionNeedsKey": "A Anthropic não aceita áudio. Para transcrever as mensagens de voz, adicione uma chave da OpenAI como chave de embeddings.",
       "transcriptionError": "Mensagens de voz: {message}",
       "validateTranscriptionFailed": "Não foi possível testar o modelo de transcrição."
+    },
+    "appointments": {
+      "notPast": "Esta chamada não pode mais ser marcada: talvez tenha sido mudada ou cancelada."
     },
     "automations": {
       "copyName": "{name} (Cópia)",
@@ -3474,6 +3503,7 @@
     "not_qualified": "Lead fora do perfil",
     "needs_human": "Precisa de uma pessoa",
     "opted_out": "Não quer mensagens",
-    "booked": "Chamada agendada"
+    "booked": "Chamada agendada",
+    "missed": "Faltou à chamada"
   }
 }

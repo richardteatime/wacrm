@@ -106,9 +106,11 @@ export interface LeadPromptInput {
   /** Codes of those the lead has got already. */
   materialsSent: string[];
   calendar: LeadCalendar | null;
+  /** When the call was that they missed, in words. */
+  missedCall?: string | null;
   now: Date;
   /** Set when nobody is waiting: the agent writes first. */
-  silence?: Silence;
+  initiative?: Initiative;
   /** What was wrong with the answers already thrown away in this turn. */
   corrections?: string[];
 }
@@ -120,6 +122,15 @@ export interface Silence {
   /** Which time this is that we write first: 1, 2... */
   nth: number;
 }
+
+/** What makes the agent write first. */
+export type Initiative =
+  | ({ why: 'silence' } & Silence)
+  | {
+      why: 'missed_call';
+      /** They wrote after the time of the call. */
+      wroteSince: boolean;
+    };
 
 function silenceInstructions(
   { hours, nth }: Silence,
@@ -139,10 +150,32 @@ La persona non risponde da circa ${hours} ${hours === 1 ? 'ora' : 'ore'} e non s
 - "outcome" resta "continue": adesso non si chiude niente e non si fissano chiamate. Proporne una va bene.`;
 }
 
+function missedCallInstructions(wroteSince: boolean): string {
+  const past = wroteSince
+    ? "Dopo la chiamata ha già scritto: parti da quello che ha detto. Se si è scusata, ha proposto un altro momento o un collega le ha già risposto, non ricominciare da capo; se ha detto che non le interessa più, non proporre altri orari: saluta con garbo e scegli l'outcome giusto."
+    : 'Tutto ciò che ha scritto è di prima della chiamata: gli orari, gli "oggi" e i "domani" di allora sono passati.';
+  return `ADESSO SCRIVI TU PER PRIMO
+La persona aveva una chiamata con un collega e non si è presentata. Non sta aspettando niente: riprendi tu il discorso per trovare un altro momento, con la leggerezza di chi sa che gli imprevisti capitano.
+- Di' in mezza frase che non siete riusciti a sentirvi. Mai un rimprovero, mai "non ti sei presentato", e non chiederle perché.
+- ${past}
+- Poi proponi un nuovo orario: i due "da proporre per primi" o, se non ci sono, chiedi quando le va meglio.
+- Uno o due messaggi brevi, senza link e senza materiali. Non ripresentarti e non ripetere cose già scritte.
+- Adesso non si fissa niente, nemmeno se nella chat c'è già un orario: lo sceglie lei quando risponde. "outcome" resta "continue".`;
+}
+
+function firstWordInstructions(
+  initiative: Initiative,
+  unseen: string[]
+): string {
+  return initiative.why === 'silence'
+    ? silenceInstructions(initiative, unseen)
+    : missedCallInstructions(initiative.wroteSince);
+}
+
 const SECTION_BREAK = '\n\n=====\n\n';
 
 export function buildLeadSystemPrompt(input: LeadPromptInput): string {
-  const { lead, knowledge, materials, calendar, silence } = input;
+  const { lead, knowledge, materials, calendar, initiative } = input;
   const { corrections = [] } = input;
   const unseen = materialCodes(materials).filter(
     (code) => !input.materialsSent.includes(code)
@@ -165,7 +198,12 @@ export function buildLeadSystemPrompt(input: LeadPromptInput): string {
         ]
       : []),
     ...(calendar ? calendarFacts(calendar, input.now) : []),
-    ...(silence ? [] : [repliesLeft]),
+    ...(input.missedCall
+      ? [
+          `Chiamata saltata: ${input.missedCall}. La persona non si è presentata e non ne ha ancora un'altra: se le interessa ancora, trovate un nuovo orario senza fargliene una colpa.`,
+        ]
+      : []),
+    ...(initiative ? [] : [repliesLeft]),
   ];
 
   return [
@@ -176,7 +214,7 @@ export function buildLeadSystemPrompt(input: LeadPromptInput): string {
     `INFORMAZIONI DELL'AZIENDA\n${knowledge.length ? knowledge.join('\n\n---\n\n') : '(nessuna: per prezzi, tempi e dettagli rimanda a un collega)'}`,
     ...(materials.length ? [materialInstructions(materials)] : []),
     state.join('\n'),
-    ...(silence ? [silenceInstructions(silence, unseen)] : []),
+    ...(initiative ? [firstWordInstructions(initiative, unseen)] : []),
     // Here and not in the chat, where nothing may pass for an instruction.
     ...(corrections.length
       ? [

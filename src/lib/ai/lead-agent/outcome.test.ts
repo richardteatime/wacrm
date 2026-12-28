@@ -159,13 +159,18 @@ describe('the tag', () => {
     expect(tagNames()).toEqual(['lead:qualified']);
   });
 
-  it('also says that a call is booked', async () => {
+  it('also says that a call is booked, and no longer that one was missed', async () => {
+    const missed = db.rawInsert('tags', {
+      account_id: ACCOUNT,
+      name: 'lead:missed-call',
+    });
+    db.rawInsert('contact_tags', { contact_id: CONTACT, tag_id: missed.id });
     const call = db.rawInsert('appointments', {
       contact_id: CONTACT,
       starts_at: new Date(Date.now() + 3_600_000).toISOString(),
     });
     await apply('needs_human');
-    expect(tagNames()).toEqual(['lead:needs-human']);
+    expect(tagNames()).toEqual(['lead:missed-call', 'lead:needs-human']);
     call.status = 'booked';
     await apply('qualified');
     expect(tagNames()).toEqual(['lead:qualified', 'lead:booked']);

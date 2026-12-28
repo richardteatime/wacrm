@@ -35,17 +35,19 @@ import { useLocale, useTranslations } from "next-intl";
 import { getDateLocale } from "@/i18n/date-locale";
 import { contactHandle } from "@/lib/whatsapp/wa-identity";
 import { addContactTag, deleteContactTag } from "@/lib/contacts/tag-api";
-import { NextCall } from "@/components/contacts/next-call";
+import { ContactCall } from "@/components/contacts/contact-call";
 import { OptOutStatus } from "@/components/contacts/opt-out";
 import type { OptOut } from "@/lib/whatsapp/opt-out";
 import { formatCurrency } from "@/lib/currency";
 
 interface ContactSidebarProps {
   contact: Contact | null;
+  /** The agent may have booked a call since: see `ContactCall`. */
+  lastMessageAt?: string | null;
   onOptOutChange: (mark: OptOut) => void;
 }
 
-export function ContactSidebar({ contact, onOptOutChange }: ContactSidebarProps) {
+export function ContactSidebar({ contact, lastMessageAt, onOptOutChange }: ContactSidebarProps) {
   const tSidebar = useTranslations("Inbox.sidebar");
   const dateLocale = getDateLocale(useLocale());
   const tThread = useTranslations("Inbox.messageThread");
@@ -229,7 +231,12 @@ export function ContactSidebar({ contact, onOptOutChange }: ContactSidebarProps)
           </div>
 
           <div className="mt-2 space-y-3 px-3">
-            <NextCall key={contact.id} contactId={contact.id} />
+            <ContactCall
+              key={contact.id}
+              contactId={contact.id}
+              version={lastMessageAt}
+              onChange={fetchContactData}
+            />
             <OptOutStatus contact={contact} onChange={onOptOutChange} />
           </div>
 

@@ -805,9 +805,24 @@
       "toastDeleteFailed": "No se pudo eliminar el campo.",
       "toastDeleted": "\"{name}\" eliminado."
     },
-    "nextCall": {
+    "call": {
       "title": "Llamada: {time}",
-      "unconfirmed": "Aún sin confirmar: compruébala en Cal.com."
+      "unconfirmed": "Aún sin confirmar: compruébala en Cal.com.",
+      "missed": "No acudió a la llamada: {time}",
+      "mark": "No acudió",
+      "confirmTitle": "¿Marcar que no acudió a la llamada?",
+      "agent": "El agente de IA retoma el chat y escribe al contacto para buscar otro horario.",
+      "template": "Ha pasado demasiado tiempo desde el último mensaje del contacto para escribirle libremente, así que sale la plantilla “{template}”. Si responde, el agente de IA busca otro horario.",
+      "now": "El mensaje sale enseguida.",
+      "later": "El mensaje sale {time}, cuando vuelva a abrirse el horario de envío.",
+      "agent_off": "El agente de IA está apagado, así que no sale ningún mensaje.",
+      "opted_out": "Pidió no recibir mensajes, así que no sale ninguno.",
+      "no_template": "Ha pasado demasiado tiempo desde el último mensaje del contacto para escribirle sin una plantilla, y no hay ninguna para este caso: no sale ningún mensaje. Puedes elegirla en Agentes de IA, Configuración.",
+      "other": "No sale ningún mensaje.",
+      "action": "Marcar que no acudió",
+      "cancel": "Cancelar",
+      "done": "Llamada marcada",
+      "failed": "No se pudo marcar la llamada. Inténtalo de nuevo."
     }
   },
   "Pipelines": {
@@ -2422,15 +2437,23 @@
         "removeNudge": "Quitar el mensaje {n}",
         "afterDay": "Después de 24 horas",
         "afterDayDesc": "Pasado un día, WhatsApp solo acepta plantillas aprobadas por Meta: el bot envía las que elijas aquí.",
-        "noTemplates": "Todavía no tienes ninguna: crea una en <link>Plantillas</link>.",
-        "loadFailed": "No se pudieron cargar las plantillas",
         "add": "Añadir un recordatorio",
         "step": "Recordatorio {n}",
         "remove": "Quitar el recordatorio {n}",
-        "hours": "Horas sin respuesta",
-        "template": "Plantilla",
+        "hours": "Horas sin respuesta"
+      },
+      "missedCalls": {
+        "title": "Cuando el lead no acude a la llamada",
+        "description": "En el chat, junto a la llamada, pulsa “No acudió”: el bot retoma el chat y escribe al lead, una sola vez, para buscar otro horario.",
+        "templateDesc": "Si el lead escribió por última vez hace más de 24 horas, WhatsApp solo acepta una plantilla aprobada por Meta. Sin ella, la llamada solo queda marcada.",
+        "none": "Sin plantilla"
+      },
+      "templates": {
+        "label": "Plantilla",
         "choose": "Elige una plantilla",
-        "notApproved": "Meta no ha aprobado esta plantilla, o ya no existe. Este recordatorio no saldrá."
+        "empty": "Todavía no tienes ninguna: crea una en <link>Plantillas</link>.",
+        "loadFailed": "No se pudieron cargar las plantillas",
+        "notApproved": "Meta no ha aprobado esta plantilla, o ya no existe: no saldrá."
       },
       "transcribe": "Transcribir las notas de voz",
       "transcribeDesc": "Lo que dice el cliente aparece como texto debajo de la nota de voz. El asistente responde como a cualquier otro mensaje.",
@@ -2532,7 +2555,7 @@
       "linkHint": "El enlace público de un evento, tal como lo enviarías a un cliente. Déjalo vacío para desactivar las reservas.",
       "freeTimes": "{count, plural, =0 {Conectado, pero no hay horas libres en los próximos días: el agente no tiene ninguna que proponer.} one {Conectado: # hora libre en los próximos días.} other {Conectado: # horas libres en los próximos días.}}",
       "webhookTitle": "Llamadas reservadas en la página",
-      "webhookDesc": "Para ver aquí las llamadas que la gente reserva, mueve o cancela por su cuenta, crea un webhook en Cal.com en Settings, Developer, Webhooks. Pega estos dos valores y elige los eventos: booking created, requested, rescheduled, cancelled y rejected.",
+      "webhookDesc": "Para ver aquí las llamadas que la gente reserva, mueve o cancela por su cuenta, crea un webhook en Cal.com en Settings, Developer, Webhooks. Pega estos dos valores y elige los eventos: booking created, requested, rescheduled, cancelled, rejected y no-show updated. El último trae aquí las ausencias que marcas en Cal.com.",
       "copy": "Copiar {field}",
       "copied": "Copiado",
       "copyFailed": "No se pudo copiar. Permite que el navegador use el portapapeles e inténtalo de nuevo."
@@ -2762,6 +2785,7 @@
     "reasonLimit": "el bot usó todos sus mensajes",
     "reasonLink": "pidió algo que no está en la base de conocimiento",
     "aiUnavailable": "⚠️ La IA no respondió tras varios intentos: el último mensaje sigue sin respuesta.",
+    "missedCallNotSent": "⚠️ El agente de IA no pudo escribir al lead después de la llamada a la que no acudió.",
     "replyNotSent": "⚠️ Esta respuesta no se entregó: “{reply}”",
     "replyUncertain": "⚠️ Es posible que esta respuesta no se haya entregado. Compruébalo antes de volver a escribirla: “{reply}”",
     "noteCall": "Llamada: {time}",
@@ -3234,15 +3258,20 @@
       "materialFile": "Material {n}: vuelve a subir el archivo.",
       "nudgesTooMany": "En las primeras 24 horas el bot puede escribir como máximo {max} veces.",
       "nudgeHours": "Mensaje {n}: las horas deben ser un número entero de {min} a {max}.",
+      "followUp": "Recordatorio {n}",
+      "missedCall": "Ausencia en la llamada",
       "followUpsTooMany": "Puedes configurar como máximo {max} recordatorios.",
       "followUpHours": "Recordatorio {n}: las horas deben ser un número entero de {min} a {max}.",
-      "followUpTemplate": "Recordatorio {n}: elige una plantilla.",
-      "followUpVariable": "Recordatorio {n}: escribe qué va en {variable}.",
-      "followUpProblem": "Recordatorio {n}: esta plantilla no se puede enviar automáticamente. {message}",
+      "templateMissing": "{what}: elige una plantilla.",
+      "templateVariable": "{what}: escribe qué va en {variable}.",
+      "templateProblem": "{what}: esta plantilla no se puede enviar automáticamente. {message}",
       "followUpRepeated": "Recordatorio {n}: otro ya usa esta plantilla. Nadie recibe la misma dos veces.",
       "transcriptionNeedsKey": "Anthropic no acepta audio. Para transcribir las notas de voz, agrega una clave de OpenAI como clave de embeddings.",
       "transcriptionError": "Notas de voz: {message}",
       "validateTranscriptionFailed": "No se pudo probar el modelo de transcripción."
+    },
+    "appointments": {
+      "notPast": "Esta llamada ya no se puede marcar: quizá se movió o se canceló."
     },
     "automations": {
       "copyName": "{name} (Copia)",
@@ -3474,6 +3503,7 @@
     "not_qualified": "Lead que no encaja",
     "needs_human": "Necesita una persona",
     "opted_out": "No quiere mensajes",
-    "booked": "Llamada reservada"
+    "booked": "Llamada reservada",
+    "missed": "No acudió a la llamada"
   }
 }

@@ -16,6 +16,7 @@ import { canReuseStoredAiKey } from '@/lib/ai/stored-key'
 import { parseFollowUpSteps } from '@/lib/ai/lead-agent/follow-up-steps'
 import { parseMaterials } from '@/lib/ai/lead-agent/materials'
 import { parseNudgeHours } from '@/lib/ai/lead-agent/nudge-hours'
+import { parseSavedTemplate } from '@/lib/ai/lead-agent/saved-template'
 import { LeadSettingsError } from '@/lib/ai/lead-agent/settings-error'
 import { getT } from '@/lib/i18n/translate'
 
@@ -41,7 +42,7 @@ export async function GET() {
       // `api_key` is selected only to derive `has_key` — it is stripped
       // out below and never returned to the client.
       .select(
-        'provider, model, base_url, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, auto_reply_mode, qualify_criteria, qualified_stage_id, materials, nudge_hours, followup_steps, transcription_model, api_key, embeddings_api_key',
+        'provider, model, base_url, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, auto_reply_mode, qualify_criteria, qualified_stage_id, materials, nudge_hours, followup_steps, missed_call_template, transcription_model, api_key, embeddings_api_key',
       )
       .eq('account_id', accountId)
       .maybeSingle()
@@ -170,6 +171,17 @@ export async function POST(request: Request) {
         accountId,
         body.followup_steps,
       )
+    }
+    if ('missed_call_template' in body) {
+      leadAgent.missed_call_template =
+        body.missed_call_template === null
+          ? null
+          : await parseSavedTemplate(
+              supabase,
+              accountId,
+              t('ai.missedCall'),
+              body.missed_call_template,
+            )
     }
 
     const rawKey = typeof body.api_key === 'string' ? body.api_key.trim() : ''

@@ -22,6 +22,7 @@ import { findMaterial, isAmong, materialCodes, toMessage } from './materials';
 import { fullText, type LeadMessage } from './messages';
 import {
   buildLeadSystemPrompt,
+  type Initiative,
   type LeadFacts,
   type LeadPromptInput,
   type Silence,
@@ -46,6 +47,9 @@ export interface LeadTurnInput {
   repliesSent: number;
   /** Null when the account takes no bookings. */
   calendar: LeadCalendar | null;
+  /** See `LeadPromptInput`. */
+  missedCall?: string | null;
+  initiative?: Initiative;
   /** Books a call for this lead. */
   book: (
     calendar: LeadCalendar,
@@ -99,7 +103,11 @@ export async function decideNudge(
   input: Omit<LeadTurnInput, 'book'>,
   silence: Silence
 ): Promise<LeadMessage[]> {
-  const { outcome, messages, material } = await modelFor(input, silence)();
+  const ask = modelFor({
+    ...input,
+    initiative: { why: 'silence', ...silence },
+  });
+  const { outcome, messages, material } = await ask();
   // Something to close or to pass on is not something to write first about.
   if (outcome !== 'continue' || messages.length === 0) return [];
   return toMessages(input.config, messages, material);
@@ -124,8 +132,10 @@ function toMessages(
 type Ask = (note?: string) => Promise<LeadDecision>;
 
 /** The model, told everything about this lead. */
-function modelFor(input: Omit<LeadTurnInput, 'book'>, silence?: Silence): Ask {
+function modelFor(input: Omit<LeadTurnInput, 'book'>): Ask {
   const { config, messages, lead, knowledge, profile, calendar } = input;
+  const { missedCall, initiative } = input;
+  const isNudge = initiative?.why === 'silence';
   const { criteria = null, materials = [] } = config.leadAgent ?? {};
   const sentByUs = messages
     .filter((m) => m.role === 'assistant')
@@ -146,8 +156,9 @@ function modelFor(input: Omit<LeadTurnInput, 'book'>, silence?: Silence): Ask {
     materials,
     materialsSent,
     calendar,
+    missedCall,
     now: new Date(),
-    silence,
+    initiative,
   };
   const linkSources = [
     config.systemPrompt ?? '',
@@ -174,7 +185,7 @@ function modelFor(input: Omit<LeadTurnInput, 'book'>, silence?: Silence): Ask {
       const { text, usage } = await generateStructured({
         config,
         systemPrompt: buildLeadSystemPrompt({ ...instructions, corrections }),
-        messages: framed(messages, !silence),
+        messages: framed(messages, initiative),
         schema: leadDecisionSchema({
           calls: calendar !== null,
           materials: codes,
@@ -185,7 +196,7 @@ function modelFor(input: Omit<LeadTurnInput, 'book'>, silence?: Silence): Ask {
 
       let decision: LeadDecision;
       try {
-        decision = parseLeadDecision(text, silence !== undefined);
+        decision = parseLeadDecision(text, isNudge);
       } catch (err) {
         const fixable = err instanceof AiError && err.code === 'bad_decision';
         if (!fixable || call === MAX_MODEL_CALLS) throw err;
@@ -207,7 +218,7 @@ function modelFor(input: Omit<LeadTurnInput, 'book'>, silence?: Silence): Ask {
       ];
       // Whoever is waiting may well ask for it again.
       const isRepeated =
-        silence && material && materialsSent.includes(material);
+        isNudge && material && materialsSent.includes(material);
       if (unknown.length === 0 && !isRepeated) return decision;
       if (call < MAX_MODEL_CALLS) {
         correction = isRepeated
@@ -216,7 +227,7 @@ function modelFor(input: Omit<LeadTurnInput, 'book'>, silence?: Silence): Ask {
         continue;
       }
       // Nobody is waiting: better nothing than half of it.
-      if (silence) return { ...decision, messages: [] };
+      if (isNudge) return { ...decision, messages: [] };
       // Still inventing: send the rest, and let a person give the real one.
       return {
         ...decision,
@@ -238,7 +249,7 @@ function modelFor(input: Omit<LeadTurnInput, 'book'>, silence?: Silence): Ask {
  */
 async function settleCall(
   ask: Ask,
-  { calendar, book, lead, profile }: LeadTurnInput
+  { calendar, book, lead, profile, initiative }: LeadTurnInput
 ): Promise<SettledDecision> {
   const stamp = (start: string) =>
     calendar ? localStamp(start, calendar.timeZone) : '';
@@ -281,7 +292,10 @@ async function settleCall(
     const email = known.email ?? lead.email;
     const start = openings.find((opening) => stamp(opening) === wanted);
     let problem: string;
-    if (booked) {
+    if (initiative) {
+      // The times in the chat may be days old, and it cannot tell.
+      problem = `Adesso non si può ancora fissare niente: proponi l'orario e aspetta che la persona lo confermi, con "call_start" null e "outcome" "continue".`;
+    } else if (booked) {
       problem = `Questa persona ha già una chiamata e tu non puoi spostarla: di' che se ne occupa un collega, con "call_start" null e "outcome" "needs_human".`;
     } else if (existing) {
       problem = `Il calendario non ha ancora confermato la chiamata che ha chiesto. Non dire che è fissata: di' che un collega la conferma a breve, con "call_start" null e "outcome" "needs_human".`;

@@ -86,6 +86,6 @@ jobs:
       - name: Check the lead agent's queue, and who it writes to first
         run: |
           db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
-          for checks in ai-lead-agent-checks ai-nudge-checks ai-followup-checks; do
+          for checks in ai-lead-agent-checks ai-nudge-checks ai-followup-checks ai-missed-call-checks; do
             docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "supabase/ci/$checks.sql"
           done

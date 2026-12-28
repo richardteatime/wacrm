@@ -805,9 +805,24 @@
       "toastDeleteFailed": "Could not delete field.",
       "toastDeleted": "Deleted \"{name}\"."
     },
-    "nextCall": {
+    "call": {
       "title": "Call: {time}",
-      "unconfirmed": "Not confirmed yet: check it in Cal.com."
+      "unconfirmed": "Not confirmed yet: check it in Cal.com.",
+      "missed": "Missed call: {time}",
+      "mark": "Didn’t show up",
+      "confirmTitle": "Mark the call as missed?",
+      "agent": "The AI agent takes the chat back and writes to the contact to find another time.",
+      "template": "The contact last wrote too long ago for a free message, so the template “{template}” goes out. If they answer, the AI agent finds another time.",
+      "now": "The message goes out right away.",
+      "later": "The message goes out {time}, when the sending hours open again.",
+      "agent_off": "The AI agent is off, so no message goes out.",
+      "opted_out": "They asked not to be written to, so no message goes out.",
+      "no_template": "The contact last wrote too long ago to be written to without a template, and there is none for missed calls: no message goes out. You can choose one in AI Agents, Setup.",
+      "other": "No message goes out.",
+      "action": "Mark as missed",
+      "cancel": "Cancel",
+      "done": "Call marked as missed",
+      "failed": "Couldn’t mark the call. Try again."
     }
   },
   "Pipelines": {
@@ -2422,15 +2437,23 @@
         "removeNudge": "Remove message {n}",
         "afterDay": "After 24 hours",
         "afterDayDesc": "After a day WhatsApp only takes templates approved by Meta: the bot sends the ones you choose here.",
-        "noTemplates": "You don’t have any yet: create one in <link>Templates</link>.",
-        "loadFailed": "Couldn't load the templates",
         "add": "Add a follow-up",
         "step": "Follow-up {n}",
         "remove": "Remove follow-up {n}",
-        "hours": "Hours without an answer",
-        "template": "Template",
+        "hours": "Hours without an answer"
+      },
+      "missedCalls": {
+        "title": "When a lead misses the call",
+        "description": "In the chat, next to the call, press “Didn’t show up”: the bot takes the chat back and writes to the lead, once, to find another time.",
+        "templateDesc": "When the lead last wrote more than 24 hours ago, WhatsApp only takes a template approved by Meta. Without one, the call is only marked.",
+        "none": "No template"
+      },
+      "templates": {
+        "label": "Template",
         "choose": "Choose a template",
-        "notApproved": "Meta has not approved this template, or it no longer exists. This follow-up will not go out."
+        "empty": "You don’t have any yet: create one in <link>Templates</link>.",
+        "loadFailed": "Couldn't load the templates",
+        "notApproved": "Meta has not approved this template, or it no longer exists: it will not go out."
       },
       "transcribe": "Transcribe voice notes",
       "transcribeDesc": "What a customer says appears as text under the voice note. The assistant answers it like any other message.",
@@ -2532,7 +2555,7 @@
       "linkHint": "The public link of one event, as you would send it to a customer. Leave it empty to turn bookings off.",
       "freeTimes": "{count, plural, =0 {Connected, but there are no free times in the next few days: the agent has none to offer.} one {Connected: # free time in the next few days.} other {Connected: # free times in the next few days.}}",
       "webhookTitle": "Calls booked on the page",
-      "webhookDesc": "To see here the calls people book, move or cancel on their own, create a webhook in Cal.com under Settings, Developer, Webhooks. Paste these two values and choose the events: booking created, requested, rescheduled, cancelled and rejected.",
+      "webhookDesc": "To see here the calls people book, move or cancel on their own, create a webhook in Cal.com under Settings, Developer, Webhooks. Paste these two values and choose the events: booking created, requested, rescheduled, cancelled, rejected and no-show updated. The last one brings here the no-shows you mark in Cal.com.",
       "copy": "Copy {field}",
       "copied": "Copied",
       "copyFailed": "Couldn't copy. Let the browser use the clipboard, then try again."
@@ -2762,6 +2785,7 @@
     "reasonLimit": "the bot used all its messages",
     "reasonLink": "asked for something the knowledge base does not have",
     "aiUnavailable": "⚠️ The AI did not respond after several attempts: the last message has no answer yet.",
+    "missedCallNotSent": "⚠️ The AI agent could not write to the lead about the call they missed.",
     "replyNotSent": "⚠️ This reply was not delivered: “{reply}”",
     "replyUncertain": "⚠️ This reply may not have been delivered. Check before writing it again: “{reply}”",
     "noteCall": "Call on {time}",
@@ -3234,15 +3258,20 @@
       "materialFile": "Material {n}: upload the file again.",
       "nudgesTooMany": "In the first 24 hours the bot can write at most {max} times.",
       "nudgeHours": "Message {n}: the hours must be a whole number from {min} to {max}.",
+      "followUp": "Follow-up {n}",
+      "missedCall": "Missed call",
       "followUpsTooMany": "You can set up at most {max} follow-ups.",
       "followUpHours": "Follow-up {n}: the hours must be a whole number from {min} to {max}.",
-      "followUpTemplate": "Follow-up {n}: choose a template.",
-      "followUpVariable": "Follow-up {n}: write what goes in {variable}.",
-      "followUpProblem": "Follow-up {n}: this template cannot be sent automatically. {message}",
+      "templateMissing": "{what}: choose a template.",
+      "templateVariable": "{what}: write what goes in {variable}.",
+      "templateProblem": "{what}: this template cannot be sent automatically. {message}",
       "followUpRepeated": "Follow-up {n}: this template is already used by another one. Nobody gets the same one twice.",
       "transcriptionNeedsKey": "Anthropic does not take audio. To transcribe voice notes, add an OpenAI key as the embeddings key.",
       "transcriptionError": "Voice notes: {message}",
       "validateTranscriptionFailed": "Could not try the transcription model."
+    },
+    "appointments": {
+      "notPast": "This call can no longer be marked: it may have been moved or cancelled."
     },
     "automations": {
       "copyName": "{name} (Copy)",
@@ -3474,6 +3503,7 @@
     "not_qualified": "lead:not-qualified",
     "needs_human": "lead:needs-human",
     "opted_out": "lead:opted-out",
-    "booked": "lead:booked"
+    "booked": "lead:booked",
+    "missed": "lead:missed-call"
   }
 }

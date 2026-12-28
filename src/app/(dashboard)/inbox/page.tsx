@@ -748,6 +748,7 @@ function InboxPageInner() {
             resyncToken={resyncToken}
             onRefresh={handleManualRefresh}
             contactPanelOpen={panelOpen}
+            contactPanelFits={panelFits}
             onToggleContactPanel={handleToggleContactPanel}
           />
         </div>
@@ -760,6 +761,7 @@ function InboxPageInner() {
           <div className="hidden lg:block">
             <ContactSidebar
               contact={activeContact}
+              lastMessageAt={activeConversation?.last_message_at}
               onOptOutChange={handleOptOutChange}
             />
           </div>

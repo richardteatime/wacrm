@@ -6,6 +6,7 @@ import {
   isSignedByCalendar,
   parseBookingUrl,
   parseCalendarEvent,
+  parseNoShow,
 } from './calcom';
 
 const fetchMock = vi.fn();
@@ -256,5 +257,32 @@ describe('parseCalendarEvent', () => {
     },
   ])('has nothing to say about %j', (body) => {
     expect(parseCalendarEvent(body)).toBeNull();
+  });
+});
+
+describe('parseNoShow', () => {
+  const guest = (noShow: unknown) => ({ email: 'marco@acme.it', noShow });
+  const marked = (
+    attendees: unknown,
+    triggerEvent = 'BOOKING_NO_SHOW_UPDATED'
+  ) =>
+    parseNoShow({
+      triggerEvent,
+      payload: { bookingUid: 'u1', bookingId: 7, attendees },
+    });
+
+  it('says which call nobody came to', () => {
+    expect(marked([guest(true)])).toBe('u1');
+  });
+
+  it.each([
+    ['the mark was taken back', marked([guest(false)])],
+    ['one of them came', marked([guest(true), guest(false)])],
+    ['it does not say who', marked([])],
+    ['it is unreadable', marked('marco')],
+    ['it is about something else', marked([guest(true)], 'BOOKING_CREATED')],
+    ['there is nothing at all', parseNoShow(null)],
+  ])('says nothing when %s', (_name, uid) => {
+    expect(uid).toBeNull();
   });
 });

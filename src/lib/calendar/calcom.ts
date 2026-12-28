@@ -208,6 +208,18 @@ const object = (value: unknown): Json =>
 const text = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() ? value.trim() : null;
 
+/** The uid of a booking nobody came to, when that is what the call says. */
+export function parseNoShow(body: unknown): string | null {
+  const { triggerEvent, payload: rawPayload } = object(body);
+  if (triggerEvent !== 'BOOKING_NO_SHOW_UPDATED') return null;
+  // Only the guests whose mark has changed, which may also be taken back.
+  const { attendees, bookingUid } = object(rawPayload);
+  const marked = Array.isArray(attendees) ? attendees.map(object) : [];
+  const nobodyCame =
+    marked.length > 0 && marked.every(({ noShow }) => noShow === true);
+  return nobodyCame ? text(bookingUid) : null;
+}
+
 /** What a webhook call says about a booking, or null if nothing we follow. */
 export function parseCalendarEvent(body: unknown): CalendarEvent | null {
   const { triggerEvent, payload: rawPayload } = object(body);

@@ -239,6 +239,10 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
     this.filters.push((r) => cell(r, column) !== null && String(cell(r, column)) < value);
     return this;
   }
+  lte(column: string, value: string) {
+    this.filters.push((r) => cell(r, column) !== null && String(cell(r, column)) <= value);
+    return this;
+  }
   in(column: string, values: unknown[]) {
     this.filters.push((r) => values.includes(cell(r, column)));
     return this;

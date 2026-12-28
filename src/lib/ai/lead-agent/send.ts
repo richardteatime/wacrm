@@ -20,8 +20,10 @@ import {
   templateHeaderMediaUrl,
 } from '@/lib/whatsapp/template-body';
 import { buildSendComponents } from '@/lib/whatsapp/template-send-builder';
+import { extractTemplateVariables } from '@/lib/whatsapp/template-validators';
 import { fillTemplateVariables } from '@/lib/whatsapp/template-variables';
-import type { LeadMessage } from './messages';
+import type { MessageTemplate } from '@/types';
+import type { LeadMessage, LeadTemplate } from './messages';
 
 // Meta has no idempotency key, so a message is sent again only when it
 // surely never left. What the caller may do next is the whole point here:
@@ -122,8 +124,12 @@ export async function sendLeadMessage(
     goodbye?: boolean;
   }
 ): Promise<void> {
-  const { accountId, conversationId } = args;
-  const { text, media } = args.message;
+  const { accountId, conversationId, contactId } = args;
+  const { text, media, template } = args.message;
+  if (template) {
+    const lead = { accountId, conversationId, contactId };
+    return sendLeadTemplate(db, { ...lead, ...template });
+  }
   const recipient = await resolveEngineRecipient(db, args);
   const credentials = await loadAccountMetaCredentials(db, accountId);
   const messageId = await deliver(db, recipient, (to) => {
@@ -164,11 +170,48 @@ function documentName(title: string, url: string): string {
   return title.toLowerCase().endsWith(extension) ? title : title + extension;
 }
 
-export interface LeadTemplate {
-  template: string;
-  language: string;
-  /** May hold tokens, see `fillTemplateVariables`. */
-  variables?: Record<string, string>;
+type TemplateForLead = Omit<LeadRecipient, 'conversationId'> & LeadTemplate;
+
+async function loadRow(
+  db: SupabaseClient,
+  { accountId, template, language }: TemplateForLead
+): Promise<MessageTemplate> {
+  const { row } = await resolveTemplateRow(db, accountId, template, language);
+  if (!row) throw new Error(`no usable template ${template} (${language})`);
+  return row;
+}
+
+async function fillIn(
+  db: SupabaseClient,
+  row: MessageTemplate,
+  { accountId, contactId, variables, language }: TemplateForLead
+): Promise<string[]> {
+  const lead = { accountId, contactId };
+  const params = await fillTemplateVariables(db, {
+    ...lead,
+    variables,
+    language,
+  });
+  // Throws here, before Meta, if the template wants more than it is given.
+  buildSendComponents(row, { body: params });
+  return params;
+}
+
+/** A template as a message of the agent, with what it says fixed now. */
+export async function toTemplateMessage(
+  db: SupabaseClient,
+  args: TemplateForLead
+): Promise<LeadMessage> {
+  const row = await loadRow(db, args);
+  const params = await fillIn(db, row, args);
+  const variables = Object.fromEntries(
+    extractTemplateVariables(row.body_text).map((key, i) => [key, params[i]])
+  );
+  const { template, language } = args;
+  return {
+    text: renderTemplateBody(row.body_text, params),
+    template: { template, language, variables },
+  };
 }
 
 /** The same for a template: the only thing WhatsApp allows after 24 hours. */
@@ -176,15 +219,9 @@ export async function sendLeadTemplate(
   db: SupabaseClient,
   args: LeadRecipient & LeadTemplate
 ): Promise<void> {
-  const { accountId, conversationId, contactId, variables, language } = args;
+  const { accountId, conversationId, contactId, language } = args;
   const templateName = args.template;
-  const { row } = await resolveTemplateRow(
-    db,
-    accountId,
-    templateName,
-    language
-  );
-  if (!row) throw new Error(`no usable template ${templateName} (${language})`);
+  const row = await loadRow(db, args);
   const recipient = await resolveEngineRecipient(db, {
     accountId,
     conversationId,
@@ -192,14 +229,7 @@ export async function sendLeadTemplate(
     template: row,
   });
   const credentials = await loadAccountMetaCredentials(db, accountId);
-  const params = await fillTemplateVariables(db, {
-    accountId,
-    contactId,
-    variables,
-    language,
-  });
-  // Throws here, before Meta, if the template wants more than it is given.
-  buildSendComponents(row, { body: params });
+  const params = await fillIn(db, row, args);
 
   const messageId = await deliver(db, recipient, (to) =>
     sendTemplateMessage({

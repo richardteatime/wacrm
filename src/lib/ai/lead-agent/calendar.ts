@@ -5,10 +5,12 @@ import {
 } from '@/lib/calendar/appointments';
 import { fetchFreeTimes } from '@/lib/calendar/calcom';
 import {
+  missedCall,
   nextAppointment,
   type Appointment,
 } from '@/lib/calendar/next-appointment';
 import { localStamp, pickTwo, sayTwoTimes } from '@/lib/calendar/openings';
+import { loadSendingRules } from '@/lib/whatsapp/sending-rules';
 
 // The calendar as the lead agent sees it, only when the account has one.
 
@@ -37,6 +39,21 @@ export async function loadLeadCalendar(
   return { ...calendar, openings, appointment: null };
 }
 
+/**
+ * The call this lead did not show up for, unless they have another one.
+ * `when` is for the model.
+ */
+export async function loadMissedCall(
+  db: SupabaseClient,
+  accountId: string,
+  contactId: string
+): Promise<{ start: string; when: string } | null> {
+  const start = await missedCall(db, contactId);
+  if (!start) return null;
+  const { timeZone } = await loadSendingRules(db, accountId);
+  return { start, when: inFull(new Date(start), timeZone) };
+}
+
 /** Constant, like the rest of the instructions it follows. */
 export const CALENDAR_INSTRUCTIONS = `APPUNTAMENTI
 Puoi fissare una chiamata tra la persona e un collega. Gli orari liberi sono nella situazione attuale, in fondo. Dove queste regole dicono altro rispetto a quelle sopra, valgono queste.
@@ -50,6 +67,10 @@ Puoi fissare una chiamata tra la persona e un collega. Gli orari liberi sono nel
 
 const italian = (options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat('it', options);
+
+/** "lunedì 28 dicembre 2026 alle ore 12:30" */
+const inFull = (at: Date, timeZone: string) =>
+  italian({ dateStyle: 'full', timeStyle: 'short', timeZone }).format(at);
 
 /** Free times by day: "martedì 29 dicembre, 2026-12-29: 09:00, 09:30". */
 export function listOpenings(openings: string[], timeZone: string): string {
@@ -73,13 +94,12 @@ export function listOpenings(openings: string[], timeZone: string): string {
 /** What the lead's state says about calls. */
 export function calendarFacts(calendar: LeadCalendar, now: Date): string[] {
   const { appointment, openings, page, timeZone } = calendar;
-  const moment = italian({ dateStyle: 'full', timeStyle: 'short', timeZone });
   const facts = [
-    `Adesso: ${moment.format(now)}`,
+    `Adesso: ${inFull(now, timeZone)}`,
     `Link per prenotare: ${page.url}`,
   ];
   if (appointment) {
-    const at = moment.format(new Date(appointment.starts_at));
+    const at = inFull(new Date(appointment.starts_at), timeZone);
     facts.push(
       appointment.status === 'booked'
         ? `Chiamata già fissata: ${at}. Se nella chat non risulta ancora confermata, confermala e scegli "qualified".`

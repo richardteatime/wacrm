@@ -158,7 +158,7 @@ describe('the materials in the prompt', () => {
         ...INPUT,
         materials,
         materialsSent,
-        silence: { hours: 3, nth: 1 },
+        initiative: { why: 'silence', hours: 3, nth: 1 },
       });
     expect(quiet([])).toContain('non ha ancora ricevuto (M1, M2)');
     expect(quiet(['M1'])).toContain('non ha ancora ricevuto (M2)');
@@ -168,7 +168,10 @@ describe('the materials in the prompt', () => {
 
 describe('writing first in the prompt', () => {
   const quiet = (nth: number) =>
-    buildLeadSystemPrompt({ ...INPUT, silence: { hours: 3, nth } });
+    buildLeadSystemPrompt({
+      ...INPUT,
+      initiative: { why: 'silence', hours: 3, nth },
+    });
 
   it('comes after the state, in place of the replies that are left', () => {
     const waiting = buildLeadSystemPrompt(INPUT);
@@ -185,6 +188,36 @@ describe('writing first in the prompt', () => {
   it('knows when it is the last time', () => {
     expect(quiet(1)).not.toContain('ultima volta');
     expect(quiet(2)).toContain('ultima volta');
+  });
+});
+
+describe('a missed call in the prompt', () => {
+  const missedCall = 'lunedì 28 dicembre 2026 alle ore 12:30';
+  const after = (wroteSince: boolean) =>
+    buildLeadSystemPrompt({
+      ...INPUT,
+      missedCall,
+      initiative: { why: 'missed_call', wroteSince },
+    });
+
+  it('is there for whatever they write next', () => {
+    const prompt = buildLeadSystemPrompt({ ...INPUT, missedCall });
+    expect(prompt).toContain(`Chiamata saltata: ${missedCall}.`);
+    expect(prompt).not.toContain('ADESSO SCRIVI TU PER PRIMO');
+    expect(buildLeadSystemPrompt(INPUT)).not.toContain('Chiamata saltata');
+  });
+
+  it('is what the agent writes first about', () => {
+    expect(after(false)).toContain(`Chiamata saltata: ${missedCall}.`);
+    expect(after(false)).toContain('ADESSO SCRIVI TU PER PRIMO');
+    expect(after(false)).not.toContain('Risposte che puoi ancora dare');
+    // An old "see you tomorrow" is not about tomorrow.
+    expect(after(false)).toContain('di prima della chiamata');
+  });
+
+  it('starts from what they have said since', () => {
+    expect(after(true)).toContain('Dopo la chiamata ha già scritto');
+    expect(after(true)).not.toContain('di prima della chiamata');
   });
 });
 

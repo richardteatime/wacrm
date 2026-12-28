@@ -4,6 +4,7 @@ import { FakeLeadDb } from '@/lib/leads/testing/fake-lead-db';
 
 import {
   assertWithinHours,
+  canWriteFreely,
   DEFAULT_SENDING_RULES,
   isWithinHours,
   loadSendingRules,
@@ -94,6 +95,15 @@ describe('the hours', () => {
     await expect(
       assertWithinHours(client(), 'acc', at('2026-12-28T12:00:00Z'))
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('canWriteFreely', () => {
+  it('for a day after they wrote, less what a retry may take', () => {
+    const now = at('2026-12-28T12:00:00Z');
+    expect(canWriteFreely('2026-12-27T12:31:00Z', now)).toBe(true);
+    expect(canWriteFreely('2026-12-27T12:30:00Z', now)).toBe(false);
+    expect(canWriteFreely(null, now)).toBe(false);
   });
 });
 

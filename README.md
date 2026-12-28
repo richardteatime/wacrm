@@ -67,8 +67,8 @@ the better pick: [wacrm vs Kommo](https://wacrm.tech/blog/wacrm-vs-kommo?utm_sou
   auto-reply bot with a per-conversation cap and clean human handoff.
   It can also **qualify leads**: it talks with each one in a few short
   messages, sends your links and files when they fit, writes first when
-  they go quiet, judges the fit against your criteria and opens the deal
-  with a summary.
+  they go quiet or miss the call, judges the fit against your criteria
+  and opens the deal with a summary.
   **Voice notes** can be transcribed under the player, so agents read
   them and the bot answers them (OpenAI, or a compatible provider with
   an audio endpoint).

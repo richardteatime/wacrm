@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { resolveAuditUserId } from '@/lib/api/v1/contacts';
-import { BOOKED_TAG } from '@/lib/calendar/appointments';
+import { BOOKED_TAG, setCallTag } from '@/lib/calendar/appointments';
 import { nextAppointment } from '@/lib/calendar/next-appointment';
 import { addNamedTag, removeNamedTags } from '@/lib/contacts/named-tag';
 import { getT } from '@/lib/i18n/translate';
@@ -212,5 +212,5 @@ async function tagCall(
 ): Promise<void> {
   const call = await nextAppointment(db, contactId);
   if (call?.status !== 'booked') return;
-  await addNamedTag(db, { accountId, contactId, name: BOOKED_TAG });
+  await setCallTag(db, { accountId, contactId }, BOOKED_TAG);
 }

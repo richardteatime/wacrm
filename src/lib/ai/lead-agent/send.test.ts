@@ -30,7 +30,7 @@ vi.mock('@/lib/whatsapp/engine-send', async (importOriginal) => ({
 }));
 
 import type { LeadMessage } from './messages';
-import { sendLeadMessage, sendLeadTemplate } from './send';
+import { sendLeadMessage, sendLeadTemplate, toTemplateMessage } from './send';
 
 const db = {} as SupabaseClient;
 const send = (text = 'Ciao!', media?: LeadMessage['media']) =>
@@ -238,6 +238,33 @@ describe('sendLeadTemplate', () => {
       expect(h.sendTemplateMessage).not.toHaveBeenCalled();
     }
   );
+
+  it('may be a message of the agent, which says now what will be read', async () => {
+    const client = templates as unknown as SupabaseClient;
+    const lead = { accountId: 'a', contactId: 'ct' };
+    const chosen = { template: 'ci_sei', language: 'it' };
+    const message = await toTemplateMessage(client, {
+      ...lead,
+      ...chosen,
+      variables: { '1': '{{ contact.first_name }}', '2': 'una chiamata' },
+    });
+    expect(message).toEqual({
+      text: 'Ciao Maria, ti va una chiamata?',
+      template: { ...chosen, variables: { '1': 'Maria', '2': 'una chiamata' } },
+    });
+
+    // Tried again after a while, it is still the same one.
+    templates.tables.contacts[0].name = 'PAOLA';
+    await sendLeadMessage(client, { ...lead, conversationId: 'c', message });
+    expect(h.sendTemplateMessage.mock.calls[0][0]).toMatchObject({
+      templateName: 'ci_sei',
+      params: ['Maria', 'una chiamata'],
+    });
+    expect(h.persistBotMessage.mock.calls[0][1]).toMatchObject({
+      row: { content_type: 'template', content_text: message.text },
+    });
+    expect(h.sendTextMessage).not.toHaveBeenCalled();
+  });
 
   it('knows nothing left when the picture could not be read', async () => {
     h.sendTemplateMessage.mockRejectedValue(new MediaAccessError('storage'));

@@ -8,6 +8,15 @@ export interface LeadMessage {
   /** With a file: its caption, or the name of a document. */
   text: string;
   media?: { kind: MediaHeaderKind; url: string };
+  /** Sent in place of `text`, which is how it reads. */
+  template?: LeadTemplate;
+}
+
+export interface LeadTemplate {
+  template: string;
+  language: string;
+  /** May hold tokens, see `fillTemplateVariables`. */
+  variables?: Record<string, string>;
 }
 
 /** At most this many in a row, or it is no longer a chat. */

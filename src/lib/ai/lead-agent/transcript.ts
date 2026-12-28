@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ChatMessage } from '../types';
 import { MEDIA_LABEL } from './messages';
+import type { Initiative } from './prompt';
 
 // The conversation as the lead agent reads it. Unlike the plain auto-reply
 // context, nothing is skipped: the welcome template says what the lead is
@@ -74,6 +75,13 @@ export function toTranscript(rows: TranscriptRow[]): ChatMessage[] {
   return messages;
 }
 
+/** Where the lead stands, when the last word of the chat is not theirs. */
+const STANDING: Record<Initiative['why'] | 'waiting', string> = {
+  waiting: '(la persona aspetta una risposta al suo ultimo messaggio)',
+  silence: '(la persona non ha ancora risposto)',
+  missed_call: '(la persona non si è presentata alla chiamata)',
+};
+
 /**
  * Providers want a transcript that starts and ends on the user. Ours often
  * starts with the welcome template, and can end with an automatic message, or
@@ -82,19 +90,18 @@ export function toTranscript(rows: TranscriptRow[]): ChatMessage[] {
  */
 export function framed(
   messages: ChatMessage[],
-  isWaiting = true
+  initiative?: Initiative
 ): ChatMessage[] {
   const out = [...messages];
   if (out[0]?.role !== 'user') {
     out.unshift({ role: 'user', content: '(inizio della chat)' });
   }
-  if (out[out.length - 1].role !== 'user') {
-    out.push({
-      role: 'user',
-      content: isWaiting
-        ? '(la persona aspetta una risposta al suo ultimo messaggio)'
-        : '(la persona non ha ancora risposto)',
-    });
+  // Their last word may be a "see you tomorrow" that never came true.
+  const isOutdated =
+    initiative?.why === 'missed_call' && !initiative.wroteSince;
+  if (isOutdated || out[out.length - 1].role !== 'user') {
+    const content = STANDING[initiative?.why ?? 'waiting'];
+    out.push({ role: 'user', content });
   }
   return out;
 }

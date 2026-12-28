@@ -5,11 +5,16 @@ import { FakeLeadDb } from '@/lib/leads/testing/fake-lead-db';
 const h = vi.hoisted(() => ({
   db: null as unknown,
   applyCalendarEvent: vi.fn(),
+  reportMissedCall: vi.fn(),
 }));
 vi.mock('@/lib/flows/admin-client', () => ({ supabaseAdmin: () => h.db }));
 vi.mock('@/lib/calendar/webhook', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   applyCalendarEvent: h.applyCalendarEvent,
+}));
+vi.mock('@/lib/ai/lead-agent/missed-call', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  reportMissedCall: h.reportMissedCall,
 }));
 
 import { encrypt } from '@/lib/whatsapp/encryption';
@@ -42,6 +47,7 @@ beforeEach(() => {
   vi.stubEnv('ENCRYPTION_KEY', 'a'.repeat(64));
   vi.spyOn(console, 'error').mockImplementation(() => {});
   h.applyCalendarEvent.mockReset();
+  h.reportMissedCall.mockReset();
   db = new FakeLeadDb({ accountId: ACCOUNT, ownerId: 'owner' });
   db.tables.accounts[0].calendar_secret = encrypt(SECRET);
   h.db = db;
@@ -56,6 +62,35 @@ describe('POST /api/calendar/webhook/[accountId]', () => {
       ACCOUNT,
       expect.objectContaining({ uid: 'u1', status: 'booked' })
     );
+  });
+
+  it('passes on that nobody came to a call of this account', async () => {
+    const noShow = (bookingUid: string) =>
+      JSON.stringify({
+        triggerEvent: 'BOOKING_NO_SHOW_UPDATED',
+        payload: { bookingUid, attendees: [{ noShow: true }] },
+      });
+    const add = (external_id: string, account_id: string) =>
+      db.rawInsert('appointments', {
+        id: `call-${external_id}`,
+        account_id,
+        contact_id: 'ct',
+        external_id,
+        starts_at: '2026-12-20T11:30:00.000Z',
+        status: 'booked',
+      });
+    add('u1', ACCOUNT);
+    add('u2', 'another');
+    for (const uid of ['u1', 'u2', 'u3']) {
+      expect((await post(noShow(uid))).status).toBe(200);
+    }
+    expect(h.reportMissedCall).toHaveBeenCalledExactlyOnceWith(db, {
+      id: 'call-u1',
+      accountId: ACCOUNT,
+      contactId: 'ct',
+      start: '2026-12-20T11:30:00.000Z',
+    });
+    expect(h.applyCalendarEvent).not.toHaveBeenCalled();
   });
 
   it('answers the test that Cal.com sends, and does nothing', async () => {

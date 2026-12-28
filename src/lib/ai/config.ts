@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { decrypt } from '@/lib/whatsapp/encryption'
 import type { Material } from './lead-agent/materials'
+import type { SavedTemplate } from './lead-agent/saved-template'
 import type { AiConfig } from './types'
 
 interface AiConfigRow {
@@ -20,10 +21,11 @@ interface AiConfigRow {
   qualified_stage_id: string | null
   materials: Material[]
   nudge_hours: number[]
+  missed_call_template: SavedTemplate | null
 }
 
 const CONFIG_COLUMNS =
-  'provider, model, base_url, api_key, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, embeddings_api_key, transcription_model, auto_reply_mode, qualify_criteria, qualified_stage_id, materials, nudge_hours'
+  'provider, model, base_url, api_key, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, embeddings_api_key, transcription_model, auto_reply_mode, qualify_criteria, qualified_stage_id, materials, nudge_hours, missed_call_template'
 
 /**
  * Load and decrypt the account's AI config for *use* (draft or
@@ -95,6 +97,7 @@ export async function loadAiConfig(
         qualifiedStageId: row.qualified_stage_id,
         materials: row.materials,
         nudgeHours: row.nudge_hours,
+        missedCallTemplate: row.missed_call_template,
       },
     }),
   }

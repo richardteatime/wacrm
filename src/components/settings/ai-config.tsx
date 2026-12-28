@@ -31,8 +31,10 @@ import { SettingsPanelHead } from './settings-panel-head';
 import { AiKnowledgeCard } from './ai-knowledge';
 import { LeadFollowUps } from './lead-follow-ups';
 import { LeadMaterials } from './lead-materials';
+import { LeadMissedCalls } from './lead-missed-calls';
 import type { FollowUpStep } from '@/lib/ai/lead-agent/follow-up-steps';
 import type { Material } from '@/lib/ai/lead-agent/materials';
+import type { SavedTemplate } from '@/lib/ai/lead-agent/saved-template';
 import {
   AI_PROVIDER_DEFAULT_MODEL,
   TRANSCRIPTION_DEFAULT_MODEL,
@@ -106,6 +108,8 @@ export function AiConfig() {
   const [materials, setMaterials] = useState<Material[]>([]);
   const [nudgeHours, setNudgeHours] = useState<number[]>([]);
   const [followUps, setFollowUps] = useState<FollowUpStep[]>([]);
+  const [missedCallTemplate, setMissedCallTemplate] =
+    useState<SavedTemplate | null>(null);
 
   // Guard keyed on the account (not a bare boolean) so an in-place
   // account switch — ownership transfer, multi-account membership —
@@ -141,6 +145,7 @@ export function AiConfig() {
         setMaterials(data.materials ?? []);
         setNudgeHours(data.nudge_hours ?? []);
         setFollowUps(data.followup_steps ?? []);
+        setMissedCallTemplate(data.missed_call_template ?? null);
         setHasStoredKey(Boolean(data.has_key));
         setApiKey(data.has_key ? MASKED_KEY : '');
         setKeyEdited(false);
@@ -229,6 +234,8 @@ export function AiConfig() {
     materials: replyMode === 'qualify' ? materials : undefined,
     nudge_hours: replyMode === 'qualify' ? nudgeHours : undefined,
     followup_steps: replyMode === 'qualify' ? followUps : undefined,
+    missed_call_template:
+      replyMode === 'qualify' ? missedCallTemplate : undefined,
   });
 
   const handleTest = async () => {
@@ -756,6 +763,11 @@ export function AiConfig() {
               onNudgeHoursChange={setNudgeHours}
               steps={followUps}
               onStepsChange={setFollowUps}
+              disabled={disabled}
+            />
+            <LeadMissedCalls
+              template={missedCallTemplate}
+              onChange={setMissedCallTemplate}
               disabled={disabled}
             />
           </>

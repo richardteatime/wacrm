@@ -100,6 +100,7 @@ const config: AiConfig = {
     qualifiedStageId: null,
     materials: [],
     nudgeHours: [],
+    missedCallTemplate: null,
   },
 };
 const says = (...texts: string[]): LeadMessage[] =>
@@ -1161,6 +1162,187 @@ describe('writing first to a lead who went quiet', () => {
     expect(conversation()).toEqual(before);
     expect(h.notifyLeadOutcome).not.toHaveBeenCalled();
   });
+});
+
+describe('writing first to a lead who missed the call', () => {
+  const template = {
+    template: 'missed_call',
+    language: 'it',
+    variables: { '1': '{{ contact.first_name }}' },
+  };
+  const state = () => db.tables.ai_lead_states[0];
+  const note = () => conversation().ai_handoff_summary;
+
+  beforeEach(() => {
+    // Two in the afternoon in Rome, two hours after the call.
+    vi.useFakeTimers({
+      now: Date.parse('2026-01-01T13:00:00.000Z'),
+      toFake: ['Date'],
+    });
+    Object.assign(conversation(), {
+      account_id: ACCOUNT,
+      last_inbound_at: '2026-01-01T09:59:00.000Z',
+      last_message_at: '2026-01-01T09:59:00.000Z',
+    });
+    db.rawInsert('contacts', {
+      id: 'ct',
+      account_id: ACCOUNT,
+      name: 'MARCO ROSSI',
+      phone: '39333',
+    });
+    db.rawInsert('appointments', {
+      contact_id: 'ct',
+      starts_at: '2026-01-01T11:00:00.000Z',
+      status: 'no_show',
+    });
+    db.rawInsert('message_templates', {
+      user_id: 'owner',
+      account_id: ACCOUNT,
+      name: 'missed_call',
+      language: 'it',
+      body_text: 'Ciao {{1}}, ci riproviamo?',
+    });
+    // As `mark_call_missed` leaves it, with one message less.
+    db.rawInsert('ai_lead_states', {
+      conversation_id: CONVERSATION,
+      answered_inbound: 0,
+      outcome: 'missed_call',
+      profile: { need: 'un sito' },
+      summary: 'Marco vuole un sito.',
+    });
+    queued({ created_at: '2026-01-01T12:59:59.000Z' });
+    const commit = db.functions.commit_ai_lead_turn;
+    db.functions.commit_ai_lead_turn = (args) => {
+      db.tables.ai_lead_states = [];
+      return commit(args);
+    };
+    return () => vi.useRealTimers();
+  });
+
+  /** They last wrote the day before. */
+  function takesTemplate(missedCallTemplate: typeof template | null) {
+    conversation().last_inbound_at = '2025-12-31T10:00:00.000Z';
+    const leadAgent = { ...config.leadAgent!, missedCallTemplate };
+    h.loadAiConfig.mockResolvedValue({ ...config, leadAgent });
+  }
+
+  it('lets the agent find the words, and is done with the call', async () => {
+    db.tables.messages[0].message_id = 'wamid.1';
+    await runDueLeadTurns();
+    expect(h.decideLeadTurn.mock.calls[0][0]).toMatchObject({
+      profile: { need: 'un sito' },
+      missedCall: 'giovedì 1 gennaio 2026 alle ore 12:00',
+      initiative: { why: 'missed_call', wroteSince: false },
+    });
+    expect(h.sendLeadMessage).toHaveBeenCalledTimes(1);
+    // Nobody is waiting for it to write.
+    expect(h.loadAccountMetaCredentials).not.toHaveBeenCalled();
+    expect(state()).toMatchObject({ outcome: 'continue', answered_inbound: 1 });
+    expect(job().status).toBe('done');
+  });
+
+  it('knows if they wrote after the call, and nobody answered yet', async () => {
+    conversation().last_inbound_at = '2026-01-01T11:20:00.000Z';
+    await runDueLeadTurns();
+    expect(h.decideLeadTurn.mock.calls[0][0].initiative).toEqual({
+      why: 'missed_call',
+      wroteSince: true,
+    });
+  });
+
+  it('is an answer like any other if they write before it leaves', async () => {
+    db.rawInsert('messages', {
+      conversation_id: CONVERSATION,
+      sender_type: 'customer',
+      content_type: 'text',
+      content_text: 'scusate, imprevisto!',
+      error_code: null,
+    });
+    await runDueLeadTurns();
+    const input = h.decideLeadTurn.mock.calls[0][0];
+    expect(input.initiative).toBeUndefined();
+    expect(input.missedCall).toContain('1 gennaio 2026');
+    expect(h.sendLeadMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for the morning, without using up an attempt', async () => {
+    db.tables.accounts[0].send_to = '13:00:00';
+    await runDueLeadTurns();
+    expect(h.decideLeadTurn).not.toHaveBeenCalled();
+    expect(job()).toMatchObject({
+      status: 'queued',
+      attempts: 0,
+      last_error: 'not_yet',
+      run_at: '2026-01-02T07:30:00.000Z',
+    });
+  });
+
+  it('has nothing to say to who has another call by now', async () => {
+    db.rawInsert('appointments', {
+      contact_id: 'ct',
+      starts_at: '2026-01-02T11:00:00.000Z',
+      status: 'booked',
+    });
+    await runDueLeadTurns();
+    expect(h.decideLeadTurn).not.toHaveBeenCalled();
+    expect(h.sendLeadMessage).not.toHaveBeenCalled();
+    expect(job().status).toBe('done');
+  });
+
+  it('sends the template after a day, and asks the AI nothing', async () => {
+    takesTemplate(template);
+    await runDueLeadTurns();
+    expect(h.decideLeadTurn).not.toHaveBeenCalled();
+    expect(
+      h.sendLeadMessage.mock.calls.map(([, { message }]) => message)
+    ).toEqual([
+      {
+        text: 'Ciao Marco, ci riproviamo?',
+        template: { ...template, variables: { '1': 'Marco' } },
+      },
+    ]);
+    expect(state()).toMatchObject({ outcome: 'continue', answered_inbound: 1 });
+    expect(job().status).toBe('done');
+  });
+
+  it('counts it among the templates of the day', async () => {
+    takesTemplate(template);
+    db.tables.accounts[0].daily_template_cap = 1;
+    db.rawInsert('messages', {
+      sender_type: 'bot',
+      content_type: 'template',
+      conversations: { account_id: ACCOUNT },
+    });
+    await runDueLeadTurns();
+    expect(h.sendLeadMessage).not.toHaveBeenCalled();
+    expect(job()).toMatchObject({
+      status: 'queued',
+      attempts: 0,
+      run_at: '2026-01-02T07:30:00.000Z',
+    });
+  });
+
+  it.each<[string, () => void]>([
+    ['the template is gone', () => takesTemplate(null)],
+    [
+      'the AI is down',
+      () => {
+        h.decideLeadTurn.mockRejectedValue(new AiError('giù'));
+        job().attempts = 4;
+      },
+    ],
+  ])(
+    'leaves it to a person when %s, and says what for',
+    async (_name, arrange) => {
+      arrange();
+      await runDueLeadTurns();
+      expect(h.sendLeadMessage).not.toHaveBeenCalled();
+      expect(conversation().ai_autoreply_disabled).toBe(true);
+      expect(note()).toMatch(/the call they missed.*Marco vuole un sito\./);
+      expect(state().outcome).toBe('needs_human');
+      expect(h.notifyLeadOutcome).toHaveBeenCalledTimes(1);
+    }
+  );
 });
 
 describe('when the outcome cannot be recorded', () => {

@@ -6,6 +6,7 @@ import { loadAccountMetaCredentials } from '@/lib/flows/meta-send';
 import { getT } from '@/lib/i18n/translate';
 import { notifyLeadOutcome } from '@/lib/notifications/lead-outcome';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
+import { assertUnderDailyLimit } from '@/lib/whatsapp/daily-limit';
 import { MetaApiError, sendTypingIndicator } from '@/lib/whatsapp/meta-api';
 import {
   isSilenced,
@@ -13,20 +14,30 @@ import {
   OptedOutError,
   type OptOut,
 } from '@/lib/whatsapp/opt-out';
-import { isWithinHours, loadSendingRules } from '@/lib/whatsapp/sending-rules';
+import {
+  assertWithinHours,
+  canWriteFreely,
+  isWithinHours,
+  loadSendingRules,
+  NotYetError,
+} from '@/lib/whatsapp/sending-rules';
 import { supabaseAdmin } from '../admin-client';
 import { loadAiConfig } from '../config';
 import { handOffConversation } from '../handoff';
 import { AiError, type AiConfig, type AiUsage } from '../types';
 import { logAiUsage } from '../usage';
-import { loadLeadCalendar } from './calendar';
+import {
+  loadLeadCalendar,
+  loadMissedCall,
+  type LeadCalendar,
+} from './calendar';
 import { loadLeadFacts, loadLeadKnowledge } from './context';
 import type { LeadOutcome, LeadProfile } from './decision';
 import { typingMs, type LeadMessage } from './messages';
 import { applyLeadOutcome, handoffNote, type FinalOutcome } from './outcome';
-import { LeadSendError, sendLeadMessage } from './send';
+import { LeadSendError, sendLeadMessage, toTemplateMessage } from './send';
 import { loadTranscript } from './transcript';
-import { decideLeadTurn, decideNudge } from './turn';
+import { decideLeadTurn, decideNudge, type LeadTurn } from './turn';
 
 // Runs the lead agent's turns from the `ai_turn_jobs` queue (migration 078,
 // which also explains the phases, 084 and 086). A turn that fails is tried
@@ -35,6 +46,10 @@ import { decideLeadTurn, decideNudge } from './turn';
 //
 // A nudge is a turn nobody is waiting for: the agent writes first. So it
 // gives way to anything else, and if it fails nobody is told.
+//
+// After a missed call (migration 087) the agent writes first too, but
+// because somebody asked for it: a turn like the others, only that it waits
+// for the hours, and once WhatsApp wants a template it sends that one.
 
 /** People send one thought over several messages: wait for the rest. */
 export const LEAD_TURN_DEBOUNCE_MS = 5_000;
@@ -183,30 +198,71 @@ async function decide(db: SupabaseClient, job: TurnJob): Next {
   // taken for answered.
   const seenInbound = await countInbound(db, conversationId);
 
-  const [transcript, lead, state] = await Promise.all([
+  const [transcript, lead, state, missedCall] = await Promise.all([
     loadTranscript(db, conversationId),
     loadLeadFacts(db, accountId, contactId),
     db
       .from('ai_lead_states')
-      .select('profile, answered_inbound, nudges')
+      .select('profile, answered_inbound, nudges, outcome')
       .eq('conversation_id', conversationId)
       .maybeSingle(),
+    loadMissedCall(db, accountId, contactId),
   ]);
   if (state.error) throw state.error;
-  const isAnswered = seenInbound <= (state.data?.answered_inbound ?? 0);
+  // To give us a turn, `mark_call_missed` counts one message less.
+  const isMarked = state.data?.outcome === 'missed_call';
+  const answered = (state.data?.answered_inbound ?? 0) + (isMarked ? 1 : 0);
+  const isWaiting = seenInbound > answered;
+  const isAboutCall = isMarked && !isWaiting && missedCall !== null;
   // A new message has a turn of its own, and after one of ours it is no
   // longer time to write first.
   const hasMovedOn =
-    !isAnswered ||
-    timeOf(conversation.last_message_at) > timeOf(job.created_at);
-  if (writesFirst ? hasMovedOn : isAnswered) return end(db, job, 'done');
+    isWaiting || timeOf(conversation.last_message_at) > timeOf(job.created_at);
+  if (writesFirst ? hasMovedOn : !isWaiting && !isAboutCall) {
+    return end(db, job, 'done');
+  }
   if (config.transcriptionModel && transcript.listening) {
     const waiting = { ...job, attempts: job.attempts - 1 };
     return requeue(db, waiting, LISTENING_DELAY_MS, 'listening');
   }
 
+  const profile = (state.data?.profile ?? {}) as LeadProfile;
+  const next = {
+    ...job,
+    phase: 'send' as const,
+    attempts: 1,
+    sent: 0,
+    interrupted: false,
+    inboundId: transcript.lastInboundId,
+  };
+  if (isAboutCall) {
+    await assertWithinHours(db, accountId);
+    if (!canWriteFreely(conversation.last_inbound_at)) {
+      const template = config.leadAgent.missedCallTemplate;
+      // There was one when the call was marked.
+      if (!template) throw new LeadSendError('refused');
+      await assertUnderDailyLimit(db, accountId);
+      const lead = { accountId, contactId };
+      const message = await toTemplateMessage(db, { ...lead, ...template });
+      return commit(db, next, {
+        ...lead,
+        config,
+        seenInbound,
+        calendar: null,
+        decision: {
+          outcome: 'continue',
+          handoff_reason: '',
+          messages: [message],
+          profile,
+          summary: '',
+          call: null,
+        },
+      });
+    }
+  }
+
   // It may still decide not to write.
-  if (!writesFirst) void showTyping(db, accountId, transcript.lastInboundId);
+  if (isWaiting) void showTyping(db, accountId, transcript.lastInboundId);
   const [knowledge, calendar] = await Promise.all([
     loadLeadKnowledge(db, accountId, config, transcript.messages),
     loadLeadCalendar(db, accountId, contactId, new Date()),
@@ -216,18 +272,11 @@ async function decide(db: SupabaseClient, job: TurnJob): Next {
     messages: transcript.messages,
     lead,
     knowledge,
-    profile: (state.data?.profile ?? {}) as LeadProfile,
+    profile,
     repliesSent: conversation.ai_reply_count,
     calendar,
+    missedCall: missedCall?.when,
     onUsage: (usage: AiUsage | null) => void logUsage(db, job, config, usage),
-  };
-  const next = {
-    ...job,
-    phase: 'send' as const,
-    attempts: 1,
-    sent: 0,
-    interrupted: false,
-    inboundId: transcript.lastInboundId,
   };
   if (writesFirst) {
     const quietMs = Date.now() - timeOf(conversation.last_inbound_at);
@@ -247,6 +296,13 @@ async function decide(db: SupabaseClient, job: TurnJob): Next {
 
   const decision = await decideLeadTurn({
     ...situation,
+    ...(isAboutCall && {
+      initiative: {
+        why: 'missed_call',
+        wroteSince:
+          timeOf(conversation.last_inbound_at) > timeOf(missedCall.start),
+      },
+    }),
     book: async (from, call) => {
       // The model took its time, and a booking cannot be thrown away like an
       // answer nobody has read.
@@ -270,21 +326,41 @@ async function decide(db: SupabaseClient, job: TurnJob): Next {
       .eq('id', contactId);
     if (error) throw error;
   }
+  return commit(db, next, {
+    accountId,
+    contactId,
+    config,
+    seenInbound,
+    calendar,
+    decision,
+  });
+}
 
+/** Record the decision and go on to send it, unless the chat moved on. */
+async function commit(
+  db: SupabaseClient,
+  next: TurnJob,
+  turn: {
+    accountId: string;
+    contactId: string;
+    config: AiConfig;
+    seenInbound: number;
+    calendar: LeadCalendar | null;
+    decision: LeadTurn;
+  }
+): Next {
+  const { accountId, contactId, calendar, decision } = turn;
   const note = handoffNote(
     decision,
     calendar && decision.call && callTime(decision.call, calendar.timeZone)
   );
-  const { data: verdict, error: commitErr } = await db.rpc(
-    'commit_ai_lead_turn',
-    {
-      p_job_id: job.job_id,
-      p_seen_inbound: seenInbound,
-      p_decision: { ...decision, handoff_note: note },
-      p_handoff_agent_id: config.handoffAgentId,
-    }
-  );
-  if (commitErr) throw commitErr;
+  const { data: verdict, error } = await db.rpc('commit_ai_lead_turn', {
+    p_job_id: next.job_id,
+    p_seen_inbound: turn.seenInbound,
+    p_decision: { ...decision, handoff_note: note },
+    p_handoff_agent_id: turn.config.handoffAgentId,
+  });
+  if (error) throw error;
   // Anything else (a newer message, a person stepping in) already settled
   // the job in the database.
   if (verdict !== 'send') {
@@ -497,6 +573,10 @@ async function recover(db: SupabaseClient, job: TurnJob, err: unknown): Next {
   if (err instanceof ChatMovedOnError) {
     return requeue(db, { ...job, attempts: job.attempts - 1 }, 0, 'stale');
   }
+  if (err instanceof NotYetError && job.phase === 'decide') {
+    const waiting = { ...job, attempts: job.attempts - 1 };
+    return requeue(db, waiting, err.until.getTime() - Date.now(), 'not_yet');
+  }
   const code = errorCode(err);
   console.error(
     `[lead agent] ${job.phase} failed (attempt ${job.attempts}, ${code}):`,
@@ -531,11 +611,21 @@ async function giveUp(
     return end(db, job, 'cancelled');
   }
 
+  const state = await db
+    .from('ai_lead_states')
+    .select('summary, outcome')
+    .eq('conversation_id', job.conversation_id)
+    .maybeSingle();
+  if (state.error) throw state.error;
   const t = getT('Handoff');
   const missing = (job.messages ?? []).slice(job.sent).map((m) => m.text);
   const problem =
     job.phase === 'decide'
-      ? t('aiUnavailable')
+      ? t(
+          state.data?.outcome === 'missed_call'
+            ? 'missedCallNotSent'
+            : 'aiUnavailable'
+        )
       : t(failure === 'uncertain' ? 'replyUncertain' : 'replyNotSent', {
           reply: missing.join(' '),
         });
@@ -554,20 +644,12 @@ async function giveUp(
     return toEffects(db, job, job.outcome);
   }
 
-  const [state, config] = await Promise.all([
-    db
-      .from('ai_lead_states')
-      .select('summary, outcome')
-      .eq('conversation_id', job.conversation_id)
-      .maybeSingle(),
-    // Not loadAiConfig: an unreadable key may be why we are here.
-    db
-      .from('ai_configs')
-      .select('handoff_agent_id')
-      .eq('account_id', job.account_id)
-      .maybeSingle(),
-  ]);
-  if (state.error) throw state.error;
+  // Not loadAiConfig: an unreadable key may be why we are here.
+  const config = await db
+    .from('ai_configs')
+    .select('handoff_agent_id')
+    .eq('account_id', job.account_id)
+    .maybeSingle();
   if (config.error) throw config.error;
   // A person has the chat already. Unless it was us, in a run cut short
   // below: the outcome, written first, tells the two apart.

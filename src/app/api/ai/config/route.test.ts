@@ -84,6 +84,13 @@ vi.mock('@/lib/ai/lead-agent/follow-up-steps', () => ({
   },
 }))
 
+vi.mock('@/lib/ai/lead-agent/saved-template', () => ({
+  parseSavedTemplate: async (_db: unknown, accountId: string, what: string, raw: unknown) => {
+    if (raw === 'wrong') throw new LeadSettingsError(`${what}: choose a template.`)
+    return { accountId, raw }
+  },
+}))
+
 import { POST } from './route'
 import { LeadSettingsError } from '@/lib/ai/lead-agent/settings-error'
 import { AiError } from '@/lib/ai/types'
@@ -288,6 +295,7 @@ describe('POST /api/ai/config lead agent settings', () => {
     expect(h.updates[0]).not.toHaveProperty('followup_steps')
     expect(h.updates[0]).not.toHaveProperty('materials')
     expect(h.updates[0]).not.toHaveProperty('nudge_hours')
+    expect(h.updates[0]).not.toHaveProperty('missed_call_template')
   })
 
   it('saves the materials, or says what is wrong with one', async () => {
@@ -321,6 +329,21 @@ describe('POST /api/ai/config lead agent settings', () => {
       body: { error: 'Follow-up 1: choose a template.' },
     })
     expect(h.updates).toHaveLength(0)
+  })
+
+  it('saves the template for missed calls, checked, or none at all', async () => {
+    await post({ ...base, missed_call_template: 'raw' })
+    await post({ ...base, missed_call_template: null })
+    expect(h.updates.map((u) => u.missed_call_template)).toEqual([
+      { accountId: 'acc-1', raw: 'raw' },
+      null,
+    ])
+    const res = await post({ ...base, missed_call_template: 'wrong' })
+    expect(res).toMatchObject({
+      status: 400,
+      body: { error: 'Missed call: choose a template.' },
+    })
+    expect(h.updates).toHaveLength(2)
   })
 
   it('clears the stage and the criteria when they are emptied', async () => {

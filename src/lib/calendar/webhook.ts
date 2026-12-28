@@ -1,9 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isUuid } from '@/lib/api/v1/pagination';
 import { findExistingContact } from '@/lib/contacts/dedupe';
-import { addNamedTag, removeNamedTags } from '@/lib/contacts/named-tag';
+import { removeNamedTags } from '@/lib/contacts/named-tag';
 import { decrypt } from '@/lib/whatsapp/encryption';
-import { announceCall, BOOKED_TAG } from './appointments';
+import { announceCall, BOOKED_TAG, setCallTag } from './appointments';
 import type { CalendarEvent } from './calcom';
 import { nextAppointment } from './next-appointment';
 
@@ -22,7 +22,7 @@ interface Call {
   contact_id: string;
   external_id: string | null;
   starts_at: string;
-  status: CalendarEvent['status'];
+  status: CalendarEvent['status'] | 'no_show';
   booked_by: 'agent' | 'contact';
 }
 const CALL_COLUMNS =
@@ -39,14 +39,16 @@ export async function applyCalendarEvent(
   event: CalendarEvent
 ): Promise<void> {
   let known = await findCall(db, accountId, event);
+  if (known?.status === 'cancelled') return;
+  // Missed is how it ended, unless they book it again for another time.
+  if (known?.status === 'no_show' && known.external_id === event.uid) return;
   if (event.status === 'cancelled') {
     // A call that was moved goes by its new uid: the old one means nothing.
-    if (known?.external_id === event.uid && known.status !== 'cancelled') {
+    if (known?.external_id === event.uid) {
       await cancelCall(db, accountId, known);
     }
     return;
   }
-  if (known?.status === 'cancelled') return;
 
   const contactId =
     known?.contact_id ?? (await findContact(db, accountId, event));
@@ -75,7 +77,7 @@ export async function applyCalendarEvent(
   if (error) throw error;
   if (status !== 'booked') return;
 
-  await addNamedTag(db, { accountId, contactId, name: BOOKED_TAG });
+  await setCallTag(db, { accountId, contactId }, BOOKED_TAG);
   // What the agent booked is told with the rest of its conversation.
   const byAgent = known?.booked_by === 'agent' && !moved;
   if (!wasBooked && !byAgent) {

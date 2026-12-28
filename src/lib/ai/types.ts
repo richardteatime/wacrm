@@ -7,6 +7,7 @@
 // ============================================================
 
 import type { Material } from './lead-agent/materials'
+import type { SavedTemplate } from './lead-agent/saved-template'
 
 export type AiProvider = 'openai' | 'anthropic' | 'openai_compatible'
 
@@ -51,6 +52,8 @@ export interface LeadAgentConfig {
   materials: Material[]
   /** Hours of silence after which it writes first, one for each time. */
   nudgeHours: number[]
+  /** For who missed the call, once it takes a template to write to them. */
+  missedCallTemplate: SavedTemplate | null
 }
 
 /** A single conversation turn in the shape both providers accept. */

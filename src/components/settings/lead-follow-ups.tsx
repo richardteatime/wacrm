@@ -1,12 +1,9 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
-import Link from 'next/link';
+import { useId } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { toast } from 'sonner';
 
-import { TemplateVariables } from '@/components/templates/template-variables';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -18,34 +15,24 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { useAuth } from '@/hooks/use-auth';
-import {
   FOLLOW_UP_LIMITS,
   type FollowUpStep,
 } from '@/lib/ai/lead-agent/follow-up-steps';
 import { NUDGE_LIMITS } from '@/lib/ai/lead-agent/nudge-hours';
-import { createClient } from '@/lib/supabase/client';
+import {
+  NoTemplates,
+  SettingsLink,
+  TemplateDetails,
+  TemplateSelect,
+  useApprovedTemplates,
+  type ApprovedTemplate,
+} from './lead-template';
 
 /** While they still remember, and before WhatsApp closes. */
 const NUDGES_AFTER_HOURS = [3, 20];
 
 const FIRST_AFTER_HOURS = 48;
 const NEXT_AFTER_HOURS = 24;
-
-interface ApprovedTemplate {
-  name: string;
-  language: string;
-  body_text: string;
-}
-
-/** The same name can exist in several languages. */
-const keyOf = (name: string, language: string) => `${name}::${language}`;
 
 /** What the lead agent writes to somebody who stopped answering. */
 export function LeadFollowUps({
@@ -181,30 +168,8 @@ function Steps({
   onChange: (steps: FollowUpStep[]) => void;
   disabled: boolean;
 }) {
-  const { accountId } = useAuth();
   const t = useTranslations('Settings.aiConfig.followUps');
-  /** Null until we know. */
-  const [templates, setTemplates] = useState<ApprovedTemplate[] | null>(null);
-
-  useEffect(() => {
-    if (!accountId) return;
-    let cancelled = false;
-    createClient()
-      .from('message_templates')
-      .select('name, language, body_text')
-      .eq('account_id', accountId)
-      .eq('status', 'APPROVED')
-      .order('name')
-      .then(({ data, error }) => {
-        if (cancelled) return;
-        if (error) toast.error(t('loadFailed'));
-        else setTemplates(data);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [accountId, t]);
-
+  const templates = useApprovedTemplates();
   const add = () => {
     const last = steps.at(-1);
     onChange([
@@ -235,13 +200,7 @@ function Steps({
         />
       ))}
       {templates?.length === 0 ? (
-        <p className="text-muted-foreground text-sm">
-          {t.rich('noTemplates', {
-            link: (chunks) => (
-              <SettingsLink tab="templates">{chunks}</SettingsLink>
-            ),
-          })}
-        </p>
+        <NoTemplates />
       ) : (
         steps.length < FOLLOW_UP_LIMITS.max && (
           <Button
@@ -275,12 +234,8 @@ function Step({
   onChange: (step: FollowUpStep) => void;
   onRemove: () => void;
 }) {
-  const id = useId();
   const t = useTranslations('Settings.aiConfig.followUps');
-  const current = step.template && keyOf(step.template, step.language);
-  const template = templates?.find(
-    ({ name, language }) => keyOf(name, language) === current
-  );
+  const field = { value: step, templates, disabled };
   return (
     <fieldset className="border-border space-y-4 rounded-md border p-3">
       <legend className="sr-only">{t('step', { n })}</legend>
@@ -293,41 +248,10 @@ function Step({
             onChange={(hours) => onChange({ ...step, hours })}
             disabled={disabled}
           />
-          <div className="flex flex-col gap-2">
-            <Label htmlFor={`${id}-template`}>{t('template')}</Label>
-            <Select
-              value={current || null}
-              onValueChange={(key) => {
-                const [name, language] = (key ?? '').split('::');
-                onChange({
-                  ...step,
-                  template: name,
-                  language,
-                  variables: {},
-                });
-              }}
-              disabled={disabled}
-            >
-              <SelectTrigger id={`${id}-template`} className="w-full">
-                <SelectValue placeholder={t('choose')} />
-              </SelectTrigger>
-              <SelectContent>
-                {templates?.map(({ name, language }) => (
-                  <SelectItem
-                    key={keyOf(name, language)}
-                    value={keyOf(name, language)}
-                  >
-                    {`${name} (${language})`}
-                  </SelectItem>
-                ))}
-                {current && !template && (
-                  <SelectItem value={current}>
-                    {`${step.template} (${step.language})`}
-                  </SelectItem>
-                )}
-              </SelectContent>
-            </Select>
-          </div>
+          <TemplateSelect
+            {...field}
+            onChange={(template) => onChange({ ...step, ...template })}
+          />
         </div>
         <RemoveButton
           label={t('remove', { n })}
@@ -335,19 +259,10 @@ function Step({
           disabled={disabled}
         />
       </div>
-      {template && (
-        <TemplateVariables
-          body={template.body_text}
-          values={step.variables}
-          onChange={(variables) => onChange({ ...step, variables })}
-          disabled={disabled}
-        />
-      )}
-      {templates && current && !template && (
-        <p role="alert" className="text-destructive text-xs">
-          {t('notApproved')}
-        </p>
-      )}
+      <TemplateDetails
+        {...field}
+        onChange={(template) => onChange({ ...step, ...template })}
+      />
     </fieldset>
   );
 }
@@ -406,22 +321,5 @@ function RemoveButton({
     >
       <Trash2 className="size-4" />
     </Button>
-  );
-}
-
-function SettingsLink({
-  tab,
-  children,
-}: {
-  tab: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <Link
-      href={`/settings?tab=${tab}`}
-      className="text-primary underline-offset-4 hover:underline"
-    >
-      {children}
-    </Link>
   );
 }

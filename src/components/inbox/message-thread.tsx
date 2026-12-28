@@ -50,6 +50,7 @@ import {
 } from "./message-composer";
 import { deleteAccountMedia } from "@/lib/storage/upload-media";
 import { TemplatePicker } from "./template-picker";
+import { ContactCall } from "@/components/contacts/contact-call";
 import { AiThreadBanner } from "./ai-thread-banner";
 import { OptOutBanner } from "@/components/contacts/opt-out";
 import { isSilenced, mayBeAnswered, type OptOut } from "@/lib/whatsapp/opt-out";
@@ -130,6 +131,8 @@ interface MessageThreadProps {
    * `onToggleContactPanel` is wired up.
    */
   contactPanelOpen?: boolean;
+  /** False on a phone, where it is not there even when open. */
+  contactPanelFits?: boolean;
   onToggleContactPanel?: () => void;
 }
 
@@ -190,6 +193,7 @@ export function MessageThread({
   resyncToken = 0,
   onRefresh,
   contactPanelOpen,
+  contactPanelFits,
   onToggleContactPanel,
 }: MessageThreadProps) {
   const t = useTranslations("Inbox.messageThread");
@@ -1215,6 +1219,16 @@ export function MessageThread({
           </DropdownMenu>
         </div>
       </div>
+
+      {/* The call is in the contact panel, or else here. */}
+      {!(contactPanelOpen && contactPanelFits) && (
+        <ContactCall
+          key={contact.id}
+          contactId={contact.id}
+          version={conversation.last_message_at}
+          inThread
+        />
+      )}
 
       {/* Messages Area */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4">

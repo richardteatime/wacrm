@@ -6,6 +6,7 @@ vi.mock('@/lib/push/send', () => ({ sendPushToUsers: vi.fn() }));
 const runAutomationsForTrigger = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/automations/engine', () => ({ runAutomationsForTrigger }));
 
+import { MISSED_TAG, setCallTag } from './appointments';
 import type { CalendarEvent } from './calcom';
 import { applyCalendarEvent } from './webhook';
 
@@ -205,5 +206,35 @@ describe('a call that was cancelled', () => {
     await receive({ status: 'cancelled' });
     expect(calls()).toEqual([]);
     expect(alerts()).toEqual([]);
+  });
+});
+
+describe('a call they did not show up for', () => {
+  const YESTERDAY = '2026-12-27T11:30:00.000Z';
+  beforeEach(async () => {
+    askedByAgent({
+      external_id: 'u1',
+      starts_at: YESTERDAY,
+      status: 'no_show',
+    });
+    const contact = { accountId: ACC, contactId: MARCO };
+    await setCallTag(db as unknown as SupabaseClient, contact, MISSED_TAG);
+  });
+
+  it('stays missed, whatever comes in late about it', async () => {
+    await receive({ start: YESTERDAY });
+    await receive({ start: YESTERDAY, status: 'cancelled' });
+    expect(calls()).toMatchObject([{ status: 'no_show' }]);
+    expect(tags()).toEqual(['lead:missed-call']);
+    expect(alerts()).toEqual([]);
+  });
+
+  it('is on again once they pick another time for it', async () => {
+    await receive({ uid: 'u2', previousUid: 'u1' });
+    expect(calls()).toMatchObject([
+      { id: ROW, external_id: 'u2', starts_at: START, status: 'booked' },
+    ]);
+    expect(tags()).toEqual(['lead:booked']);
+    expect(alerts()).toEqual(['appointment_booked']);
   });
 });

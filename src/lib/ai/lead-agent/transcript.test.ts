@@ -113,9 +113,19 @@ describe('framed', () => {
   it('does not say they are waiting when they are not', () => {
     const chat = [{ role: 'assistant' as const, content: 'a' }];
     expect(framed(chat).at(-1)?.content).toContain('aspetta una risposta');
-    expect(framed(chat, false).at(-1)?.content).toContain(
+    const silence = { why: 'silence' as const, hours: 3, nth: 1 };
+    expect(framed(chat, silence).at(-1)?.content).toContain(
       'non ha ancora risposto'
     );
+  });
+
+  it('does not end on words that a missed call left behind', () => {
+    const chat = [{ role: 'user' as const, content: 'a domani!' }];
+    const after = (wroteSince: boolean) =>
+      framed(chat, { why: 'missed_call', wroteSince });
+    expect(after(false)).toHaveLength(2);
+    expect(after(false).at(-1)?.content).toContain('non si è presentata');
+    expect(after(true)).toEqual(chat);
   });
 });
 

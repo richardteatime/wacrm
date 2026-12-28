@@ -1,5 +1,13 @@
+import {
+  loadPastCall,
+  reportMissedCall,
+} from '@/lib/ai/lead-agent/missed-call';
 import { isUuid } from '@/lib/api/v1/pagination';
-import { isSignedByCalendar, parseCalendarEvent } from '@/lib/calendar/calcom';
+import {
+  isSignedByCalendar,
+  parseCalendarEvent,
+  parseNoShow,
+} from '@/lib/calendar/calcom';
 import { applyCalendarEvent, openCalendarSecret } from '@/lib/calendar/webhook';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 import { readCappedBody } from '@/lib/whatsapp/webhook-body';
@@ -11,8 +19,8 @@ const fail = (error: string, status: number) =>
 
 /**
  * POST /api/calendar/webhook/[accountId]: what Cal.com says about the calls
- * booked, moved and cancelled on its side. Public, so every request must be
- * signed with the secret shown in Settings.
+ * booked, moved, cancelled and missed on its side. Public, so every request
+ * must be signed with the secret shown in Settings.
  */
 export async function POST(
   request: Request,
@@ -44,6 +52,10 @@ export async function POST(
     }
     const event = parseCalendarEvent(body);
     if (event) await applyCalendarEvent(db, accountId, event);
+    const uid = parseNoShow(body);
+    const missed =
+      uid && (await loadPastCall(db, accountId, 'external_id', uid));
+    if (missed) await reportMissedCall(db, missed);
     return Response.json({ ok: true });
   } catch (err) {
     console.error('[calendar webhook]', err);

@@ -371,7 +371,13 @@ describe('dispatchInboundToAiReply — qualify mode', () => {
   beforeEach(() => {
     h.loadAiConfig.mockResolvedValue(
       aiConfig({
-        leadAgent: { criteria: null, qualifiedStageId: null, materials: [], nudgeHours: [] },
+        leadAgent: {
+          criteria: null,
+          qualifiedStageId: null,
+          materials: [],
+          nudgeHours: [],
+          missedCallTemplate: null,
+        },
       }),
     )
   })

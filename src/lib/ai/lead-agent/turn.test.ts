@@ -26,6 +26,7 @@ const config: AiConfig = {
     qualifiedStageId: null,
     materials: [],
     nudgeHours: [],
+    missedCallTemplate: null,
   },
 };
 const messages: ChatMessage[] = [
@@ -595,6 +596,29 @@ describe('a call agreed in the chat', () => {
       expect(correction()).toContain('non ha ancora confermato');
     }
     expect(book).not.toHaveBeenCalled();
+  });
+
+  it('is only offered again to who missed one, whatever the chat says', async () => {
+    const again = says('Ti va domani alle 12:30?');
+    const missed = {
+      missedCall: 'lunedì 28 dicembre 2026 alle ore 12:30',
+      initiative: { why: 'missed_call' as const, wroteSince: false },
+    };
+    // Asking for it, or only saying so.
+    for (const call_start of [agreed.call_start, null]) {
+      answers({ ...agreed, call_start }, again);
+      await expect(withCalendar(missed)).resolves.toMatchObject({
+        ...sends(...again.messages),
+        outcome: 'continue',
+        call: null,
+      });
+      expect(correction()).toContain('non si può ancora fissare niente');
+    }
+    expect(book).not.toHaveBeenCalled();
+    const [{ systemPrompt, messages: chat }] =
+      generateStructured.mock.lastCall!;
+    expect(systemPrompt).toContain(`Chiamata saltata: ${missed.missedCall}`);
+    expect(chat.at(-1).content).toContain('non si è presentata');
   });
 
   it('lets the agent share the booking page', async () => {
