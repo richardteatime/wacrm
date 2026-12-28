@@ -75,6 +75,15 @@ describe('notificationText for lead_received', () => {
     ).toEqual({ title: 'New lead received', body: 'Giulia Bianchi · ecommerce' });
   });
 
+  it.each([
+    ['lead_qualified', 'Qualified lead: over to you'],
+    ['lead_needs_human', 'A lead needs a person'],
+  ] as const)('names the lead for %s and opens the chat', (type, title) => {
+    const lead = note({ type, title: 'stored', body: 'Giulia Bianchi', conversation_id: CONVERSATION_ID });
+    expect(notificationText(lead, {}, t)).toEqual({ title, body: 'Giulia Bianchi' });
+    expect(notificationHref(lead)).toBe(`/inbox?c=${CONVERSATION_ID}`);
+  });
+
   it('leaves conversation_assigned copy unchanged', () => {
     expect(
       notificationText(note({ type: 'conversation_assigned' }), { actor: 'Ana', contact: 'Acme' }, t)

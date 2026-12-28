@@ -25,6 +25,20 @@ function logFailure(stage: string): void {
   console.error('[lead_received_notification_failed]', { stage });
 }
 
+/** Who hears about leads nobody is assigned to. Throws when unreadable. */
+export async function leadAlertUserIds(db: SupabaseClient, accountId: string): Promise<string[]> {
+  const { data, error } = await db
+    .from('profiles')
+    .select('user_id')
+    .eq('account_id', accountId)
+    .in('account_role', [...LEAD_ALERT_ROLES]);
+  if (error) throw error;
+  const userIds = ((data as { user_id: string | null }[] | null) ?? []).flatMap((r) =>
+    r.user_id ? [r.user_id] : []
+  );
+  return [...new Set(userIds)];
+}
+
 /**
  * Create one `lead_received` notification per owner/admin of `accountId`
  * for a newly recorded lead intake.
@@ -41,18 +55,7 @@ export async function notifyLeadReceived(
 ): Promise<void> {
   let stage = 'recipients';
   try {
-    const { data: recipients, error: lookupError } = await db
-      .from('profiles')
-      .select('user_id')
-      .eq('account_id', accountId)
-      .in('account_role', [...LEAD_ALERT_ROLES]);
-    if (lookupError) return logFailure(stage);
-
-    const userIds = [
-      ...new Set(((recipients as { user_id: string | null }[] | null) ?? []).flatMap((r) =>
-        r.user_id ? [r.user_id] : []
-      )),
-    ];
+    const userIds = await leadAlertUserIds(db, accountId);
     if (userIds.length === 0) return;
 
     stage = 'insert';

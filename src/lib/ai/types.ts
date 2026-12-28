@@ -31,6 +31,16 @@ export interface AiConfig {
    *  knowledge base is embedded and semantic retrieval turns on; when
    *  null, retrieval falls back to lexical full-text search. */
   embeddingsApiKey: string | null
+  /** Set when auto-reply runs in `qualify` mode (see `lead-agent/`);
+   *  absent in the default `answer` mode. */
+  leadAgent?: LeadAgentConfig
+}
+
+export interface LeadAgentConfig {
+  /** What makes a lead a good fit, in the owner's words. */
+  criteria: string | null
+  /** Pipeline stage a qualified lead's deal goes to; null = no deal. */
+  qualifiedStageId: string | null
 }
 
 /** A single conversation turn in the shape both providers accept. */

@@ -1,3 +1,4 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ChatMessage } from './types'
 import { getT, type Translate } from '@/lib/i18n/translate'
 
@@ -40,4 +41,33 @@ function truncate(text: string, max: number): string {
   const collapsed = text.replace(/\s+/g, ' ')
   if (collapsed.length <= max) return collapsed
   return `${collapsed.slice(0, max - 1).trimEnd()}…`
+}
+
+/**
+ * Stop the bot on a conversation and pass it to a person: pause it (sticky
+ * until re-enabled), leave the note for whoever picks it up, and assign the
+ * configured handoff agent. Null leaves it in the shared queue. Assigning
+ * fires the `on_conversation_assigned` trigger, which notifies the agent.
+ */
+export async function handOffConversation(
+  db: SupabaseClient,
+  args: { conversationId: string; summary: string; agentId: string | null },
+): Promise<void> {
+  const { conversationId, summary, agentId } = args
+  const paused = await db
+    .from('conversations')
+    .update({ ai_autoreply_disabled: true, ai_handoff_summary: summary })
+    .eq('id', conversationId)
+  // Tried even if that failed: an assignment alone keeps the bot out too.
+  // Only while the thread isn't already owned — never stomp an existing
+  // human assignment.
+  const assigned = agentId
+    ? await db
+        .from('conversations')
+        .update({ assigned_agent_id: agentId })
+        .eq('id', conversationId)
+        .is('assigned_agent_id', null)
+    : null
+  const error = paused.error ?? assigned?.error
+  if (error) throw error
 }

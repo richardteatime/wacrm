@@ -6,12 +6,17 @@ import { retrieveKnowledge } from '@/lib/ai/knowledge'
 import { generateReply } from '@/lib/ai/generate'
 import { buildSystemPrompt } from '@/lib/ai/defaults'
 import { latestUserMessage } from '@/lib/ai/query'
+import { loadLeadKnowledge } from '@/lib/ai/lead-agent/context'
+import { UNKNOWN_LEAD } from '@/lib/ai/lead-agent/prompt'
+import { MAX_TRANSCRIPT_MESSAGES } from '@/lib/ai/lead-agent/transcript'
+import { decideLeadTurn } from '@/lib/ai/lead-agent/turn'
 import { AiError, type ChatMessage } from '@/lib/ai/types'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
 
-// Keep the tested transcript bounded, mirroring the live context window.
+// Keep the tested transcript bounded, mirroring the live context window
+// (the lead agent's is longer, see below).
 const MAX_TURNS = 20
 
 /**
@@ -23,6 +28,8 @@ const MAX_TURNS = 20
  * here is what a real customer would get. Reads the config even when the
  * master switch is off (requireActive:false) so you can try it before
  * going live. Stateless: the client sends the running transcript each turn.
+ *
+ * In `qualify` mode the reply comes with what the agent made of the lead.
  */
 export async function POST(request: Request) {
   try {
@@ -37,19 +44,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: t('ai.messagesRequired') }, { status: 400 })
     }
 
-    const messages: ChatMessage[] = rawMessages
-      .filter(
-        (m: unknown): m is ChatMessage =>
-          !!m &&
-          typeof m === 'object' &&
-          ((m as ChatMessage).role === 'user' ||
-            (m as ChatMessage).role === 'assistant') &&
-          typeof (m as ChatMessage).content === 'string' &&
-          (m as ChatMessage).content.trim().length > 0,
-      )
-      .slice(-MAX_TURNS)
+    const transcript: ChatMessage[] = rawMessages.filter(
+      (m: unknown): m is ChatMessage =>
+        !!m &&
+        typeof m === 'object' &&
+        ((m as ChatMessage).role === 'user' ||
+          (m as ChatMessage).role === 'assistant') &&
+        typeof (m as ChatMessage).content === 'string' &&
+        (m as ChatMessage).content.trim().length > 0,
+    )
 
-    if (messages.length === 0) {
+    if (transcript.length === 0) {
       return NextResponse.json(
         { error: t('ai.sendMessageToTest') },
         { status: 400 },
@@ -75,6 +80,24 @@ export async function POST(request: Request) {
       )
     }
 
+    if (config.leadAgent) {
+      const messages = transcript.slice(-MAX_TRANSCRIPT_MESSAGES)
+      const { reply, outcome, handoff_reason, summary } = await decideLeadTurn({
+        config,
+        messages,
+        lead: UNKNOWN_LEAD,
+        knowledge: await loadLeadKnowledge(supabase, accountId, config, messages),
+        profile: {},
+        repliesSent: messages.filter((m) => m.role === 'assistant').length,
+      })
+      return NextResponse.json({
+        reply,
+        handoff: false,
+        lead: { outcome, reason: handoff_reason, summary },
+      })
+    }
+
+    const messages = transcript.slice(-MAX_TURNS)
     const knowledge = await retrieveKnowledge(
       supabase,
       accountId,

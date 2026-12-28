@@ -14,6 +14,8 @@ const h = vi.hoisted(() => ({
     messageUpsertResult: [{ id: 'msg-1' }] as { id: string }[],
     firstInboundUnclaimed: true,
     firstInboundClaims: 0,
+    /** Conversations asked to re-open, if closed at that moment (#409). */
+    reopenRequests: 0,
     /** Row `lookupInternalIdByMetaId` resolves for a `context.id`. */
     replyContextParent: null as { id: string } | null,
     conversation: { id: 'conv-1', unread_count: 0, account_id: 'acc-1' },
@@ -110,6 +112,11 @@ vi.mock('@supabase/supabase-js', () => ({
             }),
             update: () => ({
               eq: () => ({
+                // reopenClosedConversation: update().eq().eq()
+                eq: () => {
+                  h.state.reopenRequests++
+                  return Promise.resolve({ error: null })
+                },
                 is: () => ({
                   select: () => {
                     h.state.firstInboundClaims++
@@ -387,6 +394,7 @@ beforeEach(() => {
   h.state.messageUpsertResult = [{ id: 'msg-1' }]
   h.state.firstInboundUnclaimed = true
   h.state.firstInboundClaims = 0
+  h.state.reopenRequests = 0
   h.state.replyContextParent = null
   h.state.conversation = { id: 'conv-1', unread_count: 0, account_id: 'acc-1' }
   h.state.upsertCalls = []
@@ -452,6 +460,13 @@ describe('inbound webhook: idempotent insert (#367)', () => {
     expect(h.dispatchWebhookEvent).toHaveBeenCalledTimes(1)
   })
 
+  it('re-opens the chat even when the copy it read was not closed', async () => {
+    // The AI lead agent may have closed it while this message came in.
+    await runWebhook()
+
+    expect(h.state.reopenRequests).toBe(1)
+  })
+
   it('a replayed delivery is a no-op: no unread bump, no fan-out', async () => {
     // Upsert hits the unique index and returns no row.
     h.state.messageUpsertResult = []
@@ -461,6 +476,7 @@ describe('inbound webhook: idempotent insert (#367)', () => {
     expect(h.state.upsertCalls).toHaveLength(1)
     // None of the downstream side effects fire on a replay.
     expect(h.state.rpcCalls).toHaveLength(0)
+    expect(h.state.reopenRequests).toBe(0)
     expect(h.dispatchInboundToFlows).not.toHaveBeenCalled()
     expect(h.runAutomationsForTrigger).not.toHaveBeenCalled()
     expect(h.dispatchInboundToAiReply).not.toHaveBeenCalled()
@@ -549,9 +565,11 @@ describe('inbound webhook: template quick-reply buttons (#478)', () => {
       (call) => (call[0] as { triggerType: string }).triggerType,
     )
     expect(triggers).toContain('interactive_reply')
-    // The AI auto-reply must stay out of it — a button tap is not a
-    // free-text question.
-    expect(h.dispatchInboundToAiReply).not.toHaveBeenCalled()
+    // Marked as a tap: only the lead agent answers those, a plain
+    // auto-reply does not (a button tap is not a free-text question).
+    expect(h.dispatchInboundToAiReply).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'tap' }),
+    )
   })
 
   it('falls back to the label when the template button carries no payload', async () => {
@@ -565,6 +583,33 @@ describe('inbound webhook: template quick-reply buttons (#478)', () => {
       content_text: 'Track my order',
       interactive_reply_id: 'Track my order',
     })
+  })
+})
+
+describe('inbound webhook: what the AI is told about a message', () => {
+  const kindOf = async (message?: Record<string, unknown>) => {
+    await runWebhook(message)
+    return h.dispatchInboundToAiReply.mock.calls[0][0].kind
+  }
+  const image = {
+    id: 'wamid.IMG9',
+    from: '15551230000',
+    timestamp: '1700000000',
+    type: 'image',
+  }
+
+  it('is text when there is something to read', async () => {
+    await expect(kindOf()).resolves.toBe('text')
+  })
+  it('is text for a photo with a caption, as before', async () => {
+    await expect(
+      kindOf({ ...image, image: { id: '1234567890123456', mime_type: 'image/jpeg', caption: 'hi' } }),
+    ).resolves.toBe('text')
+  })
+  it('is other for a bare photo', async () => {
+    await expect(
+      kindOf({ ...image, image: { id: '1234567890123456', mime_type: 'image/jpeg' } }),
+    ).resolves.toBe('other')
   })
 })
 

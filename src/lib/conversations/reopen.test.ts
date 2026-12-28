@@ -47,52 +47,26 @@ describe('reopenClosedConversation', () => {
   it('flips a closed conversation back to open', async () => {
     const { client, calls } = stubClient()
 
-    const reopened = await reopenClosedConversation(client, {
-      id: 'conv-1',
-      status: 'closed',
-    })
+    await reopenClosedConversation(client, 'conv-1')
 
-    expect(reopened).toBe(true)
     expect(calls).toHaveLength(1)
     expect(calls[0].table).toBe('conversations')
     expect(calls[0].payload).toMatchObject({ status: 'open' })
     expect(calls[0].payload).toHaveProperty('updated_at')
   })
 
-  it('guards the write on the row still being closed', async () => {
-    // The caller read the row earlier in the request. Without this filter,
-    // two concurrent inbound deliveries both holding a stale
-    // `status: 'closed'` could write 'open' over an agent's re-close.
+  it('only touches the row if it is closed at that moment', async () => {
+    // The webhook read the row before downloading the message's media. The
+    // AI lead agent may have closed it since, and an open or pending thread
+    // must stay as it is.
     const { client, calls } = stubClient()
 
-    await reopenClosedConversation(client, { id: 'conv-1', status: 'closed' })
+    await reopenClosedConversation(client, 'conv-1')
 
     expect(calls[0].filters).toEqual([
       ['id', 'conv-1'],
       ['status', 'closed'],
     ])
-  })
-
-  it.each(['open', 'pending'])(
-    'issues no query for a %s conversation',
-    async (status) => {
-      const { client, calls } = stubClient()
-
-      const reopened = await reopenClosedConversation(client, {
-        id: 'conv-1',
-        status,
-      })
-
-      expect(reopened).toBe(false)
-      expect(calls).toEqual([])
-    },
-  )
-
-  it('issues no query when status is missing', async () => {
-    const { client, calls } = stubClient()
-
-    expect(await reopenClosedConversation(client, { id: 'conv-1' })).toBe(false)
-    expect(calls).toEqual([])
   })
 
   it('swallows a failed update so inbound processing continues', async () => {
@@ -102,8 +76,8 @@ describe('reopenClosedConversation', () => {
     const { client } = stubClient({ message: 'permission denied' })
 
     await expect(
-      reopenClosedConversation(client, { id: 'conv-1', status: 'closed' }),
-    ).resolves.toBe(false)
+      reopenClosedConversation(client, 'conv-1'),
+    ).resolves.toBeUndefined()
 
     expect(spy).toHaveBeenCalled()
     spy.mockRestore()

@@ -6,7 +6,15 @@ import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { notificationsAccountFilter } from "@/lib/notifications/unread-count";
 import type { Notification } from "@/types";
-import { Bell, CheckCheck, Loader2, Megaphone, UserPlus } from "lucide-react";
+import {
+  BadgeCheck,
+  Bell,
+  CheckCheck,
+  Hand,
+  Loader2,
+  Megaphone,
+  UserPlus,
+} from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -22,6 +30,8 @@ import {
 const TYPE_ICON: Record<Notification["type"], typeof Bell> = {
   conversation_assigned: UserPlus,
   lead_received: Megaphone,
+  lead_qualified: BadgeCheck,
+  lead_needs_human: Hand,
 };
 
 export default function NotificationsPage() {

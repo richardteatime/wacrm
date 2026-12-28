@@ -8,7 +8,8 @@
 //   2. loads the conversation + contact + WhatsApp config,
 //   3. sends to Meta (with phone-variant retry + contact auto-fix),
 //   4. persists the message + updates the conversation,
-//   5. pauses any active Flow run for the contact (agent stepped in).
+//   5. pauses any active Flow run for the contact, and the AI lead
+//      agent on this conversation (agent stepped in).
 //
 // It is transport-agnostic: it takes a `SupabaseClient` and an
 // `accountId` and throws `SendMessageError` on failure. The callers
@@ -35,6 +36,7 @@ import {
   type InteractiveMessagePayload,
 } from '@/lib/whatsapp/interactive';
 import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption';
+import { stopLeadAgent } from '@/lib/ai/lead-agent/takeover';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 import {
   phoneVariants,
@@ -549,6 +551,12 @@ export async function sendMessageToConversation(
       '[flows] pause-on-agent-send threw:',
       err instanceof Error ? err.message : err
     );
+  }
+
+  // Same signal for the AI lead agent. Only the dashboard passes a sender,
+  // and a template usually opens the conversation it is meant to hold.
+  if (senderId && messageType !== 'template') {
+    await stopLeadAgent(supabaseAdmin(), { accountId, conversationId });
   }
 
   return { messageId: messageRecord.id, whatsappMessageId: waMessageId };

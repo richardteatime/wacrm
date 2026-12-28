@@ -2306,7 +2306,19 @@
       "providerOpenAiCompatible": "OpenAI-compatible API",
       "baseUrl": "Base URL",
       "baseUrlHint": "Base URL for the OpenAI-compatible API, for example https://api.groq.com/openai/v1. /chat/completions is added automatically unless you include that path yourself.",
-      "missingBaseUrl": "Enter the Base URL for the OpenAI-compatible API."
+      "missingBaseUrl": "Enter the Base URL for the OpenAI-compatible API.",
+      "replyMode": "What the bot does",
+      "modeAnswer": "Answers questions",
+      "modeAnswerDesc": "Replies from your knowledge base and hands off when it can’t help.",
+      "modeQualify": "Qualifies leads",
+      "modeQualifyDesc": "Talks with each lead, works out whether they are a good fit, then passes them to a person with a summary.",
+      "qualifyCriteria": "When is a lead a good fit?",
+      "qualifyCriteriaPlaceholder": "e.g. Small businesses that want a website within three months and can spend at least €1,000.",
+      "qualifiedStage": "Add qualified leads to",
+      "qualifiedStageDesc": "Creates the deal here with the summary in its notes. If the lead already has an open deal in this pipeline, moves that one forward.",
+      "qualifiedStageNone": "Don’t create deals",
+      "maxAutoRepliesQualifyDesc": "With its last message the bot closes the chat and passes it to a person.",
+      "missingBusinessContext": "Describe your business first: the bot needs it to talk with leads."
     },
     "aiKnowledge": {
       "loadFailed": "Failed to load knowledge base",
@@ -2463,7 +2475,9 @@
     "retry": "Retry",
     "emptyTitle": "No notifications yet",
     "emptyDesc": "You'll see an alert here when someone assigns you a conversation or a new lead arrives.",
-    "unread": "Unread"
+    "unread": "Unread",
+    "leadQualifiedTitle": "Qualified lead: over to you",
+    "leadNeedsHumanTitle": "A lead needs a person"
   },
   "Agents": {
     "title": "AI Agents",
@@ -2483,7 +2497,13 @@
       "placeholder": "Type a customer message…",
       "notConfigured": "No agent configured yet — finish Setup first.",
       "noReply": "Couldn't get a reply.",
-      "unreachable": "Couldn't reach the agent."
+      "unreachable": "Couldn't reach the agent.",
+      "verdict": "What the bot has understood",
+      "outcomeContinue": "Still talking",
+      "outcomeQualified": "Qualified",
+      "outcomeNotQualified": "Not a good fit",
+      "outcomeNeedsHuman": "Needs a person",
+      "outcomeOptedOut": "Does not want to be contacted"
     },
     "usage": {
       "title": "Token usage",
@@ -2559,7 +2579,16 @@
   },
   "Handoff": {
     "summary": "🤖 AI agent handed off {count, plural, =0 {without replying} =1 {after # reply} other {after # replies}}.",
-    "lastMessage": " Last customer message: “{message}”"
+    "lastMessage": " Last customer message: “{message}”",
+    "noteQualified": "Qualified lead",
+    "noteNotQualified": "Not a good fit",
+    "noteNeedsHuman": "Needs a person",
+    "noteOptedOut": "Does not want to be contacted",
+    "reasonLimit": "the bot used all its messages",
+    "reasonLink": "asked for something the knowledge base does not have",
+    "aiUnavailable": "⚠️ The AI did not respond after several attempts: the last message has no answer yet.",
+    "replyNotSent": "⚠️ This reply was not delivered: “{reply}”",
+    "replyUncertain": "⚠️ This reply may not have been delivered. Check before writing it again: “{reply}”"
   },
   "Metadata": {
     "description": "Self-hostable CRM template for WhatsApp."
@@ -2692,7 +2721,8 @@
       "apiError": "{provider} API error ({status})",
       "embeddingsMalformed": "Embeddings response was malformed.",
       "embeddingsMissingIndices": "Embeddings response was missing result indices.",
-      "embeddingsMissingVector": "Embeddings response missing a vector."
+      "embeddingsMissingVector": "Embeddings response missing a vector.",
+      "badDecision": "The model did not answer in the expected format. Try again, or choose a more capable model."
     },
     "tags": {
       "verifyFailed": "Could not verify contact tag ownership",
@@ -3011,7 +3041,10 @@
         "savedIndexFailed": "Saved, but semantic indexing failed ({message}). Lexical search still works; use Reindex to retry.",
         "savedNotIndexed": "Saved, but indexing failed ({message}). The document is not searchable yet; use Reindex to retry.",
         "savedKeywordOnly": "Saved with keyword search only — your embeddings key could not be decrypted (check ENCRYPTION_KEY, then re-enter the key)."
-      }
+      },
+      "replyModeInvalid": "auto_reply_mode must be \"answer\" or \"qualify\"",
+      "stageNotFound": "qualified_stage_id must be a pipeline stage of this account",
+      "businessContextRequired": "Describe your business before letting the bot qualify leads."
     },
     "automations": {
       "copyName": "{name} (Copy)",
@@ -3180,6 +3213,10 @@
   },
   "Push": {
     "leadReceivedTitle": "New lead received",
-    "leadReceivedBody": "Open wacrm to see the new lead."
+    "leadReceivedBody": "Open wacrm to see the new lead.",
+    "leadQualifiedTitle": "Qualified lead",
+    "leadQualifiedBody": "Open wacrm to carry on the chat.",
+    "leadNeedsHumanTitle": "A lead needs a person",
+    "leadNeedsHumanBody": "Open wacrm to answer."
   }
 }

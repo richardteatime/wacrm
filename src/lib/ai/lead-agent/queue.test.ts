@@ -1,0 +1,666 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeLeadDb } from '@/lib/leads/testing/fake-lead-db';
+import { MetaApiError } from '@/lib/whatsapp/meta-api';
+import { AiError, type AiConfig } from '../types';
+import type { LeadDecision } from './decision';
+import { LeadSendError } from './send';
+
+// The database functions are checked for real in
+// supabase/ci/ai-lead-agent-checks.sql; here they are minimal stand-ins, and
+// what is checked is what the runner does around them.
+
+const h = vi.hoisted(() => ({
+  db: null as unknown,
+  loadAiConfig: vi.fn(),
+  decideLeadTurn: vi.fn(),
+  sendLeadReply: vi.fn(),
+  applyLeadOutcome: vi.fn(),
+  notifyLeadOutcome: vi.fn(),
+  checkRateLimit: vi.fn(),
+  loadAccountMetaCredentials: vi.fn(),
+}));
+vi.mock('../admin-client', () => ({ supabaseAdmin: () => h.db }));
+vi.mock('../config', () => ({ loadAiConfig: h.loadAiConfig }));
+vi.mock('./turn', () => ({ decideLeadTurn: h.decideLeadTurn }));
+vi.mock('./send', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  sendLeadReply: h.sendLeadReply,
+}));
+vi.mock('./outcome', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  applyLeadOutcome: h.applyLeadOutcome,
+}));
+vi.mock('@/lib/notifications/lead-outcome', () => ({
+  notifyLeadOutcome: h.notifyLeadOutcome,
+}));
+// Only the typing indicator asks for these here.
+vi.mock('@/lib/flows/meta-send', () => ({
+  loadAccountMetaCredentials: h.loadAccountMetaCredentials,
+}));
+vi.mock('@/lib/rate-limit', () => ({
+  checkRateLimit: h.checkRateLimit,
+  RATE_LIMITS: { aiAutoReplyAccount: {} },
+}));
+
+import { runDueLeadTurns } from './queue';
+
+const ACCOUNT = 'acc';
+const CONVERSATION = 'conv';
+const JOB = 'job';
+type Row = Record<string, unknown>;
+
+let db: FakeLeadDb;
+const job = () => db.tables.ai_turn_jobs.find((j) => j.id === JOB)!;
+const conversation = () => db.tables.conversations[0];
+
+/** The job as it waits in the queue. */
+function queued(over: Row = {}) {
+  db.tables.ai_turn_jobs = [
+    {
+      id: JOB,
+      account_id: ACCOUNT,
+      conversation_id: CONVERSATION,
+      phase: 'decide',
+      status: 'queued',
+      attempts: 0,
+      run_at: new Date(0).toISOString(),
+      reply: null,
+      outcome: null,
+      created_at: '2026-01-01T10:00:00.000Z',
+      ...over,
+    },
+  ];
+}
+
+const config: AiConfig = {
+  provider: 'openai',
+  model: 'm',
+  baseUrl: null,
+  apiKey: 'k',
+  systemPrompt: 'Acme',
+  isActive: true,
+  autoReplyEnabled: true,
+  autoReplyMaxPerConversation: 12,
+  handoffAgentId: null,
+  embeddingsApiKey: null,
+  leadAgent: { criteria: null, qualifiedStageId: null },
+};
+const decision = (over: Partial<LeadDecision> = {}): LeadDecision => ({
+  profile: {},
+  outcome: 'continue',
+  handoff_reason: '',
+  reply: 'Hai già un sito?',
+  summary: 'Vuole un sito.',
+  ...over,
+});
+
+beforeEach(() => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  for (const mock of Object.values(h))
+    if (vi.isMockFunction(mock)) mock.mockReset();
+  h.loadAiConfig.mockResolvedValue(config);
+  h.decideLeadTurn.mockResolvedValue(decision());
+  h.checkRateLimit.mockReturnValue({ success: true });
+  h.loadAccountMetaCredentials.mockRejectedValue(new Error('no credentials'));
+
+  db = new FakeLeadDb({ accountId: ACCOUNT, ownerId: 'owner' });
+  h.db = db;
+  db.tables.ai_usage_log = [];
+  db.tables.conversations = [
+    {
+      id: CONVERSATION,
+      contact_id: 'ct',
+      assigned_agent_id: null,
+      ai_autoreply_disabled: false,
+      ai_reply_count: 0,
+      ai_handoff_summary: null,
+    },
+  ];
+  db.rawInsert('messages', {
+    conversation_id: CONVERSATION,
+    sender_type: 'customer',
+    content_type: 'text',
+    content_text: 'ciao',
+    error_code: null,
+    created_at: '2026-01-01T09:59:00.000Z',
+  });
+  queued();
+
+  let interrupted = false;
+  db.functions.claim_ai_turn_jobs = () => {
+    const now = new Date().toISOString();
+    const due = db.tables.ai_turn_jobs.filter(
+      (j) =>
+        (j.status === 'queued' && String(j.run_at) <= now) ||
+        j.status === 'stalled'
+    );
+    return due.map((j) => {
+      interrupted = j.status === 'stalled';
+      j.status = 'running';
+      j.attempts = Number(j.attempts) + 1;
+      return {
+        ...j,
+        job_id: j.id,
+        interrupted,
+      };
+    });
+  };
+  db.functions.commit_ai_lead_turn = ({ p_decision }) => {
+    const { outcome, reply, handoff_note } = p_decision as Row;
+    if (outcome !== 'continue') {
+      Object.assign(conversation(), {
+        ai_autoreply_disabled: true,
+        ai_handoff_summary: handoff_note,
+      });
+    }
+    Object.assign(job(), { phase: 'send', reply, outcome, attempts: 1 });
+    return 'send';
+  };
+});
+
+/** Run the queue as if every pending wait had already passed. */
+async function runLater() {
+  job().run_at = new Date(0).toISOString();
+  await runDueLeadTurns();
+}
+
+/** The same, for a job a process left `running`. */
+async function runAfterCrash() {
+  expect(job().status).toBe('running');
+  job().status = 'stalled';
+  await runDueLeadTurns();
+}
+
+/** The first matching write on `table` fails, like a dropped connection. */
+function failWrite(
+  table: string,
+  matches: (values: Row) => boolean,
+  error: unknown = new Error('connection reset')
+) {
+  let failed = false;
+  const from = db.from.bind(db);
+  vi.spyOn(db, 'from').mockImplementation((name) => {
+    const query = from(name);
+    if (name !== table) return query;
+    for (const method of ['update', 'upsert'] as const) {
+      const write = query[method].bind(query) as (values: Row) => typeof query;
+      query[method] = (values: Row) => {
+        if (failed || !matches(values)) return write(values);
+        failed = true;
+        const result = { error };
+        return Object.assign(Promise.resolve(result), {
+          eq: async () => result,
+        }) as never;
+      };
+    }
+    return query;
+  });
+}
+
+describe('a turn that goes well', () => {
+  it('decides, sends and closes the job without keeping the text', async () => {
+    await expect(runDueLeadTurns()).resolves.toBe(1);
+    expect(h.sendLeadReply).toHaveBeenCalledWith(db, {
+      accountId: ACCOUNT,
+      conversationId: CONVERSATION,
+      contactId: 'ct',
+      text: 'Hai già un sito?',
+    });
+    expect(job()).toMatchObject({
+      status: 'done',
+      reply: null,
+      last_error: null,
+    });
+    expect(h.applyLeadOutcome).not.toHaveBeenCalled();
+  });
+
+  it('does not wait for a typing indicator that hangs', async () => {
+    db.tables.messages[0].message_id = 'wamid.1';
+    h.loadAccountMetaCredentials.mockReturnValue(new Promise(() => {}));
+    await runDueLeadTurns();
+    expect(h.loadAccountMetaCredentials).toHaveBeenCalledTimes(1);
+    expect(h.sendLeadReply).toHaveBeenCalledTimes(1);
+  });
+
+  it('records the outcome and alerts someone when the chat is over', async () => {
+    h.decideLeadTurn.mockResolvedValue(decision({ outcome: 'qualified' }));
+    await runDueLeadTurns();
+    const lead = {
+      accountId: ACCOUNT,
+      conversationId: CONVERSATION,
+      contactId: 'ct',
+    };
+    expect(h.applyLeadOutcome).toHaveBeenCalledWith(db, {
+      ...lead,
+      outcome: 'qualified',
+    });
+    expect(h.notifyLeadOutcome).toHaveBeenCalledWith(
+      db,
+      expect.objectContaining({ ...lead, alert: 'lead_qualified' })
+    );
+    expect(conversation().ai_handoff_summary).toContain('Vuole un sito.');
+    expect(job()).toMatchObject({ status: 'done', phase: 'effects' });
+  });
+
+  it('does not disturb anyone for a lead that is not interested', async () => {
+    h.decideLeadTurn.mockResolvedValue(
+      decision({ outcome: 'opted_out', reply: '' })
+    );
+    await runDueLeadTurns();
+    expect(h.sendLeadReply).not.toHaveBeenCalled();
+    expect(h.applyLeadOutcome).toHaveBeenCalledTimes(1);
+    expect(h.notifyLeadOutcome).not.toHaveBeenCalled();
+  });
+
+  it.each(['stale', 'answered', 'stopped', 'lost'])(
+    'sends nothing when the commit says %s',
+    async (verdict) => {
+      db.functions.commit_ai_lead_turn = () => {
+        job().status = 'done';
+        return verdict;
+      };
+      await runDueLeadTurns();
+      expect(h.sendLeadReply).not.toHaveBeenCalled();
+    }
+  );
+});
+
+describe('a turn that should not run', () => {
+  it.each<[string, () => void]>([
+    ['the AI is off', () => h.loadAiConfig.mockResolvedValue(null)],
+    [
+      'the account went back to plain answers',
+      () =>
+        h.loadAiConfig.mockResolvedValue({ ...config, leadAgent: undefined }),
+    ],
+    [
+      'a person owns the chat',
+      () => (conversation().assigned_agent_id = 'sara'),
+    ],
+    [
+      'the agent was paused there',
+      () => (conversation().ai_autoreply_disabled = true),
+    ],
+    [
+      'a flow is talking to the lead',
+      () =>
+        db.rawInsert('flow_runs', {
+          account_id: ACCOUNT,
+          contact_id: 'ct',
+          status: 'active',
+        }),
+    ],
+  ])('is cancelled when %s', async (_name, arrange) => {
+    arrange();
+    await runDueLeadTurns();
+    expect(h.decideLeadTurn).not.toHaveBeenCalled();
+    expect(job().status).toBe('cancelled');
+  });
+
+  it('does not pay for a message already answered', async () => {
+    db.rawInsert('ai_lead_states', {
+      conversation_id: CONVERSATION,
+      answered_inbound: 1,
+    });
+    await runDueLeadTurns();
+    expect(h.decideLeadTurn).not.toHaveBeenCalled();
+    expect(job().status).toBe('done');
+  });
+
+  it('waits its turn over the account limit, without using up an attempt', async () => {
+    h.checkRateLimit.mockReturnValue({ success: false });
+    await runDueLeadTurns();
+    expect(job()).toMatchObject({ status: 'queued', attempts: 0 });
+    h.checkRateLimit.mockReturnValue({ success: true });
+    await runLater();
+    expect(h.sendLeadReply).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('when the AI is down', () => {
+  const outage = new AiError('giù', { code: 'timeout' });
+
+  it('tries again by itself and answers once', async () => {
+    h.decideLeadTurn
+      .mockRejectedValueOnce(outage)
+      .mockRejectedValueOnce(outage);
+    await runDueLeadTurns();
+    expect(job()).toMatchObject({
+      status: 'queued',
+      attempts: 1,
+      last_error: 'timeout',
+    });
+    expect(Date.parse(String(job().run_at))).toBeGreaterThan(Date.now());
+    await runLater();
+    await runLater();
+    expect(h.sendLeadReply).toHaveBeenCalledTimes(1);
+    expect(job()).toMatchObject({ status: 'done', last_error: null });
+  });
+
+  it('calls a person when it does not come back', async () => {
+    h.decideLeadTurn.mockRejectedValue(outage);
+    db.rawInsert('ai_configs', {
+      account_id: ACCOUNT,
+      handoff_agent_id: 'sara',
+    });
+    db.rawInsert('ai_lead_states', {
+      conversation_id: CONVERSATION,
+      answered_inbound: 0,
+      summary: 'Marco vuole un sito.',
+      outcome: 'continue',
+    });
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      expect(conversation().ai_autoreply_disabled).toBe(false);
+      await runLater();
+    }
+    expect(conversation()).toMatchObject({
+      ai_autoreply_disabled: true,
+      assigned_agent_id: 'sara',
+      ai_handoff_summary: expect.stringMatching(
+        /did not respond.*Marco vuole un sito\./
+      ),
+    });
+    expect(db.tables.ai_lead_states[0]).toMatchObject({
+      outcome: 'needs_human',
+    });
+    expect(h.sendLeadReply).not.toHaveBeenCalled();
+    expect(h.notifyLeadOutcome).toHaveBeenCalledWith(
+      db,
+      expect.objectContaining({ alert: 'lead_needs_human' })
+    );
+    expect(job().status).toBe('done');
+  });
+
+  it('leaves the chat alone if a person stepped in meanwhile', async () => {
+    h.decideLeadTurn.mockImplementation(async () => {
+      conversation().assigned_agent_id = 'luca';
+      throw outage;
+    });
+    job().attempts = 4;
+    await runDueLeadTurns();
+    expect(conversation()).toMatchObject({
+      assigned_agent_id: 'luca',
+      ai_handoff_summary: null,
+    });
+    expect(job().status).toBe('cancelled');
+  });
+
+  it('gives way to the turn queued by a newer message', async () => {
+    h.decideLeadTurn.mockRejectedValue(outage);
+    failWrite('ai_turn_jobs', (v) => v.status === 'queued', { code: '23505' });
+    await runDueLeadTurns();
+    expect(job().status).toBe('done');
+  });
+
+  it('does not run forever a turn that keeps killing the process', async () => {
+    queued({ status: 'stalled', attempts: 5 });
+    await runDueLeadTurns();
+    expect(h.decideLeadTurn).not.toHaveBeenCalled();
+    expect(conversation().ai_autoreply_disabled).toBe(true);
+  });
+
+  it.each<[string, string, (values: Row) => boolean]>([
+    ['noting why', 'ai_lead_states', () => true],
+    ['pausing the bot', 'conversations', () => true],
+    ['moving on', 'ai_turn_jobs', (v) => v.phase === 'effects'],
+  ])(
+    'still calls a person when %s fails the first time',
+    async (_name, table, matches) => {
+      h.decideLeadTurn.mockRejectedValue(outage);
+      job().attempts = 4;
+      failWrite(table, matches);
+      await runDueLeadTurns();
+      expect(h.notifyLeadOutcome).not.toHaveBeenCalled();
+      await runAfterCrash();
+      expect(conversation().ai_autoreply_disabled).toBe(true);
+      expect(h.notifyLeadOutcome).toHaveBeenCalledTimes(1);
+      expect(job()).toMatchObject({ status: 'done', outcome: 'needs_human' });
+    }
+  );
+});
+
+describe('a message that comes in during a slow turn', () => {
+  const start = Date.parse('2026-01-01T10:00:05.000Z');
+  beforeEach(() => {
+    vi.useFakeTimers({ now: start, toFake: ['Date'] });
+    // The turn takes 50 seconds; the new message queues one of its own.
+    h.decideLeadTurn.mockImplementationOnce(async () => {
+      vi.setSystemTime(start + 50_000);
+      db.tables.ai_turn_jobs.push({
+        ...job(),
+        id: 'next',
+        status: 'queued',
+        attempts: 0,
+      });
+      return decision();
+    });
+    return () => vi.useRealTimers();
+  });
+
+  it('is answered as soon as that turn ends', async () => {
+    await expect(
+      runDueLeadTurns({ conversationId: CONVERSATION })
+    ).resolves.toBe(2);
+  });
+
+  it('is left for the next run once the time given is over', async () => {
+    await expect(runDueLeadTurns({ budgetMs: 45_000 })).resolves.toBe(1);
+    expect(db.tables.ai_turn_jobs[1].status).toBe('queued');
+  });
+});
+
+describe('when the reply does not go out', () => {
+  const failure = (kind: 'retry' | 'refused' | 'uncertain') =>
+    new LeadSendError(
+      kind,
+      new MetaApiError('x', { httpStatus: 400, code: 131047 })
+    );
+
+  it('sends the same reply again, without asking the AI twice', async () => {
+    h.sendLeadReply.mockRejectedValueOnce(failure('retry'));
+    await runDueLeadTurns();
+    expect(job()).toMatchObject({
+      status: 'queued',
+      phase: 'send',
+      last_error: 'meta_131047',
+    });
+    await runLater();
+    expect(h.sendLeadReply).toHaveBeenCalledTimes(2);
+    expect(h.decideLeadTurn).toHaveBeenCalledTimes(1);
+    expect(job().status).toBe('done');
+  });
+
+  it.each([
+    ['refused', 'not delivered'],
+    ['uncertain', 'may not have been delivered'],
+  ] as const)(
+    'hands a %s reply to a person, with its text',
+    async (kind, note) => {
+      h.sendLeadReply.mockRejectedValue(failure(kind));
+      await runDueLeadTurns();
+      expect(h.sendLeadReply).toHaveBeenCalledTimes(1);
+      expect(conversation().ai_handoff_summary).toContain(note);
+      expect(conversation().ai_handoff_summary).toContain('Hai già un sito?');
+      expect(h.notifyLeadOutcome).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('keeps the outcome when only the closing message is lost', async () => {
+    h.decideLeadTurn.mockResolvedValue(decision({ outcome: 'qualified' }));
+    h.sendLeadReply.mockRejectedValue(failure('refused'));
+    await runDueLeadTurns();
+    expect(conversation().ai_handoff_summary).toMatch(
+      /not delivered.*Qualified lead.*Vuole un sito/
+    );
+    expect(h.applyLeadOutcome).toHaveBeenCalledWith(
+      db,
+      expect.objectContaining({ outcome: 'qualified' })
+    );
+  });
+
+  it('never resends what a dead process may have sent', async () => {
+    queued({
+      status: 'stalled',
+      phase: 'send',
+      reply: 'Ciao',
+      outcome: 'continue',
+    });
+    await runDueLeadTurns();
+    expect(h.sendLeadReply).not.toHaveBeenCalled();
+    expect(conversation().ai_handoff_summary).toContain(
+      'may not have been delivered'
+    );
+  });
+
+  describe('and it had in fact been sent', () => {
+    const recordReply = async () =>
+      void db.rawInsert('messages', {
+        conversation_id: CONVERSATION,
+        sender_type: 'bot',
+        content_text: 'Ciao',
+        created_at: '2026-01-01T10:01:01.000Z',
+      });
+    const inSend = {
+      status: 'stalled',
+      phase: 'send',
+      reply: 'Ciao',
+      outcome: 'continue',
+    };
+
+    it('carries on after a crash', async () => {
+      queued(inSend);
+      await recordReply();
+      await runDueLeadTurns();
+      expect(h.sendLeadReply).not.toHaveBeenCalled();
+      expect(conversation().ai_autoreply_disabled).toBe(false);
+      expect(job().status).toBe('done');
+    });
+
+    it('checks again when the check itself fails', async () => {
+      queued(inSend);
+      await recordReply();
+      vi.spyOn(db, 'from').mockImplementationOnce(() => {
+        throw new Error('connection reset');
+      });
+      await runDueLeadTurns();
+      await runAfterCrash();
+      expect(h.sendLeadReply).not.toHaveBeenCalled();
+      expect(conversation().ai_autoreply_disabled).toBe(false);
+      expect(job().status).toBe('done');
+    });
+
+    it('does not take the same words, sent earlier, for this reply', async () => {
+      queued(inSend);
+      db.rawInsert('messages', {
+        conversation_id: CONVERSATION,
+        sender_type: 'bot',
+        content_text: 'Ciao',
+        created_at: '2026-01-01T09:00:00.000Z',
+      });
+      await runDueLeadTurns();
+      expect(conversation().ai_handoff_summary).toContain(
+        'may not have been delivered'
+      );
+    });
+
+    it('lets a person check when it cannot', async () => {
+      queued(inSend);
+      const from = db.from.bind(db);
+      vi.spyOn(db, 'from').mockImplementation((table) => {
+        if (table === 'messages') throw new Error('timeout');
+        return from(table);
+      });
+      await runDueLeadTurns();
+      for (let attempt = 2; attempt <= 5; attempt++) {
+        expect(conversation().ai_autoreply_disabled).toBe(false);
+        await runAfterCrash();
+      }
+      expect(h.sendLeadReply).not.toHaveBeenCalled();
+      expect(conversation().ai_handoff_summary).toContain(
+        'may not have been delivered'
+      );
+      expect(h.notifyLeadOutcome).toHaveBeenCalledTimes(1);
+    });
+
+    it.each<[LeadDecision['outcome'], (values: Row) => boolean]>([
+      ['continue', (v) => v.status === 'done'],
+      ['qualified', (v) => v.phase === 'effects'],
+    ])(
+      'does not send it twice when closing a %s turn fails',
+      async (outcome, matches) => {
+        h.decideLeadTurn.mockResolvedValue(
+          decision({ outcome, reply: 'Ciao' })
+        );
+        h.sendLeadReply.mockImplementation(recordReply);
+        failWrite('ai_turn_jobs', matches);
+        await runDueLeadTurns();
+        await runAfterCrash();
+        expect(h.sendLeadReply).toHaveBeenCalledTimes(1);
+        expect(job()).toMatchObject({ status: 'done', outcome });
+      }
+    );
+  });
+
+  it('drops a waiting reply once a person has taken the chat', async () => {
+    queued({ phase: 'send', reply: 'Ciao', outcome: 'continue', attempts: 1 });
+    conversation().assigned_agent_id = 'sara';
+    await runDueLeadTurns();
+    expect(h.sendLeadReply).not.toHaveBeenCalled();
+    expect(job().status).toBe('done');
+  });
+
+  it('drops a waiting reply once a person has written', async () => {
+    queued({ phase: 'send', reply: 'Ciao', outcome: 'continue', attempts: 1 });
+    db.rawInsert('messages', {
+      conversation_id: CONVERSATION,
+      sender_type: 'agent',
+      content_text: 'Sono Sara',
+      created_at: '2026-01-01T10:02:00.000Z',
+    });
+    await runDueLeadTurns();
+    expect(h.sendLeadReply).not.toHaveBeenCalled();
+    expect(job().status).toBe('done');
+  });
+});
+
+describe('when the outcome cannot be recorded', () => {
+  beforeEach(() => {
+    h.decideLeadTurn.mockResolvedValue(decision({ outcome: 'qualified' }));
+  });
+
+  it('retries that alone, and alerts once', async () => {
+    h.applyLeadOutcome.mockRejectedValueOnce(new Error('db'));
+    await runDueLeadTurns();
+    expect(h.notifyLeadOutcome).not.toHaveBeenCalled();
+    await runLater();
+    expect(h.sendLeadReply).toHaveBeenCalledTimes(1);
+    expect(h.notifyLeadOutcome).toHaveBeenCalledTimes(1);
+    expect(job().status).toBe('done');
+  });
+
+  it('alerts anyway when it never works', async () => {
+    h.applyLeadOutcome.mockRejectedValue(new Error('db'));
+    for (let attempt = 1; attempt <= 5; attempt++) await runLater();
+    expect(h.notifyLeadOutcome).toHaveBeenCalledTimes(1);
+    expect(job()).toMatchObject({ status: 'failed', last_error: 'internal' });
+  });
+
+  it('tries the alert again too, but not forever', async () => {
+    h.notifyLeadOutcome.mockRejectedValue(new Error('db'));
+    await runDueLeadTurns();
+    expect(job()).toMatchObject({ status: 'queued', phase: 'effects' });
+    for (let attempt = 2; attempt <= 5; attempt++) await runLater();
+    expect(h.notifyLeadOutcome).toHaveBeenCalledTimes(5);
+    expect(job()).toMatchObject({ status: 'failed', last_error: 'internal' });
+  });
+});
+
+it('leaves the job to be claimed again when the database itself fails', async () => {
+  h.loadAiConfig.mockRejectedValue(new Error('db'));
+  vi.spyOn(db, 'from').mockImplementation(() => {
+    throw new Error('db');
+  });
+  await expect(runDueLeadTurns()).resolves.toBe(1);
+  expect(job().status).toBe('running');
+});

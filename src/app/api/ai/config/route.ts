@@ -35,7 +35,7 @@ export async function GET() {
       // `api_key` is selected only to derive `has_key` — it is stripped
       // out below and never returned to the client.
       .select(
-        'provider, model, base_url, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, api_key, embeddings_api_key',
+        'provider, model, base_url, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, auto_reply_mode, qualify_criteria, qualified_stage_id, api_key, embeddings_api_key',
       )
       .eq('account_id', accountId)
       .maybeSingle()
@@ -120,6 +120,37 @@ export async function POST(request: Request) {
         .maybeSingle()
       if (!member) return bad(t('ai.handoffNotMember'))
       handoffAgentId = rawHandoff
+    }
+
+    // Lead agent settings. Like the handoff target, each one is left
+    // unchanged when absent.
+    const leadAgent: Record<string, unknown> = {}
+    if ('auto_reply_mode' in body) {
+      const mode = body.auto_reply_mode
+      if (mode !== 'answer' && mode !== 'qualify') return bad(t('ai.replyModeInvalid'))
+      // With no description the bot has nothing true to tell a lead.
+      if (mode === 'qualify' && !systemPrompt) return bad(t('ai.businessContextRequired'))
+      leadAgent.auto_reply_mode = mode
+    }
+    if ('qualify_criteria' in body) {
+      leadAgent.qualify_criteria =
+        typeof body.qualify_criteria === 'string' && body.qualify_criteria.trim()
+          ? body.qualify_criteria.trim()
+          : null
+    }
+    if ('qualified_stage_id' in body) {
+      const stageId =
+        typeof body.qualified_stage_id === 'string' ? body.qualified_stage_id.trim() : ''
+      if (stageId) {
+        const { data: stage } = await supabase
+          .from('pipeline_stages')
+          .select('id, pipelines!inner(account_id)')
+          .eq('id', stageId)
+          .eq('pipelines.account_id', accountId)
+          .maybeSingle()
+        if (!stage) return bad(t('ai.stageNotFound'))
+      }
+      leadAgent.qualified_stage_id = stageId || null
     }
 
     const rawKey = typeof body.api_key === 'string' ? body.api_key.trim() : ''
@@ -231,6 +262,7 @@ export async function POST(request: Request) {
       is_active: isActive,
       auto_reply_enabled: autoReplyEnabled,
       auto_reply_max_per_conversation: maxPer,
+      ...leadAgent,
     }
     // Only touch the handoff target when the form actually sent the field,
     // so a partial save (e.g. flipping a toggle) doesn't wipe it.

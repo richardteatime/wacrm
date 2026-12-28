@@ -1,0 +1,108 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { ChatMessage } from '../types';
+
+// The conversation as the lead agent reads it. Unlike the plain auto-reply
+// context, nothing is skipped: the welcome template says what the lead is
+// answering to, and a voice note left out would look like silence.
+
+export const MAX_TRANSCRIPT_MESSAGES = 60;
+const MAX_MESSAGE_CHARS = 1500;
+
+export interface TranscriptRow {
+  sender_type: 'customer' | 'agent' | 'bot';
+  content_type: string;
+  content_text: string | null;
+  media_type: string | null;
+  template_name: string | null;
+  status: string | null;
+  error_code: number | null;
+  message_id: string | null;
+}
+
+export interface Transcript {
+  messages: ChatMessage[];
+  /** WhatsApp id of the last thing the lead sent. */
+  lastInboundId: string | null;
+}
+
+const MEDIA_LABEL: Record<string, string> = {
+  audio: '[messaggio vocale]',
+  image: '[immagine]',
+  video: '[video]',
+  document: '[documento]',
+  location: '[posizione]',
+};
+
+function rowText(row: TranscriptRow): string {
+  const body = row.content_text?.trim() ?? '';
+  if (row.sender_type === 'customer') {
+    // Meta told us a message exists but not what it says.
+    if (row.error_code !== null) return '[messaggio non leggibile]';
+    const label =
+      row.media_type === 'image/webp'
+        ? '[sticker]'
+        : MEDIA_LABEL[row.content_type];
+    // Our own markers carry authority in the prompt: a lead cannot use them.
+    const safe = body.replace(/\[\s*(sistema|operatore umano)\s*\]/gi, '($1)');
+    return [label, safe].filter(Boolean).join(' ');
+  }
+  if (body) return body;
+  if (row.content_type === 'template') {
+    return `[messaggio automatico: ${row.template_name ?? 'modello'}]`;
+  }
+  return MEDIA_LABEL[row.content_type] ?? '';
+}
+
+export function toTranscript(rows: TranscriptRow[]): ChatMessage[] {
+  const messages: ChatMessage[] = [];
+  for (const row of rows) {
+    // A bounced message never reached the lead.
+    if (row.sender_type !== 'customer' && row.status === 'failed') continue;
+    const text = rowText(row).slice(0, MAX_MESSAGE_CHARS);
+    if (!text) continue;
+    messages.push({
+      role: row.sender_type === 'customer' ? 'user' : 'assistant',
+      content: row.sender_type === 'agent' ? `[operatore umano] ${text}` : text,
+    });
+  }
+  return messages;
+}
+
+/**
+ * Providers want a transcript that starts and ends on the user. Ours often
+ * starts with the welcome template, and can end with an automatic message.
+ */
+export function framed(messages: ChatMessage[]): ChatMessage[] {
+  const out = [...messages];
+  if (out[0]?.role !== 'user') {
+    out.unshift({ role: 'user', content: '[SISTEMA] Inizio della chat.' });
+  }
+  if (out[out.length - 1].role !== 'user') {
+    out.push({
+      role: 'user',
+      content: "[SISTEMA] Rispondi all'ultimo messaggio della persona.",
+    });
+  }
+  return out;
+}
+
+export async function loadTranscript(
+  db: SupabaseClient,
+  conversationId: string
+): Promise<Transcript> {
+  const { data, error } = await db
+    .from('messages')
+    .select(
+      'sender_type, content_type, content_text, media_type, template_name, status, error_code, message_id'
+    )
+    .eq('conversation_id', conversationId)
+    .order('created_at', { ascending: false })
+    .limit(MAX_TRANSCRIPT_MESSAGES);
+  if (error) throw error;
+  const newestFirst = (data ?? []) as TranscriptRow[];
+  const lastInbound = newestFirst.find((m) => m.sender_type === 'customer');
+  return {
+    messages: toTranscript([...newestFirst].reverse()),
+    lastInboundId: lastInbound?.message_id ?? null,
+  };
+}

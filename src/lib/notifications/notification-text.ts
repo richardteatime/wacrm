@@ -27,6 +27,12 @@ export function notificationText(
     // The stored body is the lead's name and segment, kept as written.
     return { title: t('leadReceivedTitle'), body: notification.body };
   }
+  if (notification.type === 'lead_qualified') {
+    return { title: t('leadQualifiedTitle'), body: notification.body };
+  }
+  if (notification.type === 'lead_needs_human') {
+    return { title: t('leadNeedsHumanTitle'), body: notification.body };
+  }
   if (notification.type !== 'conversation_assigned') {
     return { title: notification.title, body: notification.body };
   }

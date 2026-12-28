@@ -193,6 +193,9 @@ vi.mock('@/lib/flows/admin-client', () => ({
   }),
 }));
 
+const stopLeadAgent = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('@/lib/ai/lead-agent/takeover', () => ({ stopLeadAgent }));
+
 const applyPendingMessageStatuses = vi.hoisted(() => vi.fn(async () => []));
 vi.mock('@/lib/whatsapp/message-status-sync', () => ({
   applyPendingMessageStatuses,
@@ -528,5 +531,36 @@ describe('sendMessageToConversation — statuses that beat the insert', () => {
       'acct-1',
       'wamid.text'
     );
+  });
+});
+
+describe('sendMessageToConversation — the AI lead agent steps aside', () => {
+  const text = { conversationId: 'cv-1', messageType: 'text', contentText: 'Ciao' };
+  const send = async (params: SendMessageParams) => {
+    stopLeadAgent.mockClear();
+    await sendMessageToConversation(sendPathDb([TEMPLATE_ROW], {}), 'acct-1', params);
+    return stopLeadAgent.mock.calls;
+  };
+
+  it('when a teammate writes', async () => {
+    expect(await send({ ...text, senderId: 'user-42' })).toEqual([
+      [expect.anything(), { accountId: 'acct-1', conversationId: 'cv-1' }],
+    ]);
+  });
+
+  it('but not for the public API, which sends for other systems', async () => {
+    expect(await send(text)).toEqual([]);
+  });
+
+  it('nor for a template, which opens the chat the agent will hold', async () => {
+    expect(
+      await send({
+        conversationId: 'cv-1',
+        messageType: 'template',
+        templateName: 'order_update',
+        templateParams: ['1', '2'],
+        senderId: 'user-42',
+      })
+    ).toEqual([]);
   });
 });

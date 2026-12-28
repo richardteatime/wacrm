@@ -1,0 +1,563 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { loadAccountMetaCredentials } from '@/lib/flows/meta-send';
+import { getT } from '@/lib/i18n/translate';
+import { notifyLeadOutcome } from '@/lib/notifications/lead-outcome';
+import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
+import { MetaApiError, sendTypingIndicator } from '@/lib/whatsapp/meta-api';
+import { supabaseAdmin } from '../admin-client';
+import { loadAiConfig } from '../config';
+import { handOffConversation } from '../handoff';
+import { AiError, type AiConfig } from '../types';
+import { logAiUsage } from '../usage';
+import { loadLeadFacts, loadLeadKnowledge } from './context';
+import type { LeadOutcome, LeadProfile } from './decision';
+import { applyLeadOutcome, handoffNote, type FinalOutcome } from './outcome';
+import { LeadSendError, sendLeadReply } from './send';
+import { loadTranscript } from './transcript';
+import { decideLeadTurn } from './turn';
+
+// Runs the lead agent's turns from the `ai_turn_jobs` queue (migration 078,
+// which also explains the phases). A turn that fails is tried again; one
+// that keeps failing goes to a person. A lead is never left waiting without
+// anybody knowing.
+
+/** People send one thought over several messages: wait for the rest. */
+export const LEAD_TURN_DEBOUNCE_MS = 5_000;
+
+/** Waits between attempts: about a quarter of an hour in all. */
+const RETRY_DELAYS_MS = [15_000, 60_000, 4 * 60_000, 10 * 60_000];
+const MAX_ATTEMPTS = RETRY_DELAYS_MS.length + 1;
+const RATE_LIMIT_DELAY_MS = 30_000;
+
+interface TurnJob {
+  job_id: string;
+  account_id: string;
+  conversation_id: string;
+  phase: 'decide' | 'send' | 'effects';
+  attempts: number;
+  reply: string | null;
+  outcome: LeadOutcome | null;
+  created_at: string;
+  /** Claimed after the process running it died. In `send`, also set once the
+   *  reply has left: either way it may be out, so check before sending. */
+  interrupted: boolean;
+}
+
+/** The job to carry on with, or null when there is nothing more to do now. */
+type Next = Promise<TurnJob | null>;
+
+export async function enqueueLeadTurn(
+  db: SupabaseClient,
+  args: { accountId: string; conversationId: string }
+): Promise<void> {
+  const { error } = await db.rpc('enqueue_ai_turn', {
+    p_account_id: args.accountId,
+    p_conversation_id: args.conversationId,
+    p_delay_ms: LEAD_TURN_DEBOUNCE_MS,
+  });
+  if (error) throw error;
+}
+
+/**
+ * Run due turns until none is left, or none can start within `budgetMs`.
+ * Returns how many ran. With a `conversationId`, only that conversation's.
+ */
+export async function runDueLeadTurns(
+  opts: {
+    conversationId?: string;
+    concurrency?: number;
+    budgetMs?: number;
+  } = {}
+): Promise<number> {
+  const { conversationId, concurrency = 1, budgetMs = Infinity } = opts;
+  const db = supabaseAdmin();
+  const deadline = Date.now() + budgetMs;
+  let ran = 0;
+  while (Date.now() < deadline) {
+    const { data, error } = await db.rpc('claim_ai_turn_jobs', {
+      p_limit: concurrency,
+      p_conversation_id: conversationId ?? null,
+    });
+    if (error) throw error;
+    const jobs = (data ?? []) as TurnJob[];
+    if (jobs.length === 0) break;
+    await Promise.all(jobs.map((job) => runJob(db, job)));
+    ran += jobs.length;
+  }
+  return ran;
+}
+
+const PHASES: Record<
+  TurnJob['phase'],
+  (db: SupabaseClient, job: TurnJob) => Next
+> = { decide, send, effects };
+
+async function runJob(db: SupabaseClient, job: TurnJob): Promise<void> {
+  let current: TurnJob | null = job;
+  try {
+    while (current) {
+      const running: TurnJob = current;
+      current = await PHASES[running.phase](db, running).catch((err) =>
+        recover(db, running, err)
+      );
+    }
+  } catch (err) {
+    // The database itself is failing: the job stays `running` and is
+    // claimed again after a few minutes.
+    console.error('[lead agent] job left for later:', job.job_id, err);
+  }
+}
+
+// ------------------------------------------------------------
+// decide: ask the model, then commit unless the chat moved on
+// ------------------------------------------------------------
+async function decide(db: SupabaseClient, job: TurnJob): Next {
+  // Only a turn that kept taking the process down with it gets this far.
+  if (job.attempts > MAX_ATTEMPTS) throw new Error('too many attempts');
+  const accountId = job.account_id;
+  const conversationId = job.conversation_id;
+
+  const [config, conversation] = await Promise.all([
+    loadAiConfig(db, accountId),
+    loadConversation(db, conversationId),
+  ]);
+  if (
+    !config?.autoReplyEnabled ||
+    !config.leadAgent ||
+    !conversation?.contact_id ||
+    isHandedOver(conversation) ||
+    (await inActiveFlow(db, accountId, conversation.contact_id))
+  ) {
+    return end(db, job, 'cancelled');
+  }
+
+  const limit = checkRateLimit(
+    `ai-autoreply:${accountId}`,
+    RATE_LIMITS.aiAutoReplyAccount
+  );
+  if (!limit.success) {
+    // Our own brake, not a failure: wait without using up an attempt.
+    const waiting = { ...job, attempts: job.attempts - 1 };
+    return requeue(db, waiting, RATE_LIMIT_DELAY_MS, 'throttled');
+  }
+
+  // Counted before the messages are read. One arriving in between then makes
+  // this turn stale, which costs a call; the other way round it would be
+  // taken for answered.
+  const { count, error: countErr } = await db
+    .from('messages')
+    .select('id', { count: 'exact', head: true })
+    .eq('conversation_id', conversationId)
+    .eq('sender_type', 'customer');
+  if (countErr) throw countErr;
+  const seenInbound = count ?? 0;
+
+  const [transcript, lead, state] = await Promise.all([
+    loadTranscript(db, conversationId),
+    loadLeadFacts(db, accountId, conversation.contact_id),
+    db
+      .from('ai_lead_states')
+      .select('profile, answered_inbound')
+      .eq('conversation_id', conversationId)
+      .maybeSingle(),
+  ]);
+  if (state.error) throw state.error;
+  if (seenInbound <= (state.data?.answered_inbound ?? 0)) {
+    return end(db, job, 'done');
+  }
+
+  void showTyping(db, accountId, transcript.lastInboundId);
+  const knowledge = await loadLeadKnowledge(
+    db,
+    accountId,
+    config,
+    transcript.messages
+  );
+  const decision = await decideLeadTurn({
+    config,
+    messages: transcript.messages,
+    lead,
+    knowledge,
+    profile: (state.data?.profile ?? {}) as LeadProfile,
+    repliesSent: conversation.ai_reply_count,
+    onUsage: (usage) => void logUsage(db, job, config, usage),
+  });
+
+  const { data: verdict, error: commitErr } = await db.rpc(
+    'commit_ai_lead_turn',
+    {
+      p_job_id: job.job_id,
+      p_seen_inbound: seenInbound,
+      p_decision: { ...decision, handoff_note: handoffNote(decision) },
+      p_handoff_agent_id: config.handoffAgentId,
+    }
+  );
+  if (commitErr) throw commitErr;
+  // Anything else (a newer message, a person stepping in) already settled
+  // the job in the database.
+  if (verdict !== 'send') return null;
+  return {
+    ...job,
+    phase: 'send',
+    attempts: 1,
+    reply: decision.reply,
+    outcome: decision.outcome,
+    interrupted: false,
+  };
+}
+
+function logUsage(
+  db: SupabaseClient,
+  job: TurnJob,
+  config: AiConfig,
+  usage: Parameters<typeof logAiUsage>[1]['usage']
+): Promise<void> {
+  return logAiUsage(db, {
+    accountId: job.account_id,
+    conversationId: job.conversation_id,
+    mode: 'auto_reply',
+    provider: config.provider,
+    model: config.model,
+    usage,
+  });
+}
+
+/** "Typing…" while the model thinks. Cosmetic: the reply never waits for it. */
+async function showTyping(
+  db: SupabaseClient,
+  accountId: string,
+  messageId: string | null
+): Promise<void> {
+  if (!messageId) return;
+  try {
+    const credentials = await loadAccountMetaCredentials(db, accountId);
+    await sendTypingIndicator({ ...credentials, messageId });
+  } catch (err) {
+    console.warn('[lead agent] typing indicator failed (continuing):', err);
+  }
+}
+
+// ------------------------------------------------------------
+// send: at most once (see ./send)
+// ------------------------------------------------------------
+async function send(db: SupabaseClient, job: TurnJob): Next {
+  const text = job.reply?.trim();
+  if (!text) return closeTurn(db, job); // a final outcome may stay silent
+  if (job.interrupted) {
+    if (await wasRecorded(db, job, text)) return closeTurn(db, job);
+    throw new LeadSendError('uncertain');
+  }
+
+  const conversation = await loadConversation(db, job.conversation_id);
+  if (!conversation?.contact_id) return end(db, job, 'cancelled');
+  // After a final outcome the agent is off and a person may be assigned
+  // already: only something they wrote makes the closing message pointless.
+  const superseded =
+    (job.outcome === 'continue' && isHandedOver(conversation)) ||
+    (job.attempts > 1 && (await personWroteSince(db, job)));
+  if (!superseded) {
+    await sendLeadReply(db, {
+      accountId: job.account_id,
+      conversationId: job.conversation_id,
+      contactId: conversation.contact_id,
+      text,
+    });
+    job.interrupted = true;
+  }
+  return closeTurn(db, job);
+}
+
+async function wasRecorded(
+  db: SupabaseClient,
+  job: TurnJob,
+  text: string
+): Promise<boolean> {
+  const { data, error } = await db
+    .from('messages')
+    .select('content_text')
+    .eq('conversation_id', job.conversation_id)
+    .eq('sender_type', 'bot')
+    .gte('created_at', job.created_at);
+  if (error) throw error;
+  // Compared here: a long reply would not fit in the URL of the query.
+  return (data ?? []).some((m) => m.content_text === text);
+}
+
+async function personWroteSince(
+  db: SupabaseClient,
+  job: TurnJob
+): Promise<boolean> {
+  const { data, error } = await db
+    .from('messages')
+    .select('id')
+    .eq('conversation_id', job.conversation_id)
+    .eq('sender_type', 'agent')
+    .gte('created_at', job.created_at)
+    .limit(1);
+  if (error) throw error;
+  return (data ?? []).length > 0;
+}
+
+/** The reply is settled: go on to the effects if the conversation is over. */
+async function closeTurn(db: SupabaseClient, job: TurnJob): Next {
+  return job.outcome && job.outcome !== 'continue'
+    ? toEffects(db, job, job.outcome)
+    : end(db, job, 'done');
+}
+
+// ------------------------------------------------------------
+// effects: tag, deal, alerts
+// ------------------------------------------------------------
+async function effects(db: SupabaseClient, job: TurnJob): Next {
+  const conversation = await loadConversation(db, job.conversation_id);
+  if (!conversation?.contact_id) return end(db, job, 'cancelled');
+  const lead = {
+    accountId: job.account_id,
+    conversationId: job.conversation_id,
+    contactId: conversation.contact_id,
+    outcome: job.outcome as FinalOutcome,
+  };
+
+  let failure: unknown = null;
+  try {
+    await applyLeadOutcome(db, lead);
+  } catch (err) {
+    if (job.attempts < MAX_ATTEMPTS) throw err;
+    console.error('[lead agent] outcome not fully recorded:', job.job_id, err);
+    failure = err;
+  }
+  // Last, so that a retry does not alert twice; and always, because a lead
+  // whose deal could not be written needs a person even more.
+  if (lead.outcome === 'qualified' || lead.outcome === 'needs_human') {
+    await notifyLeadOutcome(db, {
+      ...lead,
+      alert:
+        lead.outcome === 'qualified' ? 'lead_qualified' : 'lead_needs_human',
+    });
+  }
+  return failure
+    ? end(db, job, 'failed', errorCode(failure))
+    : end(db, job, 'done');
+}
+
+// ------------------------------------------------------------
+// When a phase fails
+// ------------------------------------------------------------
+async function recover(db: SupabaseClient, job: TurnJob, err: unknown): Next {
+  const code = errorCode(err);
+  console.error(
+    `[lead agent] ${job.phase} failed (attempt ${job.attempts}, ${code}):`,
+    job.job_id,
+    err
+  );
+  let failure = err instanceof LeadSendError ? err.failure : 'retry';
+  const triesLeft = job.attempts < MAX_ATTEMPTS;
+  if (failure === 'retry' && job.phase === 'send' && job.interrupted) {
+    // The reply may be out and only the bookkeeping failed. Queued again it
+    // would be sent again: leave the job as a crash would, to be checked.
+    if (triesLeft) throw err;
+    failure = 'uncertain';
+  }
+  if (failure === 'retry' && triesLeft) {
+    return requeue(db, job, RETRY_DELAYS_MS[job.attempts - 1], code);
+  }
+  if (job.phase === 'effects') return end(db, job, 'failed', code);
+  return giveUp(db, job, failure);
+}
+
+/** Nothing more the agent can do: tell a person exactly where things stand. */
+async function giveUp(
+  db: SupabaseClient,
+  job: TurnJob,
+  failure: LeadSendError['failure']
+): Next {
+  const conversation = await loadConversation(db, job.conversation_id);
+  if (!conversation) return end(db, job, 'cancelled');
+
+  const t = getT('Handoff');
+  const problem =
+    job.phase === 'decide'
+      ? t('aiUnavailable')
+      : t(failure === 'uncertain' ? 'replyUncertain' : 'replyNotSent', {
+          reply: job.reply ?? '',
+        });
+
+  if (job.outcome && job.outcome !== 'continue') {
+    // Already handed over at commit: only the note is missing a piece.
+    const { error } = await db
+      .from('conversations')
+      .update({
+        ai_handoff_summary: [problem, conversation.ai_handoff_summary]
+          .filter(Boolean)
+          .join(' '),
+      })
+      .eq('id', job.conversation_id);
+    if (error) throw error;
+    return toEffects(db, job, job.outcome);
+  }
+
+  const [state, config] = await Promise.all([
+    db
+      .from('ai_lead_states')
+      .select('summary, outcome')
+      .eq('conversation_id', job.conversation_id)
+      .maybeSingle(),
+    // Not loadAiConfig: an unreadable key may be why we are here.
+    db
+      .from('ai_configs')
+      .select('handoff_agent_id')
+      .eq('account_id', job.account_id)
+      .maybeSingle(),
+  ]);
+  if (state.error) throw state.error;
+  if (config.error) throw config.error;
+  // A person has the chat already. Unless it was us, in a run cut short
+  // below: the outcome, written first, tells the two apart.
+  if (isHandedOver(conversation) && state.data?.outcome !== 'needs_human') {
+    return end(db, job, 'cancelled');
+  }
+  const { error } = await db.from('ai_lead_states').upsert(
+    {
+      conversation_id: job.conversation_id,
+      account_id: job.account_id,
+      outcome: 'needs_human',
+      handoff_reason: problem,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'conversation_id' }
+  );
+  if (error) throw error;
+  await handOffConversation(db, {
+    conversationId: job.conversation_id,
+    summary: [problem, state.data?.summary].filter(Boolean).join(' '),
+    agentId: config.data?.handoff_agent_id ?? null,
+  });
+  return toEffects(db, job, 'needs_human');
+}
+
+/** Category only: neither provider text nor customer data is stored. */
+function errorCode(err: unknown): string {
+  if (err instanceof LeadSendError) {
+    const { cause, failure } = err;
+    return cause instanceof MetaApiError
+      ? `meta_${cause.code ?? cause.httpStatus}`
+      : `send_${failure}`;
+  }
+  if (err instanceof AiError) return err.code;
+  return (err as { code?: string } | null)?.code ?? 'internal';
+}
+
+// ------------------------------------------------------------
+// Small database steps
+// ------------------------------------------------------------
+interface ConversationRow {
+  contact_id: string | null;
+  assigned_agent_id: string | null;
+  ai_autoreply_disabled: boolean;
+  ai_reply_count: number;
+  ai_handoff_summary: string | null;
+}
+
+async function loadConversation(
+  db: SupabaseClient,
+  conversationId: string
+): Promise<ConversationRow | null> {
+  const { data, error } = await db
+    .from('conversations')
+    .select(
+      'contact_id, assigned_agent_id, ai_autoreply_disabled, ai_reply_count, ai_handoff_summary'
+    )
+    .eq('id', conversationId)
+    .maybeSingle();
+  if (error) throw error;
+  return data as ConversationRow | null;
+}
+
+/** A person owns the chat, or the agent was switched off there. */
+function isHandedOver(conversation: ConversationRow): boolean {
+  return (
+    conversation.ai_autoreply_disabled ||
+    conversation.assigned_agent_id !== null
+  );
+}
+
+async function inActiveFlow(
+  db: SupabaseClient,
+  accountId: string,
+  contactId: string
+): Promise<boolean> {
+  const { data, error } = await db
+    .from('flow_runs')
+    .select('id')
+    .eq('account_id', accountId)
+    .eq('contact_id', contactId)
+    .eq('status', 'active')
+    .limit(1);
+  if (error) throw error;
+  return (data ?? []).length > 0;
+}
+
+async function updateJob(
+  db: SupabaseClient,
+  job: TurnJob,
+  patch: Record<string, unknown>
+): Promise<void> {
+  const { error } = await db
+    .from('ai_turn_jobs')
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq('id', job.job_id);
+  if (error) throw error;
+}
+
+async function end(
+  db: SupabaseClient,
+  job: TurnJob,
+  status: 'done' | 'failed' | 'cancelled',
+  lastError: string | null = null
+): Promise<null> {
+  await updateJob(db, job, { status, reply: null, last_error: lastError });
+  return null;
+}
+
+async function toEffects(
+  db: SupabaseClient,
+  job: TurnJob,
+  outcome: FinalOutcome
+): Next {
+  await updateJob(db, job, {
+    phase: 'effects',
+    attempts: 1,
+    reply: null,
+    outcome,
+    locked_at: new Date().toISOString(),
+  });
+  return {
+    ...job,
+    phase: 'effects',
+    attempts: 1,
+    reply: null,
+    outcome,
+    interrupted: false,
+  };
+}
+
+async function requeue(
+  db: SupabaseClient,
+  job: TurnJob,
+  delayMs: number,
+  lastError: string
+): Next {
+  try {
+    await updateJob(db, job, {
+      status: 'queued',
+      attempts: job.attempts,
+      run_at: new Date(Date.now() + delayMs).toISOString(),
+      last_error: lastError,
+    });
+    return null;
+  } catch (err) {
+    // A newer message already queued its own turn: that one takes over.
+    if ((err as { code?: string }).code === '23505') return closeTurn(db, job);
+    throw err;
+  }
+}

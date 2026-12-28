@@ -10,7 +10,11 @@ const h = vi.hoisted(() => ({
   engineSendText: vi.fn(),
   loadAccountMetaCredentials: vi.fn(),
   sendTypingIndicator: vi.fn(),
+  after: vi.fn(),
+  enqueueLeadTurn: vi.fn(),
+  runDueLeadTurns: vi.fn(),
   state: {
+    triggerTypes: [] as string[],
     conv: null as Record<string, unknown> | null,
     autoResponders: [] as { id: string }[],
     claim: true as boolean,
@@ -21,6 +25,12 @@ const h = vi.hoisted(() => ({
   },
 }))
 
+vi.mock('next/server', () => ({ after: h.after }))
+vi.mock('./lead-agent/queue', () => ({
+  LEAD_TURN_DEBOUNCE_MS: 5000,
+  enqueueLeadTurn: h.enqueueLeadTurn,
+  runDueLeadTurns: h.runDueLeadTurns,
+}))
 vi.mock('./config', () => ({ loadAiConfig: h.loadAiConfig }))
 vi.mock('./context', () => ({ buildConversationContext: h.buildConversationContext }))
 vi.mock('./knowledge', () => ({ retrieveKnowledge: h.retrieveKnowledge }))
@@ -40,7 +50,10 @@ vi.mock('./admin-client', () => ({
         const chain = {
           select: () => chain,
           eq: () => chain,
-          in: () => chain,
+          in: (_column: string, types: string[]) => {
+            h.state.triggerTypes = types
+            return chain
+          },
           limit: () =>
             Promise.resolve({ data: h.state.autoResponders, error: null }),
         }
@@ -134,6 +147,9 @@ beforeEach(() => {
     accessToken: 'tok',
   })
   h.sendTypingIndicator.mockResolvedValue(undefined)
+  h.after.mockReset()
+  h.enqueueLeadTurn.mockReset().mockResolvedValue(undefined)
+  h.runDueLeadTurns.mockReset().mockResolvedValue(1)
 })
 
 describe('dispatchInboundToAiReply — eligibility gates', () => {
@@ -346,5 +362,78 @@ describe('dispatchInboundToAiReply — handoff', () => {
     expect(pause?.isNull).toEqual([])
     expect(assign?.payload).toEqual({ assigned_agent_id: 'agent-7' })
     expect(assign?.isNull).toEqual(['assigned_agent_id'])
+  })
+})
+
+describe('dispatchInboundToAiReply — qualify mode', () => {
+  const lead = { accountId: 'acct-1', conversationId: 'conv-1' }
+
+  beforeEach(() => {
+    h.loadAiConfig.mockResolvedValue(
+      aiConfig({ leadAgent: { criteria: null, qualifiedStageId: null } }),
+    )
+  })
+
+  it('queues a turn, and runs it after the debounce', async () => {
+    vi.useFakeTimers()
+    try {
+      await dispatchInboundToAiReply(ARGS)
+      expect(h.enqueueLeadTurn).toHaveBeenCalledWith(expect.anything(), lead)
+      expect(h.generateReply).not.toHaveBeenCalled()
+
+      const background = h.after.mock.calls[0][0]()
+      await vi.advanceTimersByTimeAsync(4999)
+      expect(h.runDueLeadTurns).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      await background
+      expect(h.runDueLeadTurns).toHaveBeenCalledWith({ conversationId: 'conv-1' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('listens to taps and media too', async () => {
+    await dispatchInboundToAiReply({ ...ARGS, kind: 'tap' })
+    expect(h.state.triggerTypes).toContain('interactive_reply')
+    await dispatchInboundToAiReply({ ...ARGS, kind: 'other' })
+    expect(h.state.triggerTypes).not.toContain('interactive_reply')
+    expect(h.enqueueLeadTurn).toHaveBeenCalledTimes(2)
+  })
+
+  it('still answers past the cap: the agent closes the chat itself', async () => {
+    h.state.conv = { assigned_agent_id: null, ai_autoreply_disabled: false, ai_reply_count: 3 }
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.enqueueLeadTurn).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['a person has the chat', { assigned_agent_id: 'agent-9', ai_autoreply_disabled: false }],
+    ['the agent is paused there', { assigned_agent_id: null, ai_autoreply_disabled: true }],
+  ])('stays out when %s', async (_name, conv) => {
+    h.state.conv = { ...conv, ai_reply_count: 0 }
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.enqueueLeadTurn).not.toHaveBeenCalled()
+  })
+
+  it('stays out when a message automation may answer', async () => {
+    h.state.autoResponders = [{ id: 'auto-1' }]
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.enqueueLeadTurn).not.toHaveBeenCalled()
+  })
+
+  it('never throws, even when the queue is unreachable', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    h.enqueueLeadTurn.mockRejectedValue(new Error('db'))
+    await expect(dispatchInboundToAiReply(ARGS)).resolves.toBeUndefined()
+    expect(h.after).not.toHaveBeenCalled()
+    log.mockRestore()
+  })
+})
+
+describe('dispatchInboundToAiReply — answer mode', () => {
+  it.each(['tap', 'other'] as const)('ignores a message of kind %s', async (kind) => {
+    await dispatchInboundToAiReply({ ...ARGS, kind })
+    expect(h.generateReply).not.toHaveBeenCalled()
+    expect(h.enqueueLeadTurn).not.toHaveBeenCalled()
   })
 })

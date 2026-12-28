@@ -2306,7 +2306,19 @@
       "providerOpenAiCompatible": "OpenAI 호환 API",
       "baseUrl": "기본 URL",
       "baseUrlHint": "OpenAI 호환 API의 기본 URL입니다. 예: https://api.groq.com/openai/v1. /chat/completions 경로는 직접 입력하지 않는 경우 자동으로 추가됩니다.",
-      "missingBaseUrl": "OpenAI 호환 API의 기본 URL을 입력하세요."
+      "missingBaseUrl": "OpenAI 호환 API의 기본 URL을 입력하세요.",
+      "replyMode": "봇의 역할",
+      "modeAnswer": "질문에 답변",
+      "modeAnswerDesc": "지식베이스를 바탕으로 답변하고, 도울 수 없으면 상담원에게 전달합니다.",
+      "modeQualify": "리드 선별",
+      "modeQualifyDesc": "리드와 대화하며 적합한지 파악한 뒤, 요약과 함께 담당자에게 전달합니다.",
+      "qualifyCriteria": "어떤 리드가 적합한가요?",
+      "qualifyCriteriaPlaceholder": "예: 3개월 안에 웹사이트가 필요하고 예산이 100만 원 이상인 소규모 사업체.",
+      "qualifiedStage": "적합한 리드를 추가할 단계",
+      "qualifiedStageDesc": "메모에 요약을 담아 이 단계에 거래를 만듭니다. 이 파이프라인에 이미 진행 중인 거래가 있으면 그 거래를 앞으로 옮깁니다.",
+      "qualifiedStageNone": "거래를 만들지 않음",
+      "maxAutoRepliesQualifyDesc": "마지막 메시지에서 봇이 대화를 마무리하고 담당자에게 전달합니다.",
+      "missingBusinessContext": "먼저 비즈니스를 설명해 주세요. 봇이 리드와 대화하려면 필요합니다."
     },
     "aiKnowledge": {
       "loadFailed": "지식베이스를 불러오지 못했습니다",
@@ -2463,7 +2475,9 @@
     "retry": "다시 시도",
     "emptyTitle": "아직 알림이 없습니다",
     "emptyDesc": "누군가 대화를 배정하거나 새 리드가 도착하면 여기에 알림이 표시됩니다.",
-    "unread": "읽지 않음"
+    "unread": "읽지 않음",
+    "leadQualifiedTitle": "적합한 리드: 이제 담당자 차례입니다",
+    "leadNeedsHumanTitle": "담당자가 필요한 리드가 있습니다"
   },
   "Agents": {
     "title": "AI 에이전트",
@@ -2483,7 +2497,13 @@
       "placeholder": "고객 메시지를 입력하세요…",
       "notConfigured": "아직 에이전트가 설정되지 않았습니다 — 먼저 설정을 완료하세요.",
       "noReply": "답변을 받을 수 없습니다.",
-      "unreachable": "에이전트에 연결할 수 없습니다."
+      "unreachable": "에이전트에 연결할 수 없습니다.",
+      "verdict": "봇이 파악한 내용",
+      "outcomeContinue": "대화 진행 중",
+      "outcomeQualified": "적합",
+      "outcomeNotQualified": "조건에 맞지 않음",
+      "outcomeNeedsHuman": "담당자 필요",
+      "outcomeOptedOut": "연락을 원하지 않음"
     },
     "usage": {
       "title": "토큰 사용량",
@@ -2559,7 +2579,16 @@
   },
   "Handoff": {
     "summary": "🤖 AI 에이전트가 {count, plural, =0 {답변하지 않고} other {#회 답변 후}} 대화를 상담원에게 전달했습니다.",
-    "lastMessage": " 고객의 마지막 메시지: “{message}”"
+    "lastMessage": " 고객의 마지막 메시지: “{message}”",
+    "noteQualified": "적합한 리드",
+    "noteNotQualified": "조건에 맞지 않음",
+    "noteNeedsHuman": "담당자 필요",
+    "noteOptedOut": "연락을 원하지 않음",
+    "reasonLimit": "봇이 메시지를 모두 사용했습니다",
+    "reasonLink": "지식베이스에 없는 자료를 요청했습니다",
+    "aiUnavailable": "⚠️ 여러 번 시도했지만 AI가 응답하지 않았습니다. 마지막 메시지에 아직 답변하지 않았습니다.",
+    "replyNotSent": "⚠️ 이 답변은 전달되지 않았습니다: “{reply}”",
+    "replyUncertain": "⚠️ 이 답변이 전달되지 않았을 수 있습니다. 다시 보내기 전에 확인하세요: “{reply}”"
   },
   "Metadata": {
     "description": "직접 호스팅할 수 있는 WhatsApp용 CRM 템플릿입니다."
@@ -2692,7 +2721,8 @@
       "apiError": "{provider} API 오류 ({status})",
       "embeddingsMalformed": "임베딩 응답 형식이 올바르지 않습니다.",
       "embeddingsMissingIndices": "임베딩 응답에 결과 인덱스가 없습니다.",
-      "embeddingsMissingVector": "임베딩 응답에 벡터가 누락되었습니다."
+      "embeddingsMissingVector": "임베딩 응답에 벡터가 누락되었습니다.",
+      "badDecision": "모델이 예상한 형식으로 응답하지 않았습니다. 다시 시도하거나 더 뛰어난 모델을 선택하세요."
     },
     "tags": {
       "verifyFailed": "연락처 태그 소유권을 확인할 수 없습니다",
@@ -3011,7 +3041,10 @@
         "savedIndexFailed": "저장되었지만 의미 기반 색인에 실패했습니다({message}). 키워드 검색은 계속 작동합니다. 재색인을 사용해 다시 시도하세요.",
         "savedNotIndexed": "저장되었지만 색인에 실패했습니다({message}). 아직 문서를 검색할 수 없습니다. 재색인을 사용해 다시 시도하세요.",
         "savedKeywordOnly": "키워드 검색만으로 저장되었습니다 — 임베딩 키를 복호화할 수 없습니다(ENCRYPTION_KEY를 확인한 후 키를 다시 입력하세요)."
-      }
+      },
+      "replyModeInvalid": "auto_reply_mode는 \"answer\" 또는 \"qualify\"여야 합니다",
+      "stageNotFound": "qualified_stage_id는 이 계정의 파이프라인 단계여야 합니다",
+      "businessContextRequired": "봇이 리드를 선별하기 전에 비즈니스를 설명해 주세요."
     },
     "automations": {
       "copyName": "{name} (복사본)",
@@ -3180,6 +3213,10 @@
   },
   "Push": {
     "leadReceivedTitle": "새 리드 도착",
-    "leadReceivedBody": "wacrm을 열어 새 리드를 확인하세요."
+    "leadReceivedBody": "wacrm을 열어 새 리드를 확인하세요.",
+    "leadQualifiedTitle": "적합한 리드",
+    "leadQualifiedBody": "wacrm을 열어 대화를 이어가세요.",
+    "leadNeedsHumanTitle": "담당자가 필요한 리드",
+    "leadNeedsHumanBody": "wacrm을 열어 답변하세요."
   }
 }

@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
 // Test-only in-memory stand-in for the service-role Supabase client used
-// by the lead intake paths. It implements only the query shapes those
-// paths use and enforces the same database rules as the real schema:
+// by the lead intake and lead agent paths. It implements only the query
+// shapes those paths use and enforces the same database rules as the real
+// schema:
 //   - UNIQUE contacts (account, phone), contact_tags (contact, tag),
 //     lead_intakes (account, external id), and the partial UNIQUE
 //     deals (lead_intake_id) from migration 072;
@@ -22,6 +23,7 @@ const UNIQUE_KEYS: Record<string, string[]> = {
   lead_intakes: ['account_id', 'external_id'],
   deals: ['lead_intake_id'],
   notifications: ['user_id', 'lead_intake_id'],
+  ai_lead_states: ['conversation_id'],
 };
 
 /** Columns whose NULL never collides (partial unique index / NULLS DISTINCT). */
@@ -41,6 +43,8 @@ export class FakeLeadDb {
   beforeInsert: ((table: string) => void | Promise<void>) | null = null;
   /** Remaining injected failures per table (simulated outage). */
   failInserts: Record<string, number> = {};
+  /** Postgres functions, by name: what `rpc()` runs. */
+  functions: Record<string, (args: Row) => unknown> = {};
 
   constructor(seed: { accountId: string; ownerId: string }) {
     this.tables = {
@@ -57,12 +61,23 @@ export class FakeLeadDb {
       meta_lead_ads_configs: [],
       profiles: [],
       notifications: [],
+      conversations: [],
+      flow_runs: [],
+      ai_configs: [],
+      ai_lead_states: [],
+      ai_turn_jobs: [],
+      ai_knowledge_documents: [],
     };
   }
 
   from(table: string) {
     if (!(table in this.tables)) throw new Error(`unexpected table ${table}`);
     return new FakeQuery(this, table);
+  }
+
+  async rpc(name: string, args: Row): Promise<{ data: unknown; error: unknown }> {
+    if (!(name in this.functions)) throw new Error(`unexpected function ${name}`);
+    return { data: this.functions[name](args), error: null };
   }
 
   counts(): Record<string, number> {
@@ -108,7 +123,8 @@ export class FakeLeadDb {
       }
     }
     if (table === 'notifications') {
-      if (!['conversation_assigned', 'lead_received'].includes(String(row.type))) {
+      const types = ['conversation_assigned', 'lead_received', 'lead_qualified', 'lead_needs_human'];
+      if (!types.includes(String(row.type))) {
         return { code: '23514', message: 'notification type not allowed' };
       }
       if (row.lead_intake_id && !this.tables.lead_intakes.some((i) => i.id === row.lead_intake_id)) {
@@ -137,6 +153,9 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
   private filters: ((r: Row) => boolean)[] = [];
   private insertRows: Row[] | null = null;
   private ignoreDuplicates = false;
+  private merge = false;
+  private counting = false;
+  private sort: { column: string; ascending: boolean } | null = null;
   private deleting = false;
   private updateValues: Row | null = null;
   private mode: 'many' | 'single' | 'maybe' = 'many';
@@ -148,11 +167,20 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
     private table: string
   ) {}
 
-  select() {
+  select(_columns?: string, options: { count?: 'exact'; head?: boolean } = {}) {
+    if (options.count) this.counting = true;
     return this;
   }
   eq(column: string, value: unknown) {
     this.filters.push((r) => r[column] === value);
+    return this;
+  }
+  is(column: string, value: null) {
+    this.filters.push((r) => (r[column] ?? null) === value);
+    return this;
+  }
+  gte(column: string, value: string) {
+    this.filters.push((r) => String(r[column]) >= value);
     return this;
   }
   in(column: string, values: unknown[]) {
@@ -163,10 +191,12 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
     this.filters.push((r) => patterns.some((p) => matchesIlike(r[column], p)));
     return this;
   }
-  order() {
+  order(column: string, { ascending = true }: { ascending?: boolean } = {}) {
+    this.sort ??= { column, ascending };
     return this;
   }
-  limit() {
+  limit(count: number) {
+    this.rangeTo = this.rangeFrom + count - 1;
     return this;
   }
   range(from: number, to: number) {
@@ -178,11 +208,11 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
     this.insertRows = Array.isArray(rows) ? rows : [rows];
     return this;
   }
-  /** Only the `ignoreDuplicates` form the tag resolver uses. */
-  upsert(rows: Row | Row[], options: { ignoreDuplicates?: boolean } = {}) {
-    if (!options.ignoreDuplicates) throw new Error('unsupported upsert');
+  /** On a duplicate key: skipped with `ignoreDuplicates`, else merged. */
+  upsert(rows: Row | Row[], options: { onConflict?: string; ignoreDuplicates?: boolean } = {}) {
     this.insertRows = Array.isArray(rows) ? rows : [rows];
-    this.ignoreDuplicates = true;
+    this.ignoreDuplicates = options.ignoreDuplicates === true;
+    this.merge = !this.ignoreDuplicates;
     return this;
   }
   delete() {
@@ -209,7 +239,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
     return this.exec().then(onfulfilled, onrejected);
   }
 
-  private async exec(): Promise<{ data: unknown; error: unknown }> {
+  private async exec(): Promise<{ data: unknown; error: unknown; count?: number }> {
     // Yield once so concurrent requests interleave at every query.
     await Promise.resolve();
     if (this.insertRows) return this.execInsert(this.insertRows);
@@ -226,10 +256,14 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
       this.db.tables[this.table] = table.filter((r) => !removed.includes(r));
       return { data: null, error: null };
     }
-    const rows = this.db.tables[this.table]
-      .filter((r) => this.filters.every((f) => f(r)))
-      .slice(this.rangeFrom, this.rangeTo + 1);
-    return this.shape(rows);
+    const rows = this.db.tables[this.table].filter((r) => this.filters.every((f) => f(r)));
+    if (this.counting) return { data: null, error: null, count: rows.length };
+    if (this.sort) {
+      const { column, ascending } = this.sort;
+      const key = (r: Row) => String(r[column] ?? '');
+      rows.sort((a, b) => key(a).localeCompare(key(b)) * (ascending ? 1 : -1));
+    }
+    return this.shape(rows.slice(this.rangeFrom, this.rangeTo + 1));
   }
 
   private async execInsert(rows: Row[]) {
@@ -243,6 +277,12 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
     for (const row of rows) {
       const error = this.db.check(this.table, row);
       if (error && this.ignoreDuplicates && error.code === '23505') continue;
+      if (error && this.merge && error.code === '23505') {
+        const keys = UNIQUE_KEYS[this.table];
+        const existing = this.db.tables[this.table].find((e) => keys.every((k) => e[k] === row[k]));
+        Object.assign(existing!, row);
+        continue;
+      }
       if (error) return { data: null, error };
       accepted.push(row);
     }

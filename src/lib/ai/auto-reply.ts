@@ -1,10 +1,16 @@
+import { after } from 'next/server'
 import { supabaseAdmin } from './admin-client'
 import { loadAiConfig } from './config'
 import { buildConversationContext } from './context'
 import { retrieveKnowledge } from './knowledge'
 import { generateReply } from './generate'
 import { buildSystemPrompt } from './defaults'
-import { buildHandoffSummary } from './handoff'
+import { buildHandoffSummary, handOffConversation } from './handoff'
+import {
+  enqueueLeadTurn,
+  LEAD_TURN_DEBOUNCE_MS,
+  runDueLeadTurns,
+} from './lead-agent/queue'
 import { logAiUsage } from './usage'
 import { latestUserMessage } from './query'
 import {
@@ -26,6 +32,10 @@ interface DispatchArgs {
    *  a typing indicator (which also marks it read) is shown while the
    *  reply is generated. Optional so older callers keep working. */
   inboundMessageId?: string
+  /** `tap` is a button or list reply; `other` carries no text at all
+   *  (media without a caption, a message Meta could not hand over).
+   *  `answer` mode only handles `text`, the default. */
+  kind?: 'text' | 'tap' | 'other'
 }
 
 /**
@@ -36,11 +46,15 @@ interface DispatchArgs {
  * runner's contract: it owns its try/catch and NEVER throws — a failing
  * or slow LLM call must not affect the webhook's 200 to Meta.
  *
+ * In `qualify` mode the reply is not written here: a turn is queued for the
+ * lead agent (see `lead-agent/queue.ts`) and run a few seconds later.
+ *
  * Eligibility gates (any → silent no-op):
  *   - AI off / auto-reply disabled for the account
  *   - a human agent is assigned (they own the thread)
  *   - auto-reply was disabled for this conversation (prior handoff)
- *   - the per-conversation reply cap is reached
+ *   - the per-conversation reply cap is reached (in `qualify` mode the
+ *     agent closes the conversation itself instead of going silent)
  *   - there's nothing to reply to
  *
  * The 24h WhatsApp session window is inherently open here — we're
@@ -56,6 +70,7 @@ export async function dispatchInboundToAiReply(
     contactId,
     configOwnerUserId,
     inboundMessageId,
+    kind = 'text',
   } = args
 
   try {
@@ -63,6 +78,7 @@ export async function dispatchInboundToAiReply(
 
     const config = await loadAiConfig(db, accountId)
     if (!config || !config.autoReplyEnabled) return
+    if (!config.leadAgent && kind !== 'text') return
 
     // Deterministic, user-configured responders win over the LLM — the
     // caller already excludes messages a Flow consumed. Message-level
@@ -77,7 +93,11 @@ export async function dispatchInboundToAiReply(
       .select('id')
       .eq('account_id', accountId)
       .eq('is_active', true)
-      .in('trigger_type', ['new_message_received', 'keyword_match'])
+      .in('trigger_type', [
+        'new_message_received',
+        'keyword_match',
+        ...(kind === 'tap' ? ['interactive_reply'] : []),
+      ])
       .limit(1)
     if (autoResponders && autoResponders.length > 0) return
 
@@ -89,6 +109,20 @@ export async function dispatchInboundToAiReply(
     if (convErr || !conv) return
     if (conv.assigned_agent_id) return // a human owns this thread
     if (conv.ai_autoreply_disabled) return // handed off / turned off here
+
+    if (config.leadAgent) {
+      await enqueueLeadTurn(db, { accountId, conversationId })
+      // Not awaited: the caller still has the public webhook to deliver.
+      // If the process dies meanwhile, `/api/ai/cron` runs the turn.
+      after(async () => {
+        await new Promise((resolve) => setTimeout(resolve, LEAD_TURN_DEBOUNCE_MS))
+        await runDueLeadTurns({ conversationId }).catch((err) =>
+          console.error('[lead agent] turns not run:', err),
+        )
+      })
+      return
+    }
+
     // Cheap early-out; the authoritative cap check is the atomic claim
     // below (this read can race a concurrent inbound).
     if (conv.ai_reply_count >= config.autoReplyMaxPerConversation) return
@@ -158,29 +192,16 @@ export async function dispatchInboundToAiReply(
 
     if (handoff || !text) {
       // The model can't (or shouldn't) answer — stop auto-replying on
-      // this thread and hand it to a human. We (a) pause the bot here
-      // (sticky until re-enabled), (b) route the conversation to the
-      // configured handoff agent — null leaves it in the shared queue —
-      // and (c) leave a short internal note so whoever picks it up has
-      // context. Assigning fires the `on_conversation_assigned` trigger,
-      // which notifies the agent.
-      const summary = buildHandoffSummary({
-        messages,
-        replyCount: conv.ai_reply_count ?? 0,
+      // this thread and hand it to a human, with a short internal note so
+      // whoever picks it up has context.
+      await handOffConversation(db, {
+        conversationId,
+        summary: buildHandoffSummary({
+          messages,
+          replyCount: conv.ai_reply_count ?? 0,
+        }),
+        agentId: config.handoffAgentId,
       })
-      await db
-        .from('conversations')
-        .update({ ai_autoreply_disabled: true, ai_handoff_summary: summary })
-        .eq('id', conversationId)
-      // Only set the assignee when a target is configured AND the thread
-      // isn't already owned — never stomp an existing human assignment.
-      if (config.handoffAgentId) {
-        await db
-          .from('conversations')
-          .update({ assigned_agent_id: config.handoffAgentId })
-          .eq('id', conversationId)
-          .is('assigned_agent_id', null)
-      }
       return
     }
 

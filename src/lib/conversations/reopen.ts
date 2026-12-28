@@ -12,34 +12,27 @@ import type { SupabaseClient } from '@supabase/supabase-js'
  * reply. (Automation dispatch is unaffected either way: it keys on
  * account + trigger + contact, never conversation status.)
  *
- * Lives here rather than inline in the webhook so it can be tested
- * without standing up the whole route, and so any future inbound path
- * gets the same behaviour for free.
+ * Call it once the message is stored. Lives here rather than inline in the
+ * webhook so it can be tested without standing up the whole route, and so
+ * any future inbound path gets the same behaviour for free.
  */
 export async function reopenClosedConversation(
   db: SupabaseClient,
-  conversation: { id: string; status?: string | null },
-): Promise<boolean> {
-  // Nothing to do for open/pending threads, which is the common case —
-  // skipping the round trip keeps inbound processing as cheap as it was.
-  if (conversation.status !== 'closed') return false
-
+  conversationId: string,
+): Promise<void> {
   const { error } = await db
     .from('conversations')
     .update({ status: 'open', updated_at: new Date().toISOString() })
-    .eq('id', conversation.id)
-    // Re-checked in SQL, not just in the `if` above: the caller's row was
-    // read earlier in the request, so two concurrent inbound deliveries
-    // both holding a stale `status: 'closed'` must not be able to write
-    // 'open' back over an agent who re-closed the thread in between.
+    .eq('id', conversationId)
+    // Decided on the row as it is now, not on the copy the webhook read
+    // before downloading the message's media: the AI lead agent closes a
+    // chat seconds after the lead's last word, right when one more message
+    // may be on its way in.
     .eq('status', 'closed')
 
   if (error) {
     // Best-effort, same as the conversation update this follows: a failed
     // re-open must not abort inbound processing (and make Meta redeliver).
     console.error('Error re-opening conversation:', error)
-    return false
   }
-
-  return true
 }

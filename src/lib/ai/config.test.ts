@@ -51,3 +51,26 @@ describe('loadAiConfig requireActive', () => {
     ).toBeNull()
   })
 })
+
+describe('loadAiConfig lead agent', () => {
+  it('is absent while the bot only answers', async () => {
+    const row = { ...ROW, is_active: true, auto_reply_mode: 'answer', qualify_criteria: 'old' }
+    const config = await loadAiConfig(dbReturning(row), 'acct')
+    expect(config).not.toHaveProperty('leadAgent')
+  })
+
+  it('carries the criteria and the stage in qualify mode', async () => {
+    const row = {
+      ...ROW,
+      is_active: true,
+      auto_reply_mode: 'qualify',
+      qualify_criteria: 'Budget over 1000',
+      qualified_stage_id: 'stage-1',
+    }
+    const config = await loadAiConfig(dbReturning(row), 'acct')
+    expect(config!.leadAgent).toEqual({
+      criteria: 'Budget over 1000',
+      qualifiedStageId: 'stage-1',
+    })
+  })
+})

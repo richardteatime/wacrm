@@ -2306,7 +2306,19 @@
       "providerOpenAiCompatible": "API compatible con OpenAI",
       "baseUrl": "URL base",
       "baseUrlHint": "URL base de la API compatible con OpenAI, por ejemplo https://api.groq.com/openai/v1. /chat/completions se añade automáticamente, salvo que incluyas esa ruta.",
-      "missingBaseUrl": "Introduce la URL base de la API compatible con OpenAI."
+      "missingBaseUrl": "Introduce la URL base de la API compatible con OpenAI.",
+      "replyMode": "Qué hace el bot",
+      "modeAnswer": "Responde preguntas",
+      "modeAnswerDesc": "Responde con tu base de conocimiento y deriva la conversación cuando no puede ayudar.",
+      "modeQualify": "Califica leads",
+      "modeQualifyDesc": "Conversa con cada lead, averigua si encaja y lo pasa a una persona con un resumen.",
+      "qualifyCriteria": "¿Cuándo encaja un lead?",
+      "qualifyCriteriaPlaceholder": "p. ej. Pequeñas empresas que quieren un sitio web en tres meses y pueden gastar al menos 1.000 €.",
+      "qualifiedStage": "Añadir los leads calificados a",
+      "qualifiedStageDesc": "Crea aquí el negocio con el resumen en las notas. Si el lead ya tiene uno abierto en este pipeline, lo hace avanzar.",
+      "qualifiedStageNone": "No crear negocios",
+      "maxAutoRepliesQualifyDesc": "Con su último mensaje, el bot cierra el chat y lo pasa a una persona.",
+      "missingBusinessContext": "Primero describe tu negocio: el bot lo necesita para conversar con los leads."
     },
     "aiKnowledge": {
       "loadFailed": "Error al cargar la base de conocimiento",
@@ -2463,7 +2475,9 @@
     "retry": "Reintentar",
     "emptyTitle": "Aún no hay notificaciones",
     "emptyDesc": "Verás una alerta aquí cuando alguien te asigne una conversación o llegue un nuevo lead.",
-    "unread": "Sin leer"
+    "unread": "Sin leer",
+    "leadQualifiedTitle": "Lead calificado: te toca a ti",
+    "leadNeedsHumanTitle": "Un lead necesita una persona"
   },
   "Agents": {
     "title": "Agentes de IA",
@@ -2483,7 +2497,13 @@
       "placeholder": "Escribe un mensaje de cliente…",
       "notConfigured": "Aún no hay un agente configurado; completa primero la Configuración.",
       "noReply": "No se pudo obtener una respuesta.",
-      "unreachable": "No se pudo conectar con el agente."
+      "unreachable": "No se pudo conectar con el agente.",
+      "verdict": "Lo que ha entendido el bot",
+      "outcomeContinue": "Sigue conversando",
+      "outcomeQualified": "Calificado",
+      "outcomeNotQualified": "No encaja",
+      "outcomeNeedsHuman": "Necesita una persona",
+      "outcomeOptedOut": "No quiere que lo contacten"
     },
     "usage": {
       "title": "Uso de tokens",
@@ -2559,7 +2579,16 @@
   },
   "Handoff": {
     "summary": "🤖 El agente de IA transfirió la conversación {count, plural, =0 {sin responder} =1 {después de # respuesta} other {después de # respuestas}}.",
-    "lastMessage": " Último mensaje del cliente: “{message}”"
+    "lastMessage": " Último mensaje del cliente: “{message}”",
+    "noteQualified": "Lead calificado",
+    "noteNotQualified": "No encaja",
+    "noteNeedsHuman": "Necesita una persona",
+    "noteOptedOut": "No quiere que lo contacten",
+    "reasonLimit": "el bot usó todos sus mensajes",
+    "reasonLink": "pidió algo que no está en la base de conocimiento",
+    "aiUnavailable": "⚠️ La IA no respondió tras varios intentos: el último mensaje sigue sin respuesta.",
+    "replyNotSent": "⚠️ Esta respuesta no se entregó: “{reply}”",
+    "replyUncertain": "⚠️ Es posible que esta respuesta no se haya entregado. Compruébalo antes de volver a escribirla: “{reply}”"
   },
   "Metadata": {
     "description": "Plantilla de CRM para WhatsApp que puedes alojar tú mismo."
@@ -2692,7 +2721,8 @@
       "apiError": "Error de la API de {provider} ({status})",
       "embeddingsMalformed": "La respuesta de embeddings tenía un formato incorrecto.",
       "embeddingsMissingIndices": "A la respuesta de embeddings le faltaban los índices de resultados.",
-      "embeddingsMissingVector": "A la respuesta de embeddings le falta un vector."
+      "embeddingsMissingVector": "A la respuesta de embeddings le falta un vector.",
+      "badDecision": "El modelo no respondió en el formato esperado. Inténtalo de nuevo o elige un modelo más capaz."
     },
     "tags": {
       "verifyFailed": "No se pudo verificar la propiedad del contacto y la etiqueta",
@@ -3011,7 +3041,10 @@
         "savedIndexFailed": "Guardado, pero la indexación semántica falló ({message}). La búsqueda por palabras clave sigue funcionando; usa Reindexar para reintentar.",
         "savedNotIndexed": "Guardado, pero la indexación falló ({message}). El documento aún no aparece en las búsquedas; usa Reindexar para reintentar.",
         "savedKeywordOnly": "Guardado solo con búsqueda por palabras clave: no se pudo descifrar tu clave de embeddings (revisa ENCRYPTION_KEY y vuelve a ingresar la clave)."
-      }
+      },
+      "replyModeInvalid": "auto_reply_mode debe ser \"answer\" o \"qualify\"",
+      "stageNotFound": "qualified_stage_id debe ser una etapa de pipeline de esta cuenta",
+      "businessContextRequired": "Describe tu negocio antes de dejar que el bot califique leads."
     },
     "automations": {
       "copyName": "{name} (Copia)",
@@ -3180,6 +3213,10 @@
   },
   "Push": {
     "leadReceivedTitle": "Nuevo lead recibido",
-    "leadReceivedBody": "Abre wacrm para ver el nuevo lead."
+    "leadReceivedBody": "Abre wacrm para ver el nuevo lead.",
+    "leadQualifiedTitle": "Lead calificado",
+    "leadQualifiedBody": "Abre wacrm para continuar el chat.",
+    "leadNeedsHumanTitle": "Un lead necesita una persona",
+    "leadNeedsHumanBody": "Abre wacrm para responder."
   }
 }

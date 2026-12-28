@@ -1,0 +1,80 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const h = vi.hoisted(() => ({
+  loadAiConfig: vi.fn(),
+  generateReply: vi.fn(),
+  decideLeadTurn: vi.fn(),
+}))
+vi.mock('@/lib/auth/account', () => ({
+  requireRole: async () => ({ supabase: {}, accountId: 'acc-1', userId: 'user-1' }),
+  toErrorResponse: () => new Response(null, { status: 500 }),
+}))
+vi.mock('@/lib/ai/config', () => ({ loadAiConfig: h.loadAiConfig }))
+vi.mock('@/lib/ai/knowledge', () => ({ retrieveKnowledge: async () => [] }))
+vi.mock('@/lib/ai/generate', () => ({ generateReply: h.generateReply }))
+vi.mock('@/lib/ai/lead-agent/context', () => ({
+  loadLeadKnowledge: async () => ({ excerpts: [], documents: [] }),
+}))
+vi.mock('@/lib/ai/lead-agent/turn', () => ({ decideLeadTurn: h.decideLeadTurn }))
+
+import { POST } from './route'
+import { __resetRateLimitForTests } from '@/lib/rate-limit'
+
+/** A chat of `n` messages that starts and ends on the customer. */
+const chat = (n: number) =>
+  Array.from({ length: n }, (_, i) => ({
+    role: i % 2 ? 'assistant' : 'user',
+    content: `m${i}`,
+  }))
+const post = async (messages: unknown) => {
+  const res = await POST(
+    new Request('http://t/api/ai/playground', {
+      method: 'POST',
+      body: JSON.stringify({ messages }),
+    }),
+  )
+  return { status: res.status, body: await res.json() }
+}
+
+beforeEach(() => {
+  __resetRateLimitForTests()
+  h.loadAiConfig.mockReset().mockResolvedValue({ systemPrompt: 'Acme' })
+  h.generateReply.mockReset().mockResolvedValue({ text: 'Hi', handoff: true })
+  h.decideLeadTurn.mockReset().mockResolvedValue({
+    reply: 'Hai già un sito?',
+    outcome: 'continue',
+    handoff_reason: '',
+    summary: 'Vuole un sito.',
+    profile: {},
+  })
+})
+
+describe('POST /api/ai/playground', () => {
+  it('answers like the plain bot by default', async () => {
+    await expect(post(chat(41))).resolves.toEqual({
+      status: 200,
+      body: { reply: 'Hi', handoff: true },
+    })
+    expect(h.generateReply.mock.calls[0][0].messages).toHaveLength(20)
+    expect(h.decideLeadTurn).not.toHaveBeenCalled()
+  })
+
+  it('answers like the lead agent in qualify mode, and shows what it made of the lead', async () => {
+    h.loadAiConfig.mockResolvedValue({ leadAgent: { criteria: null, qualifiedStageId: null } })
+    await expect(post(chat(41))).resolves.toEqual({
+      status: 200,
+      body: {
+        reply: 'Hai già un sito?',
+        handoff: false,
+        lead: { outcome: 'continue', reason: '', summary: 'Vuole un sito.' },
+      },
+    })
+    const turn = h.decideLeadTurn.mock.calls[0][0]
+    expect(turn.messages).toHaveLength(41)
+    expect(turn.repliesSent).toBe(20)
+  })
+
+  it('needs at least one message', async () => {
+    expect((await post([])).status).toBe(400)
+  })
+})

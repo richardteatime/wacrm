@@ -133,3 +133,7 @@ app reads it from a header your proxy sets. Choose that header with
   deployment, sending the shared secret in the `x-cron-secret` header
   (`AUTOMATION_CRON_SECRET`, see `.env.example`). Both return
   503 until that variable is set.
+- If the AI replies in **Qualify leads** mode, also call
+  `GET /api/ai/cron` every minute with the same header. New messages are
+  answered without it; it is what retries a turn after the AI provider
+  was unreachable, or after the container restarted halfway through one.
