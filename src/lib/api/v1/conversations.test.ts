@@ -51,4 +51,9 @@ describe('serializeMessage', () => {
     const agent = { ...inbound, sender_type: 'agent' } as unknown as Message;
     expect(serializeMessage(agent).direction).toBe('outbound');
   });
+
+  it('has no text for a voice note nobody could transcribe', () => {
+    const voice = { content_type: 'audio', content_text: '' } as Message;
+    expect(serializeMessage(voice).content_text).toBeNull();
+  });
 });

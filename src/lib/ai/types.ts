@@ -27,10 +27,14 @@ export interface AiConfig {
    *  agent's `auth.users.id`, or null to leave it unassigned (drop into
    *  the shared queue). */
   handoffAgentId: string | null
-  /** Optional OpenAI-compatible key for embeddings. When set, the
+  /** Optional OpenAI key for embeddings. When set, the
    *  knowledge base is embedded and semantic retrieval turns on; when
-   *  null, retrieval falls back to lexical full-text search. */
+   *  null, retrieval falls back to lexical full-text search. Voice notes
+   *  are transcribed with it when the chat provider is not OpenAI. */
   embeddingsApiKey: string | null
+  /** Speech-to-text model for voice notes; absent when they are not
+   *  transcribed. */
+  transcriptionModel?: string | null
   /** Set when auto-reply runs in `qualify` mode (see `lead-agent/`);
    *  absent in the default `answer` mode. */
   leadAgent?: LeadAgentConfig

@@ -26,7 +26,7 @@ export function isBlockedDestinationError(err: unknown): boolean {
 export interface PinnedFetchInit {
   method?: string
   headers?: Record<string, string>
-  body?: string
+  body?: string | Uint8Array
   redirect: 'manual'
   signal?: AbortSignal
 }

@@ -8,6 +8,8 @@ import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit
 import { encrypt, decrypt } from '@/lib/whatsapp/encryption'
 import { validateAiCredentials } from '@/lib/ai/validate'
 import { embedTexts } from '@/lib/ai/embeddings'
+import { transcriptionService } from '@/lib/ai/defaults'
+import { silence, transcribe } from '@/lib/ai/transcription'
 import { AiError, type AiProvider } from '@/lib/ai/types'
 import { normalizeOpenAiCompatibleBaseUrl } from '@/lib/ai/providers/openai-compatible'
 import { canReuseStoredAiKey } from '@/lib/ai/stored-key'
@@ -36,7 +38,7 @@ export async function GET() {
       // `api_key` is selected only to derive `has_key` — it is stripped
       // out below and never returned to the client.
       .select(
-        'provider, model, base_url, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, auto_reply_mode, qualify_criteria, qualified_stage_id, followup_steps, api_key, embeddings_api_key',
+        'provider, model, base_url, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, auto_reply_mode, qualify_criteria, qualified_stage_id, followup_steps, transcription_model, api_key, embeddings_api_key',
       )
       .eq('account_id', accountId)
       .maybeSingle()
@@ -175,7 +177,7 @@ export async function POST(request: Request) {
     // Reuse the stored key when the form didn't send a fresh one.
     const { data: existing } = await supabase
       .from('ai_configs')
-      .select('id, provider, model, base_url, api_key')
+      .select('id, provider, model, base_url, api_key, embeddings_api_key, transcription_model')
       .eq('account_id', accountId)
       .maybeSingle()
 
@@ -261,6 +263,48 @@ export async function POST(request: Request) {
       }
     }
 
+    // Voice notes: a model name turns the transcription on, null turns it
+    // off, absent leaves it as it is.
+    const transcriptionModel =
+      'transcription_model' in body
+        ? (typeof body.transcription_model === 'string' && body.transcription_model.trim()) || null
+        : (existing?.transcription_model ?? null)
+    if (transcriptionModel) {
+      let openAiKey: string | null = rawEmbeddingsKey || null
+      if (!rawEmbeddingsKey && !clearEmbeddingsKey && existing?.embeddings_api_key) {
+        try {
+          openAiKey = decrypt(existing.embeddings_api_key)
+        } catch {
+          // Unreadable is the same as missing: `loadAiConfig` does so too.
+        }
+      }
+      if (!transcriptionService(provider, Boolean(openAiKey))) {
+        return bad(t('ai.transcriptionNeedsKey'))
+      }
+      const changed =
+        credentialsChanged ||
+        transcriptionModel !== existing?.transcription_model ||
+        rawEmbeddingsKey !== '' ||
+        clearEmbeddingsKey
+      if (changed) {
+        try {
+          await transcribe(
+            { provider, baseUrl, apiKey: apiKeyPlain, embeddingsApiKey: openAiKey, transcriptionModel },
+            silence(),
+          )
+        } catch (err) {
+          if (err instanceof AiError) {
+            return NextResponse.json(
+              { error: t('ai.transcriptionError', { message: err.message }), code: err.code },
+              { status: 400 },
+            )
+          }
+          console.error('[ai/config POST] transcription validation error:', err)
+          return bad(t('ai.validateTranscriptionFailed'))
+        }
+      }
+    }
+
     const encryptedKey = rawKey ? encrypt(rawKey) : null
     const shared: Record<string, unknown> = {
       provider,
@@ -270,6 +314,7 @@ export async function POST(request: Request) {
       is_active: isActive,
       auto_reply_enabled: autoReplyEnabled,
       auto_reply_max_per_conversation: maxPer,
+      transcription_model: transcriptionModel,
       ...leadAgent,
     }
     // Only touch the handoff target when the form actually sent the field,

@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   applyMessageStatus: vi.fn(),
   applyInboundOptOut: vi.fn(),
   applyMarketingPreference: vi.fn(),
+  transcribeVoiceNote: vi.fn(),
   state: {
     // Result the message upsert's .select() resolves to. A genuine insert
     // returns the row; a replayed delivery conflicts and returns [].
@@ -274,6 +275,9 @@ vi.mock('@/lib/whatsapp/meta-api', () => ({
   getMediaUrl: vi.fn(),
   downloadMedia: vi.fn(),
 }))
+vi.mock('@/lib/whatsapp/voice-note', () => ({
+  transcribeVoiceNote: h.transcribeVoiceNote,
+}))
 vi.mock('@/lib/contacts/dedupe', () => ({
   findExistingContact: vi.fn(async () => ({
     id: 'contact-1',
@@ -431,6 +435,7 @@ beforeEach(() => {
   h.dispatchWebhookEvent.mockResolvedValue(undefined)
   h.applyMessageStatus.mockResolvedValue([])
   h.applyInboundOptOut.mockResolvedValue(false)
+  h.transcribeVoiceNote.mockResolvedValue(null)
   h.runAutomationsForTrigger.mockImplementation(() => {
     h.state.automationStarted++
     return new Promise<void>((resolve) => {
@@ -609,6 +614,59 @@ describe('inbound webhook: what the AI is told about a message', () => {
     await expect(
       kindOf({ ...image, image: { id: '1234567890123456', mime_type: 'image/jpeg' } }),
     ).resolves.toBe('other')
+  })
+})
+
+describe('inbound webhook: voice notes', () => {
+  const VOICE = {
+    id: 'wamid.VOICE1',
+    from: '15551230000',
+    timestamp: '1700000000',
+    type: 'audio',
+    audio: { id: '7712345678901234', mime_type: 'audio/ogg; codecs=opus', voice: true },
+  }
+
+  it('reaches everything that reads messages as what was said', async () => {
+    h.transcribeVoiceNote.mockImplementation(async () => {
+      // In the inbox already, whatever the transcription does.
+      expect(h.state.upsertCalls[0].row).toMatchObject({ content_type: 'audio', content_text: null })
+      expect(h.state.rpcCalls.map((c) => c.name)).toContain('bump_conversation_on_inbound')
+      expect(h.applyInboundOptOut).not.toHaveBeenCalled()
+      return 'Vorrei un sito'
+    })
+
+    await runWebhook(VOICE)
+
+    expect(h.transcribeVoiceNote).toHaveBeenCalledWith(expect.anything(), {
+      accountId: 'acc-1',
+      conversationId: 'conv-1',
+      messageId: 'msg-1',
+      mediaId: '7712345678901234',
+      accessToken: 'plain-token',
+    })
+    expect(h.applyInboundOptOut.mock.calls[0][1].text).toBe('Vorrei un sito')
+    expect(h.dispatchInboundToFlows.mock.calls[0][0].message.text).toBe('Vorrei un sito')
+    expect(h.runAutomationsForTrigger.mock.calls[0][0].context.message_text).toBe('Vorrei un sito')
+    expect(h.dispatchInboundToAiReply.mock.calls[0][0].kind).toBe('text')
+    expect(h.dispatchWebhookEvent.mock.lastCall![3]).toMatchObject({
+      content_type: 'audio',
+      text: 'Vorrei un sito',
+    })
+  })
+
+  it('stays a recording when there is no transcription', async () => {
+    await runWebhook(VOICE)
+    expect(h.applyInboundOptOut.mock.calls[0][1].text).toBe('')
+    expect(h.dispatchInboundToAiReply.mock.calls[0][0].kind).toBe('other')
+    expect(h.dispatchWebhookEvent.mock.lastCall![3]).toMatchObject({ text: null })
+  })
+
+  it('is transcribed once, and nothing else is', async () => {
+    await runWebhook()
+    h.state.afterCallbacks = []
+    h.state.messageUpsertResult = []
+    await runWebhook(VOICE)
+    expect(h.transcribeVoiceNote).not.toHaveBeenCalled()
   })
 })
 

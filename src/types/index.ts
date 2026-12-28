@@ -256,6 +256,7 @@ export interface Message {
   sender_type: SenderType;
   sender_id?: string;
   content_type: ContentType;
+  /** On a customer's `audio`, what they say (see migration 082). */
   content_text?: string;
   media_url?: string;
   /**

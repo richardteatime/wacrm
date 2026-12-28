@@ -67,6 +67,9 @@ the better pick: [wacrm vs Kommo](https://wacrm.tech/blog/wacrm-vs-kommo?utm_sou
   auto-reply bot with a per-conversation cap and clean human handoff.
   It can also **qualify leads**: it talks with each one, judges the fit
   against your criteria and opens the deal with a summary.
+  **Voice notes** can be transcribed under the player, so agents read
+  them and the bot answers them (OpenAI, or a compatible provider with
+  an audio endpoint).
   Add a **knowledge base** (FAQs, policies, product docs) and it
   answers from your own content — hybrid retrieval (Postgres full-text,
   or semantic pgvector when an embeddings key is set).

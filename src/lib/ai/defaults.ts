@@ -16,6 +16,22 @@ export const AI_PROVIDER_DEFAULT_MODEL: Record<AiProvider, string> = {
   openai_compatible: 'model-id',
 }
 
+/** OpenAI's model for recorded speech, as of December 2026. */
+export const TRANSCRIPTION_DEFAULT_MODEL = 'gpt-transcribe'
+
+/**
+ * Who turns voice notes into text with the keys an account gave us.
+ * Anthropic takes no audio: there it needs the extra OpenAI key. A
+ * compatible provider may not do it either, which only a try can tell.
+ */
+export function transcriptionService(
+  provider: AiProvider,
+  hasOpenAiKey: boolean,
+): 'openai' | 'openai_compatible' | null {
+  if (provider === 'openai' || hasOpenAiKey) return 'openai'
+  return provider === 'openai_compatible' ? provider : null
+}
+
 /**
  * Sentinel the model is instructed to emit (in auto-reply mode) when it
  * can't confidently help and a human should take over. Parsed and

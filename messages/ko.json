@@ -460,7 +460,8 @@
       "downloadFailed": "첨부파일을 다운로드할 수 없습니다",
       "viewImage": "이미지 보기",
       "expandVideo": "동영상 확대",
-      "imageAlt": "공유된 이미지"
+      "imageAlt": "공유된 이미지",
+      "transcription": "자동 변환된 텍스트"
     },
     "mediaViewer": {
       "counter": "{total}개 중 {index}번째",
@@ -2287,7 +2288,7 @@
       "testNetworkError": "공급자에 연결할 수 없습니다.",
       "embeddingsKey": "임베딩 키",
       "optionalSemanticSearch": "(선택 — 의미 기반 지식베이스 검색을 활성화합니다)",
-      "embeddingsHint": "지식베이스를 임베딩하는 데만 사용되는 OpenAI 키입니다(text-embedding-3-small){sameKeyText}. 비워두면 키워드 검색을 사용합니다. 비우면 의미 기반 검색이 꺼집니다.",
+      "embeddingsHint": "지식베이스를 임베딩하고(text-embedding-3-small){sameKeyText}, 제공업체가 OpenAI가 아닐 때 음성 메시지를 텍스트로 변환하는 OpenAI 키입니다. 비워두면 키워드 검색을 사용합니다. 비우면 의미 기반 검색이 꺼집니다.",
       "sameKeyText": " — 위와 동일한 키를 사용할 수 있습니다",
       "behaviour": "동작 방식",
       "behaviourDesc": "비즈니스에 대해 어시스턴트에게 알려주세요 — 제품, 어조, 약속해도 되는 것과 안 되는 것. 이 맥락은 초안 작성과 자동 응답 모두에 반영됩니다.",
@@ -2339,7 +2340,15 @@
         "template": "템플릿",
         "choose": "템플릿 선택",
         "notApproved": "Meta가 이 템플릿을 승인하지 않았거나 템플릿이 더 이상 없습니다. 이 후속 메시지는 발송되지 않습니다."
-      }
+      },
+      "transcribe": "음성 메시지를 텍스트로 변환",
+      "transcribeDesc": "고객이 말한 내용이 음성 메시지 아래에 텍스트로 표시됩니다. 어시스턴트는 다른 메시지와 똑같이 답변합니다.",
+      "transcriptionModel": "음성 변환 모델",
+      "transcriptionByOpenAi": "음성 메시지는 회원님의 API 키로 OpenAI에 전송됩니다.",
+      "transcriptionByExtraKey": "음성 메시지는 위의 임베딩 키로 OpenAI에 전송됩니다.",
+      "transcriptionByProvider": "음성 메시지는 회원님의 API 키로 제공업체에 전송됩니다. 모든 제공업체가 음성 변환을 지원하지는 않으므로 저장할 때 확인합니다.",
+      "transcriptionNeedsKey": "Anthropic은 음성을 지원하지 않습니다. 위의 임베딩 키에 OpenAI 키를 추가하세요.",
+      "missingTranscriptionModel": "음성 변환 모델을 입력하세요."
     },
     "aiKnowledge": {
       "loadFailed": "지식베이스를 불러오지 못했습니다",
@@ -3128,7 +3137,10 @@
       "followUpTemplate": "후속 메시지 {n}: 템플릿을 선택하세요.",
       "followUpVariable": "후속 메시지 {n}: {variable}에 들어갈 내용을 입력하세요.",
       "followUpProblem": "후속 메시지 {n}: 이 템플릿은 자동으로 보낼 수 없습니다. {message}",
-      "followUpRepeated": "후속 메시지 {n}: 다른 후속 메시지에서 이미 이 템플릿을 사용합니다. 같은 템플릿은 두 번 보내지 않습니다."
+      "followUpRepeated": "후속 메시지 {n}: 다른 후속 메시지에서 이미 이 템플릿을 사용합니다. 같은 템플릿은 두 번 보내지 않습니다.",
+      "transcriptionNeedsKey": "Anthropic은 음성을 지원하지 않습니다. 음성 메시지를 변환하려면 임베딩 키에 OpenAI 키를 추가하세요.",
+      "transcriptionError": "음성 메시지: {message}",
+      "validateTranscriptionFailed": "음성 변환 모델을 확인할 수 없습니다."
     },
     "automations": {
       "copyName": "{name} (복사본)",

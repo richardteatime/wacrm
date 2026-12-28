@@ -249,8 +249,9 @@ to another account.
 List a conversation's messages, newest first. Scope: `messages:read`.
 Paginated. Each message includes its `direction` (`inbound` /
 `outbound`), `status` (delivery state), `whatsapp_message_id`, and
-`content_*`. The conversation is verified to belong to your account
-first (`404` otherwise).
+`content_*`. On inbound audio `content_text` is the transcription, or
+`null` without one. The conversation is verified to belong to your
+account first (`404` otherwise).
 
 Attachments stored by wacrm have a `media_url` of the form
 `/api/media/<bucket>/<path>`, relative to your deployment. The storage
@@ -380,6 +381,8 @@ delivery uuid you can dedupe on, and `data` varies by `event`:
 ```jsonc
 // message.received
 { "conversation_id": "…", "contact_id": "…", "whatsapp_message_id": "wamid.…", "content_type": "text", "text": "Hi 👋" }
+// a voice note: "text" is its transcription, or null without one
+{ "conversation_id": "…", "contact_id": "…", "whatsapp_message_id": "wamid.…", "content_type": "audio", "text": "Do you deliver on Sundays?" }
 // conversation.created
 { "conversation_id": "…", "contact_id": "…" }
 // message.status_updated

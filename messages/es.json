@@ -460,7 +460,8 @@
       "downloadFailed": "No se pudo descargar el adjunto",
       "viewImage": "Ver imagen",
       "expandVideo": "Ampliar video",
-      "imageAlt": "Imagen compartida"
+      "imageAlt": "Imagen compartida",
+      "transcription": "Transcripción automática"
     },
     "mediaViewer": {
       "counter": "{index} de {total}",
@@ -2287,7 +2288,7 @@
       "testNetworkError": "No se pudo conectar con el proveedor.",
       "embeddingsKey": "Clave de embeddings",
       "optionalSemanticSearch": "(opcional: habilita la búsqueda semántica en la base de conocimiento)",
-      "embeddingsHint": "Una clave de OpenAI que se usa solo para generar embeddings de tu base de conocimiento (text-embedding-3-small){sameKeyText}. Déjala en blanco para usar búsqueda por palabras clave. Bórrala para desactivar la búsqueda semántica.",
+      "embeddingsHint": "Una clave de OpenAI que genera los embeddings de tu base de conocimiento (text-embedding-3-small){sameKeyText} y transcribe las notas de voz cuando tu proveedor no es OpenAI. Déjala en blanco para usar búsqueda por palabras clave. Bórrala para desactivar la búsqueda semántica.",
       "sameKeyText": ": puede ser la misma clave de arriba",
       "behaviour": "Comportamiento",
       "behaviourDesc": "Cuéntale al asistente sobre tu negocio: productos, tono, qué puede y qué no puede prometer. Este contexto alimenta tanto los borradores como las respuestas automáticas.",
@@ -2339,7 +2340,15 @@
         "template": "Plantilla",
         "choose": "Elige una plantilla",
         "notApproved": "Meta no ha aprobado esta plantilla, o ya no existe. Este recordatorio no saldrá."
-      }
+      },
+      "transcribe": "Transcribir las notas de voz",
+      "transcribeDesc": "Lo que dice el cliente aparece como texto debajo de la nota de voz. El asistente responde como a cualquier otro mensaje.",
+      "transcriptionModel": "Modelo de transcripción",
+      "transcriptionByOpenAi": "Las notas de voz se envían a OpenAI, con tu clave de API.",
+      "transcriptionByExtraKey": "Las notas de voz se envían a OpenAI, con la clave de embeddings de arriba.",
+      "transcriptionByProvider": "Las notas de voz se envían a tu proveedor, con tu clave de API. No todos los proveedores transcriben audio: lo probamos al guardar.",
+      "transcriptionNeedsKey": "Anthropic no acepta audio. Agrega arriba una clave de OpenAI, como clave de embeddings.",
+      "missingTranscriptionModel": "Indica un modelo de transcripción."
     },
     "aiKnowledge": {
       "loadFailed": "Error al cargar la base de conocimiento",
@@ -3128,7 +3137,10 @@
       "followUpTemplate": "Recordatorio {n}: elige una plantilla.",
       "followUpVariable": "Recordatorio {n}: escribe qué va en {variable}.",
       "followUpProblem": "Recordatorio {n}: esta plantilla no se puede enviar automáticamente. {message}",
-      "followUpRepeated": "Recordatorio {n}: otro ya usa esta plantilla. Nadie recibe la misma dos veces."
+      "followUpRepeated": "Recordatorio {n}: otro ya usa esta plantilla. Nadie recibe la misma dos veces.",
+      "transcriptionNeedsKey": "Anthropic no acepta audio. Para transcribir las notas de voz, agrega una clave de OpenAI como clave de embeddings.",
+      "transcriptionError": "Notas de voz: {message}",
+      "validateTranscriptionFailed": "No se pudo probar el modelo de transcripción."
     },
     "automations": {
       "copyName": "{name} (Copia)",

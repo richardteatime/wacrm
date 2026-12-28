@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FakeLeadDb } from '@/lib/leads/testing/fake-lead-db';
 import {
   framed,
@@ -18,6 +18,7 @@ function row(over: Partial<TranscriptRow>): TranscriptRow {
     status: 'delivered',
     error_code: null,
     message_id: null,
+    created_at: '2026-01-01T10:00:00Z',
     ...over,
   };
 }
@@ -43,6 +44,8 @@ describe('toTranscript', () => {
     expect(
       contents(
         { content_type: 'audio' },
+        { content_type: 'audio', content_text: '' },
+        { content_type: 'audio', content_text: 'Vorrei un sito' },
         { content_type: 'image', content_text: 'il mio negozio' },
         { content_type: 'image', media_type: 'image/webp' },
         { content_text: '[Unsupported…]', error_code: 131051 },
@@ -54,11 +57,23 @@ describe('toTranscript', () => {
       )
     ).toEqual([
       '[messaggio vocale]',
+      '[messaggio vocale]',
+      '[messaggio vocale] Vorrei un sito',
       '[immagine] il mio negozio',
       '[sticker]',
       '[messaggio non leggibile]',
       '[operatore umano] [messaggio automatico: benvenuto]',
     ]);
+  });
+
+  it('hears out who talks for minutes', () => {
+    const long = `${'parole '.repeat(700)}e quanto costa?`;
+    const [spoken, typed] = contents(
+      { content_type: 'audio', content_text: long },
+      { content_text: long }
+    );
+    expect(spoken).toContain('quanto costa?');
+    expect(typed).toHaveLength(1500);
   });
 
   it('leaves out our messages that never arrived', () => {
@@ -89,6 +104,29 @@ describe('framed', () => {
 });
 
 describe('loadTranscript', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('knows when a voice note is about to become text', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-01-01T10:01:00Z') });
+    const db = new FakeLeadDb({ accountId: 'a', ownerId: 'o' });
+    const listening = async (over: Partial<TranscriptRow>) => {
+      db.tables.messages = [];
+      db.rawInsert('messages', {
+        ...row({ content_type: 'audio', ...over }),
+        conversation_id: 'c1',
+      });
+      return (await loadTranscript(db as unknown as SupabaseClient, 'c1'))
+        .listening;
+    };
+    expect(await listening({})).toBe(true);
+    // Written, tried in vain, not theirs, a photo, or too long ago.
+    expect(await listening({ content_text: 'ciao' })).toBe(false);
+    expect(await listening({ content_text: '' })).toBe(false);
+    expect(await listening({ sender_type: 'agent' })).toBe(false);
+    expect(await listening({ content_type: 'image' })).toBe(false);
+    expect(await listening({ created_at: '2026-01-01T09:59:00Z' })).toBe(false);
+  });
+
   it('returns the latest messages in order, and the last one the lead sent', async () => {
     const db = new FakeLeadDb({ accountId: 'a', ownerId: 'o' });
     const add = (minute: number, sender: string, text: string) =>

@@ -4,13 +4,25 @@ vi.mock('@/lib/webhooks/pinned-fetch', () => ({
   pinnedFetch: (url: string, init: RequestInit) => globalThis.fetch(url, init),
   isBlockedDestinationError: () => false,
 }))
-import { generateOpenAiCompatible, normalizeOpenAiCompatibleBaseUrl } from './openai-compatible'
+import {
+  generateOpenAiCompatible,
+  normalizeOpenAiCompatibleBaseUrl,
+  openAiCompatibleUrl,
+} from './openai-compatible'
 
 describe('normalizeOpenAiCompatibleBaseUrl', () => {
   it('appends /chat/completions to a base URL', () => {
     expect(normalizeOpenAiCompatibleBaseUrl('https://8.8.8.8/v1')).toBe(
       'https://8.8.8.8/v1/chat/completions',
     )
+  })
+
+  it('finds the other endpoints from either form of the address', () => {
+    for (const typed of ['https://8.8.8.8/v1/', 'https://8.8.8.8/v1/chat/completions']) {
+      expect(openAiCompatibleUrl(typed, '/audio/transcriptions')).toBe(
+        'https://8.8.8.8/v1/audio/transcriptions',
+      )
+    }
   })
 
   it('does not duplicate an existing endpoint path', () => {

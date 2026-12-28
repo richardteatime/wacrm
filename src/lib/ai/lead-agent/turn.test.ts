@@ -263,6 +263,29 @@ describe('a call agreed in the chat', () => {
     });
   });
 
+  it('has an address said aloud written down first', async () => {
+    const heard = { ...agreed, profile: { email: 'marco@fiori.it' } };
+    const from = (...said: string[]) =>
+      withCalendar({
+        lead: UNKNOWN_LEAD,
+        messages: said.map((content) => ({ role: 'user', content })),
+      });
+    const voice = '[messaggio vocale] 12:30, la mia email è marco@fiori.it';
+    answers(heard, { reply: 'Me la scrivi qui?', call_start: null });
+    await expect(from(voice)).resolves.toMatchObject({
+      reply: 'Me la scrivi qui?',
+      profile: {},
+    });
+    expect(correction()).toContain("manca l'email scritta");
+    expect(book).not.toHaveBeenCalled();
+
+    answers(heard);
+    book.mockResolvedValue({ status: 'booked' });
+    await expect(from(voice, 'marco@fiori.it')).resolves.toMatchObject({
+      call: NOON,
+    });
+  });
+
   it('can use the address of an earlier turn', async () => {
     answers(agreed);
     book.mockResolvedValue({ status: 'booked' });

@@ -460,7 +460,8 @@
       "downloadFailed": "Não foi possível baixar o anexo",
       "viewImage": "Ver imagem",
       "expandVideo": "Expandir vídeo",
-      "imageAlt": "Imagem compartilhada"
+      "imageAlt": "Imagem compartilhada",
+      "transcription": "Transcrição automática"
     },
     "mediaViewer": {
       "counter": "{index} de {total}",
@@ -2287,7 +2288,7 @@
       "testNetworkError": "Não foi possível conectar ao provedor.",
       "embeddingsKey": "Chave de embeddings",
       "optionalSemanticSearch": "(opcional — habilita a busca semântica na base de conhecimento)",
-      "embeddingsHint": "Uma chave da OpenAI usada apenas para gerar embeddings da sua base de conhecimento (text-embedding-3-small){sameKeyText}. Deixe em branco para usar busca por palavras-chave. Apague-a para desativar a busca semântica.",
+      "embeddingsHint": "Uma chave da OpenAI que gera os embeddings da sua base de conhecimento (text-embedding-3-small){sameKeyText} e transcreve as mensagens de voz quando seu provedor não é a OpenAI. Deixe em branco para usar busca por palavras-chave. Apague-a para desativar a busca semântica.",
       "sameKeyText": " — pode ser a mesma chave acima",
       "behaviour": "Comportamento",
       "behaviourDesc": "Conte ao assistente sobre o seu negócio — produtos, tom, o que ele pode e não pode prometer. Este contexto alimenta tanto os rascunhos quanto as respostas automáticas.",
@@ -2339,7 +2340,15 @@
         "template": "Modelo",
         "choose": "Escolha um modelo",
         "notApproved": "A Meta não aprovou este modelo, ou ele não existe mais. Este lembrete não vai sair."
-      }
+      },
+      "transcribe": "Transcrever as mensagens de voz",
+      "transcribeDesc": "O que o cliente diz aparece em texto abaixo da mensagem de voz. O assistente responde como a qualquer outra mensagem.",
+      "transcriptionModel": "Modelo de transcrição",
+      "transcriptionByOpenAi": "As mensagens de voz são enviadas à OpenAI, com a sua chave de API.",
+      "transcriptionByExtraKey": "As mensagens de voz são enviadas à OpenAI, com a chave de embeddings acima.",
+      "transcriptionByProvider": "As mensagens de voz são enviadas ao seu provedor, com a sua chave de API. Nem todo provedor transcreve áudio: fazemos um teste ao salvar.",
+      "transcriptionNeedsKey": "A Anthropic não aceita áudio. Adicione acima uma chave da OpenAI, como chave de embeddings.",
+      "missingTranscriptionModel": "Informe um modelo de transcrição."
     },
     "aiKnowledge": {
       "loadFailed": "Falha ao carregar a base de conhecimento",
@@ -3128,7 +3137,10 @@
       "followUpTemplate": "Lembrete {n}: escolha um modelo.",
       "followUpVariable": "Lembrete {n}: escreva o que vai em {variable}.",
       "followUpProblem": "Lembrete {n}: este modelo não pode ser enviado automaticamente. {message}",
-      "followUpRepeated": "Lembrete {n}: outro já usa este modelo. Ninguém recebe o mesmo duas vezes."
+      "followUpRepeated": "Lembrete {n}: outro já usa este modelo. Ninguém recebe o mesmo duas vezes.",
+      "transcriptionNeedsKey": "A Anthropic não aceita áudio. Para transcrever as mensagens de voz, adicione uma chave da OpenAI como chave de embeddings.",
+      "transcriptionError": "Mensagens de voz: {message}",
+      "validateTranscriptionFailed": "Não foi possível testar o modelo de transcrição."
     },
     "automations": {
       "copyName": "{name} (Cópia)",

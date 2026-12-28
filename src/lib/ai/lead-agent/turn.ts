@@ -24,7 +24,7 @@ import {
   type LeadFacts,
   type LeadPromptInput,
 } from './prompt';
-import { framed } from './transcript';
+import { framed, VOICE_NOTE } from './transcript';
 
 /** A decision takes a few hundred tokens; the rest is room to think. */
 const MAX_DECISION_TOKENS = 4096;
@@ -94,7 +94,10 @@ export async function decideLeadTurn(input: LeadTurnInput): Promise<LeadTurn> {
     JSON.stringify(lead),
     ...messages.map((m) => m.content),
   ];
-  const written = messages.filter((m) => m.role === 'user');
+  // An address said aloud is easily misheard: it counts once it is written.
+  const written = messages.filter(
+    (m) => m.role === 'user' && !m.content.startsWith(VOICE_NOTE)
+  );
   const given = [JSON.stringify(lead), ...written.map((m) => m.content)]
     .join('\n')
     .replace(/[^\S\n]/g, '')
@@ -223,7 +226,7 @@ async function settleCall(
     } else if (!start) {
       problem = `L'orario ${JSON.stringify(wanted)} non è tra quelli liberi, quindi la chiamata non è fissata: proponi un orario dell'elenco, o il link per prenotare se è vuoto, con "call_start" null e "outcome" "continue".`;
     } else if (!email) {
-      problem = `Per fissare la chiamata manca l'email, quindi non è fissata: chiedila, dicendo che serve per l'invito, con "call_start" null e "outcome" "continue".`;
+      problem = `Per fissare la chiamata manca l'email scritta, quindi non è fissata: chiedi di scriverla qui, dicendo che serve per l'invito, con "call_start" null e "outcome" "continue".`;
     } else {
       const name = known.name ?? lead.name;
       const result = await book(calendar, { start, name, email });

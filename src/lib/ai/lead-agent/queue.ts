@@ -38,6 +38,8 @@ export const LEAD_TURN_DEBOUNCE_MS = 5_000;
 const RETRY_DELAYS_MS = [15_000, 60_000, 4 * 60_000, 10 * 60_000];
 const MAX_ATTEMPTS = RETRY_DELAYS_MS.length + 1;
 const RATE_LIMIT_DELAY_MS = 30_000;
+/** A voice note queues its own turn once it is text: this is the fallback. */
+const LISTENING_DELAY_MS = 15_000;
 
 interface TurnJob {
   job_id: string;
@@ -173,6 +175,10 @@ async function decide(db: SupabaseClient, job: TurnJob): Next {
   if (state.error) throw state.error;
   if (seenInbound <= (state.data?.answered_inbound ?? 0)) {
     return end(db, job, 'done');
+  }
+  if (config.transcriptionModel && transcript.listening) {
+    const waiting = { ...job, attempts: job.attempts - 1 };
+    return requeue(db, waiting, LISTENING_DELAY_MS, 'listening');
   }
 
   void showTyping(db, accountId, transcript.lastInboundId);

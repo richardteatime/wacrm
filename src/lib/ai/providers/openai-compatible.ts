@@ -14,6 +14,7 @@ import { getT } from '@/lib/i18n/translate'
 const t = getT('LibErrors')
 
 const PRIVATE_HOST_ALLOWLIST_ENV = 'AI_PROVIDER_ALLOWED_PRIVATE_HOSTS'
+const CHAT_PATH = '/chat/completions'
 
 function normalizeHost(host: string): string {
   return host.trim().toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '')
@@ -83,9 +84,50 @@ export function normalizeOpenAiCompatibleBaseUrl(baseUrl: string): string {
   }
 
   const normalized = parsed.toString().replace(/\/+$/, '')
-  return normalized.endsWith('/chat/completions')
-    ? normalized
-    : `${normalized}/chat/completions`
+  return normalized.endsWith(CHAT_PATH) ? normalized : `${normalized}${CHAT_PATH}`
+}
+
+/** Another endpoint of the same provider, such as `/audio/transcriptions`. */
+export function openAiCompatibleUrl(baseUrl: string, path: string): string {
+  return normalizeOpenAiCompatibleBaseUrl(baseUrl).slice(0, -CHAT_PATH.length) + path
+}
+
+/**
+ * POST to a server whose address an account typed in. Private addresses are
+ * refused, unless the operator allows them.
+ */
+export async function postOpenAiCompatible(
+  endpoint: string,
+  init: {
+    apiKey: string
+    headers: Record<string, string>
+    body: string | Uint8Array
+    timeoutMs: number
+  },
+): Promise<Response> {
+  let deliverable = false
+  try {
+    deliverable = await isDeliverableUrl(endpoint, {
+      allowPrivateHosts: allowedPrivateHosts(),
+    })
+  } catch {
+    deliverable = false
+  }
+
+  if (!deliverable) throw blockedUrlError()
+
+  try {
+    return await pinnedFetch(endpoint, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { ...init.headers, Authorization: `Bearer ${init.apiKey}` },
+      body: init.body,
+      signal: AbortSignal.timeout(init.timeoutMs),
+    }, { allowPrivateHosts: allowedPrivateHosts() })
+  } catch (err) {
+    if (isBlockedDestinationError(err)) throw blockedUrlError()
+    throw toNetworkError(err)
+  }
 }
 
 interface OpenAiCompatibleResponse {
@@ -101,39 +143,16 @@ export async function generateOpenAiCompatible(
   args: ProviderArgs,
 ): Promise<ProviderResult> {
   const { apiKey, model, systemPrompt, messages, timeoutMs, baseUrl, maxOutputTokens } = args
-  const endpoint = normalizeOpenAiCompatibleBaseUrl(baseUrl ?? '')
-
-  let deliverable = false
-  try {
-    deliverable = await isDeliverableUrl(endpoint, {
-      allowPrivateHosts: allowedPrivateHosts(),
-    })
-  } catch {
-    deliverable = false
-  }
-
-  if (!deliverable) throw blockedUrlError()
-
-  let res: Response
-  try {
-    res = await pinnedFetch(endpoint, {
-      method: 'POST',
-      redirect: 'manual',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model,
-        messages: [{ role: 'system', content: systemPrompt }, ...mergeConsecutive(messages)],
-        max_tokens: maxOutputTokens ?? MAX_OUTPUT_TOKENS,
-      }),
-      signal: AbortSignal.timeout(timeoutMs),
-    }, { allowPrivateHosts: allowedPrivateHosts() })
-  } catch (err) {
-    if (isBlockedDestinationError(err)) throw blockedUrlError()
-    throw toNetworkError(err)
-  }
+  const res = await postOpenAiCompatible(normalizeOpenAiCompatibleBaseUrl(baseUrl ?? ''), {
+    apiKey,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model,
+      messages: [{ role: 'system', content: systemPrompt }, ...mergeConsecutive(messages)],
+      max_tokens: maxOutputTokens ?? MAX_OUTPUT_TOKENS,
+    }),
+    timeoutMs,
+  })
 
   if (!res.ok) throw await providerHttpError('OpenAI-compatible provider', res)
 

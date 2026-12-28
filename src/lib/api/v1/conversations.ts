@@ -88,7 +88,8 @@ export function serializeMessage(m: Message): ApiMessage {
     direction: m.sender_type === 'customer' ? 'inbound' : 'outbound',
     sender_type: m.sender_type,
     content_type: m.content_type,
-    content_text: m.content_text ?? null,
+    // Empty is a voice note that could not be transcribed (migration 082).
+    content_text: m.content_text || null,
     media_url: m.media_url ?? null,
     template_name: m.template_name ?? null,
     whatsapp_message_id: m.message_id ?? null,

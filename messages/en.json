@@ -460,7 +460,8 @@
       "downloadFailed": "Couldn't download the attachment",
       "viewImage": "View image",
       "expandVideo": "Expand video",
-      "imageAlt": "Shared image"
+      "imageAlt": "Shared image",
+      "transcription": "Automatic transcription"
     },
     "mediaViewer": {
       "counter": "{index} of {total}",
@@ -2287,7 +2288,7 @@
       "testNetworkError": "Could not reach the provider.",
       "embeddingsKey": "Embeddings key",
       "optionalSemanticSearch": "(optional — enables semantic knowledge-base search)",
-      "embeddingsHint": "An OpenAI key used only to embed your knowledge base (text-embedding-3-small){sameKeyText}. Leave blank to use keyword search instead. Clear it to turn semantic search off.",
+      "embeddingsHint": "An OpenAI key that embeds your knowledge base (text-embedding-3-small){sameKeyText}, and transcribes voice notes when your provider is not OpenAI. Leave blank to use keyword search instead. Clear it to turn semantic search off.",
       "sameKeyText": " — can be the same key as above",
       "behaviour": "Behaviour",
       "behaviourDesc": "Tell the assistant about your business — products, tone, what it may and may not promise. This context feeds both drafts and auto-replies.",
@@ -2339,7 +2340,15 @@
         "template": "Template",
         "choose": "Choose a template",
         "notApproved": "Meta has not approved this template, or it no longer exists. This follow-up will not go out."
-      }
+      },
+      "transcribe": "Transcribe voice notes",
+      "transcribeDesc": "What a customer says appears as text under the voice note. The assistant answers it like any other message.",
+      "transcriptionModel": "Transcription model",
+      "transcriptionByOpenAi": "Voice notes go to OpenAI, with your API key.",
+      "transcriptionByExtraKey": "Voice notes go to OpenAI, with the embeddings key above.",
+      "transcriptionByProvider": "Voice notes go to your provider, with your API key. Not every provider transcribes audio: we try it when you save.",
+      "transcriptionNeedsKey": "Anthropic does not take audio. Add an OpenAI key above, as the embeddings key.",
+      "missingTranscriptionModel": "Enter a transcription model."
     },
     "aiKnowledge": {
       "loadFailed": "Failed to load knowledge base",
@@ -3128,7 +3137,10 @@
       "followUpTemplate": "Follow-up {n}: choose a template.",
       "followUpVariable": "Follow-up {n}: write what goes in {variable}.",
       "followUpProblem": "Follow-up {n}: this template cannot be sent automatically. {message}",
-      "followUpRepeated": "Follow-up {n}: this template is already used by another one. Nobody gets the same one twice."
+      "followUpRepeated": "Follow-up {n}: this template is already used by another one. Nobody gets the same one twice.",
+      "transcriptionNeedsKey": "Anthropic does not take audio. To transcribe voice notes, add an OpenAI key as the embeddings key.",
+      "transcriptionError": "Voice notes: {message}",
+      "validateTranscriptionFailed": "Could not try the transcription model."
     },
     "automations": {
       "copyName": "{name} (Copy)",

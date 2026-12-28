@@ -6,6 +6,7 @@ const h = vi.hoisted(() => ({
   stages: [] as { id: string; account_id: string }[],
   validateCalls: [] as { provider: string; apiKey: string; baseUrl: string | null }[],
   updates: [] as Record<string, unknown>[],
+  transcribe: vi.fn(),
 }))
 
 vi.mock('next/server', () => ({
@@ -67,6 +68,11 @@ vi.mock('@/lib/ai/validate', () => ({
   },
 }))
 
+vi.mock('@/lib/ai/transcription', () => ({
+  transcribe: h.transcribe,
+  silence: () => 'silence',
+}))
+
 vi.mock('@/lib/ai/embeddings', () => ({
   embedTexts: async () => [],
 }))
@@ -83,6 +89,7 @@ vi.mock('@/lib/ai/lead-agent/follow-up-steps', () => {
 })
 
 import { POST } from './route'
+import { AiError } from '@/lib/ai/types'
 import { __resetRateLimitForTests } from '@/lib/rate-limit'
 
 function post(body: Record<string, unknown>) {
@@ -98,6 +105,7 @@ beforeEach(() => {
   __resetRateLimitForTests()
   h.validateCalls = []
   h.updates = []
+  h.transcribe.mockReset()
   h.stored = {
     id: 'cfg-1',
     provider: 'openai_compatible',
@@ -155,6 +163,71 @@ describe('POST /api/ai/config stored key reuse', () => {
       { provider: 'openai_compatible', apiKey: 'new-key', baseUrl: 'https://1.1.1.1/v1' },
     ])
     expect(h.updates[0]).toMatchObject({ base_url: 'https://1.1.1.1/v1', api_key: 'enc:new-key' })
+  })
+})
+
+describe('POST /api/ai/config voice notes', () => {
+  const compatible = { provider: 'openai_compatible', model: 'm', base_url: 'https://8.8.8.8/v1' }
+  const claude = { provider: 'anthropic', model: 'claude' }
+
+  it('tries the model before turning the transcription on', async () => {
+    const res = await post({ ...compatible, transcription_model: ' whisper ' })
+    expect(res.status).toBe(200)
+    expect(h.transcribe).toHaveBeenCalledWith(
+      {
+        provider: 'openai_compatible',
+        baseUrl: 'https://8.8.8.8/v1',
+        apiKey: 'plain:enc-key',
+        embeddingsApiKey: null,
+        transcriptionModel: 'whisper',
+      },
+      'silence',
+    )
+    expect(h.updates[0]).toMatchObject({ transcription_model: 'whisper' })
+  })
+
+  it('saves nothing when the provider cannot do it, and says why', async () => {
+    h.transcribe.mockRejectedValue(new AiError('No such model', { code: 'provider_error' }))
+    const res = await post({ ...compatible, transcription_model: 'whisper' })
+    expect(res).toMatchObject({ status: 400, body: { error: 'Voice notes: No such model' } })
+    expect(h.updates).toHaveLength(0)
+  })
+
+  it('asks for an OpenAI key next to Anthropic, stored or new', async () => {
+    h.stored = { ...claude, api_key: 'enc-key' }
+    const voice = { ...claude, transcription_model: 'gpt-transcribe' }
+    const refused = await post(voice)
+    expect(refused.status).toBe(400)
+    expect(h.updates).toHaveLength(0)
+
+    expect((await post({ ...voice, embeddings_api_key: 'new-openai' })).status).toBe(200)
+    expect(h.transcribe.mock.lastCall![0]).toMatchObject({ embeddingsApiKey: 'new-openai' })
+
+    h.stored.embeddings_api_key = 'enc-openai'
+    expect((await post(voice)).status).toBe(200)
+    expect(h.transcribe.mock.lastCall![0]).toMatchObject({ embeddingsApiKey: 'plain:enc-openai' })
+  })
+
+  it('does not let go of the only key that transcribes', async () => {
+    h.stored = {
+      ...claude,
+      api_key: 'enc-key',
+      embeddings_api_key: 'enc-openai',
+      transcription_model: 'gpt-transcribe',
+    }
+    expect((await post({ ...claude, embeddings_api_key: null })).status).toBe(400)
+    expect((await post({ ...claude, embeddings_api_key: null, transcription_model: null })).status).toBe(200)
+    expect(h.updates).toEqual([
+      expect.objectContaining({ embeddings_api_key: null, transcription_model: null }),
+    ])
+  })
+
+  it('leaves a model that works alone', async () => {
+    h.stored!.transcription_model = 'whisper'
+    await post({ ...compatible, transcription_model: 'whisper' })
+    await post(compatible)
+    expect(h.transcribe).not.toHaveBeenCalled()
+    expect(h.updates.map((u) => u.transcription_model)).toEqual(['whisper', 'whisper'])
   })
 })
 

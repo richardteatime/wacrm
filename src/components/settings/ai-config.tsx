@@ -31,7 +31,11 @@ import { SettingsPanelHead } from './settings-panel-head';
 import { AiKnowledgeCard } from './ai-knowledge';
 import { LeadFollowUps } from './lead-follow-ups';
 import type { FollowUpStep } from '@/lib/ai/lead-agent/follow-up-steps';
-import { AI_PROVIDER_DEFAULT_MODEL } from '@/lib/ai/defaults';
+import {
+  AI_PROVIDER_DEFAULT_MODEL,
+  TRANSCRIPTION_DEFAULT_MODEL,
+  transcriptionService,
+} from '@/lib/ai/defaults';
 import type { AiProvider } from '@/lib/ai/types';
 import type { AccountMember } from '@/types';
 import { fetchAccountMembers, memberLabel } from '@/lib/account/members';
@@ -84,6 +88,8 @@ export function AiConfig() {
   const [hasStoredEmbeddingsKey, setHasStoredEmbeddingsKey] = useState(false);
   const [systemPrompt, setSystemPrompt] = useState('');
   const [isActive, setIsActive] = useState(false);
+  const [transcribe, setTranscribe] = useState(false);
+  const [transcriptionModel, setTranscriptionModel] = useState('');
   const [autoReplyEnabled, setAutoReplyEnabled] = useState(false);
   const [maxPerConversation, setMaxPerConversation] = useState(3);
   const maxByModeRef = useRef<Partial<Record<ReplyMode, number>>>({});
@@ -119,6 +125,8 @@ export function AiConfig() {
         setBaseUrl(data.base_url ?? '');
         setSystemPrompt(data.system_prompt ?? '');
         setIsActive(data.is_active);
+        setTranscribe(Boolean(data.transcription_model));
+        setTranscriptionModel(data.transcription_model ?? '');
         setAutoReplyEnabled(data.auto_reply_enabled);
         setMaxPerConversation(data.auto_reply_max_per_conversation ?? 3);
         maxByModeRef.current = {};
@@ -184,12 +192,25 @@ export function AiConfig() {
   const embeddingsKeyPayload = () =>
     embeddingsKeyEdited ? embeddingsKey.trim() || null : undefined;
 
+  const hasEmbeddingsKey = embeddingsKeyEdited
+    ? embeddingsKey.trim().length > 0
+    : hasStoredEmbeddingsKey;
+  const transcriber = transcriptionService(provider, hasEmbeddingsKey);
+
+  const handleTranscribeChange = (on: boolean) => {
+    setTranscribe(on);
+    if (on && !transcriptionModel && transcriber !== 'openai_compatible') {
+      setTranscriptionModel(TRANSCRIPTION_DEFAULT_MODEL);
+    }
+  };
+
   const buildBody = () => ({
     provider,
     model: model.trim(),
     base_url: provider === 'openai_compatible' ? baseUrl.trim() : null,
     api_key: keyPayload(),
     embeddings_api_key: embeddingsKeyPayload(),
+    transcription_model: transcribe ? transcriptionModel.trim() : null,
     system_prompt: systemPrompt.trim() || null,
     is_active: isActive,
     auto_reply_enabled: autoReplyEnabled,
@@ -242,6 +263,10 @@ export function AiConfig() {
       toast.error(t('missingBusinessContext'));
       return;
     }
+    if (transcribe && !transcriptionModel.trim()) {
+      toast.error(t('missingTranscriptionModel'));
+      return;
+    }
     setSaving(true);
     try {
       const res = await fetch('/api/ai/config', {
@@ -280,6 +305,8 @@ export function AiConfig() {
         setEmbeddingsKey('');
         setEmbeddingsKeyEdited(false);
         setIsActive(false);
+        setTranscribe(false);
+        setTranscriptionModel('');
         setAutoReplyEnabled(false);
         setSystemPrompt('');
         setHandoffAgentId('');
@@ -503,6 +530,65 @@ export function AiConfig() {
               />
             </div>
 
+            <div className="space-y-3 rounded-md border border-border p-3">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p
+                    id="ai-transcribe"
+                    className="text-sm font-medium text-foreground"
+                  >
+                    {t('transcribe')}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {t('transcribeDesc')}
+                  </p>
+                </div>
+                <Switch
+                  aria-labelledby="ai-transcribe"
+                  checked={transcribe}
+                  onCheckedChange={handleTranscribeChange}
+                  disabled={disabled || !isActive}
+                />
+              </div>
+              {transcribe && (
+                <div className="space-y-2">
+                  <Label htmlFor="ai-transcription-model">
+                    {t('transcriptionModel')}
+                  </Label>
+                  <Input
+                    id="ai-transcription-model"
+                    value={transcriptionModel}
+                    onChange={(e) => setTranscriptionModel(e.target.value)}
+                    placeholder={
+                      transcriber === 'openai_compatible'
+                        ? 'whisper-large-v3-turbo'
+                        : TRANSCRIPTION_DEFAULT_MODEL
+                    }
+                    aria-describedby="ai-transcription-hint"
+                    disabled={disabled || !isActive}
+                  />
+                  <p
+                    id="ai-transcription-hint"
+                    className={
+                      transcriber
+                        ? 'text-xs text-muted-foreground'
+                        : 'text-xs text-destructive'
+                    }
+                  >
+                    {t(
+                      transcriber === null
+                        ? 'transcriptionNeedsKey'
+                        : transcriber === 'openai_compatible'
+                          ? 'transcriptionByProvider'
+                          : provider === 'openai'
+                            ? 'transcriptionByOpenAi'
+                            : 'transcriptionByExtraKey',
+                    )}
+                  </p>
+                </div>
+              )}
+            </div>
+
             <div className="flex items-center justify-between gap-4 rounded-md border border-border p-3">
               <div>
                 <p className="text-sm font-medium text-foreground">
@@ -660,11 +746,7 @@ export function AiConfig() {
         <AiKnowledgeCard
           accountId={accountId}
           canEdit={canEdit}
-          hasEmbeddingsKey={
-            embeddingsKeyEdited
-              ? embeddingsKey.trim().length > 0
-              : hasStoredEmbeddingsKey
-          }
+          hasEmbeddingsKey={hasEmbeddingsKey}
         />
 
         <div className="flex items-center justify-between">

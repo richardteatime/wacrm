@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { runDueLeadTurns, sendDueFollowUps } = vi.hoisted(() => ({
+const { runDueLeadTurns, sendDueFollowUps, recoverVoiceNotes } = vi.hoisted(() => ({
   runDueLeadTurns: vi.fn(),
   sendDueFollowUps: vi.fn(),
+  recoverVoiceNotes: vi.fn(),
 }))
+vi.mock('@/lib/ai/admin-client', () => ({ supabaseAdmin: () => 'db' }))
+vi.mock('@/lib/whatsapp/voice-note', () => ({ recoverVoiceNotes }))
 vi.mock('@/lib/ai/lead-agent/queue', () => ({ runDueLeadTurns }))
 vi.mock('@/lib/ai/lead-agent/follow-ups', () => ({ sendDueFollowUps }))
 
@@ -19,6 +22,7 @@ const call = (secret?: string) =>
 beforeEach(() => {
   runDueLeadTurns.mockReset().mockResolvedValue(2)
   sendDueFollowUps.mockReset().mockResolvedValue(1)
+  recoverVoiceNotes.mockReset().mockResolvedValue(0)
   vi.stubEnv('AUTOMATION_CRON_SECRET', 'segreto')
 })
 afterEach(() => vi.unstubAllEnvs())
@@ -28,6 +32,7 @@ describe('GET /api/ai/cron', () => {
     const res = await call('segreto')
     expect(res.status).toBe(200)
     await expect(res.json()).resolves.toEqual({ processed: 2, follow_ups: 1 })
+    expect(recoverVoiceNotes).toHaveBeenCalledWith('db')
   })
 
   it('stops starting things before the platform cuts it off', async () => {

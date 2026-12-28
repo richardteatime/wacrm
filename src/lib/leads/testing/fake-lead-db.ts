@@ -240,7 +240,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
     return this;
   }
   in(column: string, values: unknown[]) {
-    this.filters.push((r) => values.includes(r[column]));
+    this.filters.push((r) => values.includes(cell(r, column)));
     return this;
   }
   ilike(column: string, pattern: string) {

@@ -7,6 +7,13 @@ import type { ChatMessage } from '../types';
 
 export const MAX_TRANSCRIPT_MESSAGES = 60;
 const MAX_MESSAGE_CHARS = 1500;
+/** People say more than they write: this is six or seven minutes. */
+const MAX_VOICE_NOTE_CHARS = 6000;
+
+export const VOICE_NOTE = '[messaggio vocale]';
+
+/** How long a voice note may take to become text, before we go on without. */
+const TRANSCRIPTION_MS = 90_000;
 
 export interface TranscriptRow {
   sender_type: 'customer' | 'agent' | 'bot';
@@ -17,16 +24,19 @@ export interface TranscriptRow {
   status: string | null;
   error_code: number | null;
   message_id: string | null;
+  created_at: string;
 }
 
 export interface Transcript {
   messages: ChatMessage[];
   /** WhatsApp id of the last thing the lead sent. */
   lastInboundId: string | null;
+  /** A voice note just came in, and what it says is not there yet. */
+  listening: boolean;
 }
 
 const MEDIA_LABEL: Record<string, string> = {
-  audio: '[messaggio vocale]',
+  audio: VOICE_NOTE,
   image: '[immagine]',
   video: '[video]',
   document: '[documento]',
@@ -58,7 +68,10 @@ export function toTranscript(rows: TranscriptRow[]): ChatMessage[] {
   for (const row of rows) {
     // A bounced message never reached the lead.
     if (row.sender_type !== 'customer' && row.status === 'failed') continue;
-    const text = rowText(row).slice(0, MAX_MESSAGE_CHARS);
+    const text = rowText(row).slice(
+      0,
+      row.content_type === 'audio' ? MAX_VOICE_NOTE_CHARS : MAX_MESSAGE_CHARS
+    );
     if (!text) continue;
     messages.push({
       role: row.sender_type === 'customer' ? 'user' : 'assistant',
@@ -94,7 +107,7 @@ export async function loadTranscript(
   const { data, error } = await db
     .from('messages')
     .select(
-      'sender_type, content_type, content_text, media_type, template_name, status, error_code, message_id'
+      'sender_type, content_type, content_text, media_type, template_name, status, error_code, message_id, created_at'
     )
     .eq('conversation_id', conversationId)
     .order('created_at', { ascending: false })
@@ -105,5 +118,12 @@ export async function loadTranscript(
   return {
     messages: toTranscript([...newestFirst].reverse()),
     lastInboundId: lastInbound?.message_id ?? null,
+    listening: newestFirst.some(
+      (m) =>
+        m.sender_type === 'customer' &&
+        m.content_type === 'audio' &&
+        m.content_text === null &&
+        Date.now() - Date.parse(m.created_at) < TRANSCRIPTION_MS
+    ),
   };
 }

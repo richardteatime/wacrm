@@ -52,6 +52,15 @@ describe('loadAiConfig requireActive', () => {
   })
 })
 
+describe('loadAiConfig voice notes', () => {
+  it('carries the model that transcribes them, when there is one', async () => {
+    const row = { ...ROW, is_active: true, transcription_model: 'gpt-transcribe' }
+    expect(await loadAiConfig(dbReturning(row), 'acct')).toMatchObject({
+      transcriptionModel: 'gpt-transcribe',
+    })
+  })
+})
+
 describe('loadAiConfig lead agent', () => {
   it('is absent while the bot only answers', async () => {
     const row = { ...ROW, is_active: true, auto_reply_mode: 'answer', qualify_criteria: 'old' }

@@ -505,6 +505,46 @@ describe('a turn that should not run', () => {
     await runLater();
     expect(h.sendLeadReply).toHaveBeenCalledTimes(1);
   });
+
+  it('waits for a voice note to become text, then answers it', async () => {
+    h.loadAiConfig.mockResolvedValue({
+      ...config,
+      transcriptionModel: 'gpt-transcribe',
+    });
+    const voice = db.rawInsert('messages', {
+      conversation_id: CONVERSATION,
+      sender_type: 'customer',
+      content_type: 'audio',
+      content_text: null,
+      error_code: null,
+    });
+    await runDueLeadTurns();
+    expect(job()).toMatchObject({
+      status: 'queued',
+      attempts: 0,
+      last_error: 'listening',
+    });
+    expect(h.decideLeadTurn).not.toHaveBeenCalled();
+
+    voice.content_text = 'Vorrei un sito';
+    await runLater();
+    expect(h.decideLeadTurn.mock.calls[0][0].messages.at(-1).content).toBe(
+      '[messaggio vocale] Vorrei un sito'
+    );
+    expect(job().status).toBe('done');
+  });
+
+  it('does not wait where voice notes are not transcribed', async () => {
+    db.rawInsert('messages', {
+      conversation_id: CONVERSATION,
+      sender_type: 'customer',
+      content_type: 'audio',
+      content_text: null,
+      error_code: null,
+    });
+    await runDueLeadTurns();
+    expect(h.sendLeadReply).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('when the AI is down', () => {

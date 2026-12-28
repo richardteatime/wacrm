@@ -4,6 +4,7 @@ import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption'
 import { markRegisteredFromInbound } from '@/lib/whatsapp/registration-from-inbound'
 import { getMediaUrl, downloadMedia } from '@/lib/whatsapp/meta-api'
 import { mirrorInboundMedia } from '@/lib/whatsapp/mirror-inbound-media'
+import { transcribeVoiceNote } from '@/lib/whatsapp/voice-note'
 import { normalizePhone } from '@/lib/whatsapp/phone-utils'
 import {
   hasUsableIdentity,
@@ -876,7 +877,18 @@ async function processMessage(
   // trigger installed in migration 003).
   await flagBroadcastReplyIfAny(accountId, contactRecord.id)
 
-  const inboundText = contentText ?? message.text?.body ?? ''
+  // The voice note is in the inbox already: only what reacts to it waits for
+  // the text.
+  const spoken = message.audio?.id
+    ? await transcribeVoiceNote(supabaseAdmin(), {
+        accountId,
+        conversationId: conversation.id,
+        messageId: insertedRows[0].id,
+        mediaId: message.audio.id,
+        accessToken,
+      })
+    : null
+  const inboundText = contentText ?? message.text?.body ?? spoken ?? ''
 
   // One STOP for everything. No bot answers it, nor anything they write
   // afterwards; automations still run, for the steps that send nothing.
@@ -1038,7 +1050,7 @@ async function processMessage(
     contact_id: contactRecord.id,
     whatsapp_message_id: message.id,
     content_type: contentType,
-    text: contentText,
+    text: contentText ?? spoken,
   })
 }
 

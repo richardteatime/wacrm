@@ -228,6 +228,17 @@ function MessageContent({
           ) : (
             <MediaUnavailable label={t("audio")} t={t} />
           )}
+          {/* Ours may carry a caption, which WhatsApp never showed. */}
+          {message.sender_type === "customer" && message.content_text && (
+            <div className="mt-1.5">
+              <p className="text-[11px] text-muted-foreground">
+                {t("transcription")}
+              </p>
+              <p className="whitespace-pre-wrap break-words text-sm">
+                {message.content_text}
+              </p>
+            </div>
+          )}
         </div>
       );
 
