@@ -109,21 +109,47 @@ const OTHER = '(?:i |le |la |altr\\w+ |vostr\\w+ |quest\\w+ |alcun\\w* )*';
 /** The sentence ends here, or goes on to say it is about us. */
 const FROM_US =
   '(?=$| (?:piu|da voi|da parte vostra|da nessuno|da questo numero|di questo (?:tipo|genere)|su (?:questo|whatsapp)|qui)\\b)';
+const FROM_OUR_LIST = `da(?:i|gli|l|ll|lla|lle)? (?:vostr\\w+ )?${OUR_LIST}`;
+const CAN_YOU =
+  '(?:potete|puoi|puo|potreste|potresti|potrebbe|vorrei|voglio|desidero|come (?:posso|faccio a|si fa a))';
+const NO_INTEREST =
+  '(?:non (?:mi|ci) interessa|non (?:sono|siamo) (?:piu )?interessat[oaie])(?: piu)?';
 
 /** The whole message, courtesies aside. */
 const ASKS_TO_STOP = new RegExp(
   `^${anyOf(
-    // STOP alone, or one that only says of what.
-    `(?:stop ?)+(?:a tutto|tutto|all|basta|promotions?|marketing|(?:ai |i |con i |a |le |con )?${MESSAGES}|non mi interessa|non sono interessat[oa])?`,
+    // STOP alone, or one that only says why or of what.
+    `(?:${anyOf(NO_INTEREST, '(?:(?:vi|ti) )?ho (?:gia )?(?:detto|scritto)(?: di)?')} )?(?:stop+ ?)+(?:it|a tutto|tutto|all|basta|promotions?|marketing|(?:ai |i |con i |a |le |con )?${MESSAGES}|${NO_INTEREST})?`,
     '(?:i want to )?unsubscribe(?: me)?(?: from (?:this|your|the) \\w+)?',
     'opt ?out',
     '(?:interromp|blocc)\\w+ (?:le )?(?:promozioni|promo)',
+    '(?:detener|interromper|parar) (?:las |as )?promoc\\w+',
     '(?:disiscriv|cancell|rimuov|togli)\\w*mi',
     'mi (?:disiscriva|cancelli|rimuova|tolga)',
     'disiscrizione',
     `basta (?:con )?(?:quest\\w+ |i |le |la |tutt\\w+ )*${MESSAGES}`,
     'non voglio (?:piu )?(?:altri |i vostri |vostri )?messaggi\\w*(?: da voi)?',
+    'non (?:scriv(?:ere|ete|a)|contatt(?:are|ate|i)|disturb(?:are|ate|i)) (?:mai )?piu',
+    `non (?:mand|invi)(?:are|ate|i) (?:mai )?piu ${NOTHING}`,
+    'no more messages',
+    'leave me alone',
+    'no me escrib\\w+ mas',
+    'nao me escrev\\w+ mais',
+    '(?:no quiero|nao quero) (?:mas |mais )?(?:recibir|receber) (?:mas |mais )?(?:mensajes|mensagens|promoc\\w+)',
     'lasci(?:ami|atemi|mi) (?:in pace|stare)'
+  )}$`
+);
+
+/** The same, but often put as a question. */
+const ASKS_TO_LEAVE = new RegExp(
+  `^${anyOf(
+    `(?:${CAN_YOU} )?(?:togli|cancell|elimin|rimuov|disiscriv)\\w*mi ${FROM_OUR_LIST}`,
+    // Not "mi avete cancellato".
+    `mi (?:${CAN_YOU} )?(?:togli|cancell|elimin|rimuov|disiscriv)(?:ere|ete|are|ate|e|i|a|o)? ${FROM_OUR_LIST}`,
+    `(?:${CAN_YOU} )?disiscriv\\w*mi(?: da (?:voi|qui|tutto))?`,
+    `mi (?:${CAN_YOU} )?disiscriv(?:ere|ete|i|a|o)(?: da (?:voi|qui|tutto))?`,
+    `(?:voglio|vorrei|desidero|chiedo di) essere (?:tolt|cancellat|eliminat|rimoss|disiscritt)[oaie](?: ${FROM_OUR_LIST})?`,
+    `${CAN_YOU} smetter(?:e|la) di (?:scriver|mandar|inviar|contattar|disturbar)(?:mi|ci)(?: ${MESSAGES})?`
   )}$`
 );
 
@@ -142,8 +168,8 @@ const ASKS_TO_STOP_WITHIN = new RegExp(
     `\\bnon (?:voglio|desidero|vorrei) (?:piu )?ricevere (?:piu )?${OTHER}${NOTHING}${FROM_US}`,
     `\\bnon (?:voglio|desidero|vorrei) (?:piu )?essere (?:piu )?(?:contattat|disturbat)[oaie]${FROM_US}`,
     `(?<!\\bnon )\\b(?:smettila|smettetela|smettete|smetti|smetta|finitela|finiscila|piantatela|piantala) ${anyOf('di (?:scriver|mandar|inviar|contattar|disturbar)(?:mi|ci)\\b', `con (?:quest\\w+ |i )?${MESSAGES}`)}`,
-    `\\b(?:togli|cancell|elimin|rimuov)\\w* (?:subito )?(?:il mio|questo) (?:numero|contatto|nominativo)(?=$| da(?:i|gli|l|ll|lla|lle)? (?:vostr\\w+ )?${OUR_LIST})`,
-    `\\b(?:togli|cancell|elimin|rimuov|disiscriv)\\w*mi da(?:i|gli|l|ll|lla|lle)? (?:vostr\\w+ )?${OUR_LIST}`,
+    `\\b(?:togli|cancell|elimin|rimuov)\\w* (?:subito )?(?:il mio|questo) (?:numero|contatto|nominativo)(?=$| ${FROM_OUR_LIST})`,
+    `\\b(?:togli|cancell|elimin|rimuov|disiscriv)\\w*mi ${FROM_OUR_LIST}`,
     '(?<!\\b(?:not|don t|dont|never|to) )\\bstop (?:messaging|texting|contacting|writing(?: to)?|sending|spamming) (?:me|us)\\b',
     '^(?:do not|don t|dont) (?:contact|message|text|write)(?: to)? (?:me|us)(?=$| (?:again|any ?more|ever)\\b)',
     `\\b(?:remove|delete|take) (?:me|my (?:number|contact))(?=$| (?:off|from) (?:your |the )?${anyOf('list\\w*', 'database', 'contacts')})`
@@ -155,8 +181,22 @@ const ONLY_NOT_LIKE_THIS =
   /\b(?:telefon\w*|phone|chiam\w+|call\w*|voce|vocal\w+|audio|e?mail|posta|sms|instagram|facebook|messenger|telegram|adesso|per (?:ora|oggi|il momento)|in questo momento|oggi|stasera|stanotte|a quest ora|di (?:notte|sera)|fino a|finche|(?:prima|dopo) (?:d\w*|l\w|il)|right now|tonight|today)\b/;
 
 /** They end a mailing, but an ordinary conversation too. */
-const MAY_ASK_TO_STOP =
-  /^(?:basta(?: cosi| scrivermi)?|annulla(?:re|te)?|cancella(?:re|te)?|cancel|end|quit)$/;
+const MAY_ASK_TO_STOP = new RegExp(
+  `^${anyOf(
+    '(?:ho detto )?basta(?: cosi| scrivermi)?',
+    '(?:annulla|cancella)(?:re|te)?(?: (?:l )?iscrizione)?',
+    'cancellazione',
+    'smett(?:ila|etela|ete)',
+    '(?:fini|pianta)(?:scila|tela|la)',
+    'fermatevi',
+    'stoppa(?:te)?',
+    'cancel|end|quit',
+    // The words mailings teach in Spanish and Portuguese.
+    '(?:darme de )?baja',
+    'cancelar(?: suscripcion)?',
+    'parar|salir|sair'
+  )}$`
+);
 
 const SHORT_MESSAGE_WORDS = 14;
 
@@ -172,15 +212,23 @@ export function optOutRequest(
   const all = words(raw);
   if (!all) return null;
   // In capitals it is the word they were told to write, whatever else is
-  // there. Unless they always write in capitals.
-  if (/^\W*STOP\b/.test(raw)) return 'yes';
-  if (/\bSTOP\W*$/.test(raw) && raw !== raw.toUpperCase()) return 'yes';
+  // there. Unless they always write in capitals, are open NON STOP or tell
+  // us a name.
+  if (/^\W*STOP\b(?![&-]\w)/.test(raw)) return 'yes';
+  if (
+    /(?<!\b[Nn][Oo][Nn][\s-]*)\bSTOP\W*$/.test(raw) &&
+    raw !== raw.toUpperCase() &&
+    !/\bsi chiama\b/i.test(raw)
+  ) {
+    return 'yes';
+  }
 
   const core = all.replace(COURTESY, ' ').replace(/ +/g, ' ').trim();
+  if (ASKS_TO_LEAVE.test(core)) return 'yes';
   // "Non mi scrivete più?" complains about silence.
-  if (raw.endsWith('?')) return /^(?:stop ?)+$/.test(core) ? 'yes' : null;
-  if (ASKS_TO_STOP.test(core)) return 'yes';
-  if (ASKS_TO_STOP.test(core.replace(/^(?:stop )+/, ''))) return 'yes';
+  if (raw.endsWith('?')) return /^(?:stop+ ?)+$/.test(core) ? 'yes' : null;
+  if (ASKS_TO_STOP.test(core) || ASKS_TO_STOP.test(all)) return 'yes';
+  if (ASKS_TO_STOP.test(core.replace(/^(?:stop+ )+/, ''))) return 'yes';
   if (MAY_ASK_TO_STOP.test(core)) return 'unsure';
   if (all.split(' ').length > SHORT_MESSAGE_WORDS) return null;
   return ASKS_TO_STOP_WITHIN.test(core) && !ONLY_NOT_LIKE_THIS.test(core)

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { sendReactionMessage } from '@/lib/whatsapp/meta-api';
 import { decrypt } from '@/lib/whatsapp/encryption';
+import { mayBeAnswered, OPT_OUT_COLUMNS } from '@/lib/whatsapp/opt-out';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
 import {
   checkRateLimit,
@@ -73,7 +74,9 @@ export async function POST(request: Request) {
 
     const { data: conversation, error: convError } = await supabase
       .from('conversations')
-      .select('id, account_id, contact:contacts(phone, wa_user_id)')
+      .select(
+        `id, account_id, last_inbound_at, contact:contacts(phone, wa_user_id, ${OPT_OUT_COLUMNS})`,
+      )
       .eq('id', targetMessage.conversation_id)
       .eq('account_id', accountId)
       .maybeSingle();
@@ -88,6 +91,13 @@ export async function POST(request: Request) {
     const contact = Array.isArray(conversation.contact)
       ? conversation.contact[0]
       : conversation.contact;
+    // They would get a notification like for any other message.
+    if (!mayBeAnswered(contact, conversation.last_inbound_at)) {
+      return NextResponse.json(
+        { error: getT('LibErrors')('send.optedOut') },
+        { status: 403 },
+      );
+    }
     // Phone number, or the business-scoped user ID for a contact Meta
     // never gave us a number for (issue #519).
     const sendTarget = resolveContactSendTarget(contact);
