@@ -174,12 +174,16 @@ vi.mock("./admin-client", () => {
 
 const rules = vi.hoisted(() => ({
   assertWithinHours: vi.fn(),
+  assertUnderDailyLimit: vi.fn(),
   findOrCreateConversationRow: vi.fn(),
   dispatchWebhookEvent: vi.fn(),
 }));
 vi.mock("@/lib/whatsapp/sending-rules", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   assertWithinHours: rules.assertWithinHours,
+}));
+vi.mock("@/lib/whatsapp/daily-limit", () => ({
+  assertUnderDailyLimit: rules.assertUnderDailyLimit,
 }));
 vi.mock("@/lib/whatsapp/resolve-conversation", () => ({
   findOrCreateConversationRow: rules.findOrCreateConversationRow,
@@ -665,6 +669,19 @@ describe("send_template — a contact who has never written", () => {
     expect(engineSendTemplate).toHaveBeenCalledWith(
       expect.objectContaining({ conversationId: "conv-1", params: [] }),
     );
+  });
+
+  it("opens no empty chat for a message that waits until tomorrow", async () => {
+    const tomorrow = new Date("2026-12-29T07:30:00Z");
+    rules.assertUnderDailyLimit.mockRejectedValueOnce(new NotYetError("limit", tomorrow));
+    h.state.steps = [welcome()];
+    await tagAdded();
+    expect(rules.findOrCreateConversationRow).not.toHaveBeenCalled();
+    expect(engineSendTemplate).not.toHaveBeenCalled();
+    expect(h.state.pending[0]).toMatchObject({
+      repeat_step: true,
+      run_at: tomorrow.toISOString(),
+    });
   });
 });
 

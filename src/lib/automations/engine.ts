@@ -28,6 +28,7 @@ import { isBlockedDestinationError, pinnedFetch } from '@/lib/webhooks/pinned-fe
 import { getT } from '@/lib/i18n/translate'
 import { OptedOutError } from '@/lib/whatsapp/opt-out'
 import { findOrCreateConversationRow } from '@/lib/whatsapp/resolve-conversation'
+import { assertUnderDailyLimit } from '@/lib/whatsapp/daily-limit'
 import { assertWithinHours, NotYetError } from '@/lib/whatsapp/sending-rules'
 import { fillTemplateVariables } from '@/lib/whatsapp/template-variables'
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
@@ -1132,6 +1133,8 @@ async function resolveConversationId(
   if (!data?.id && create) {
     const { account_id: accountId, user_id: userId } = args.automation
     const db = supabaseAdmin()
+    // First: a message that waits until tomorrow leaves no empty chat behind.
+    await assertUnderDailyLimit(db, accountId)
     const opened = await findOrCreateConversationRow(db, accountId, args.contactId, userId)
     if (opened.created) {
       await dispatchWebhookEvent(db, accountId, 'conversation.created', {
