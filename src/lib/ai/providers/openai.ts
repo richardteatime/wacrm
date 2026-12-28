@@ -28,7 +28,7 @@ interface OpenAiResponse {
  * in `generateReply`).
  */
 export async function generateOpenAi(args: ProviderArgs): Promise<ProviderResult> {
-  const { apiKey, model, systemPrompt, messages, timeoutMs } = args
+  const { apiKey, model, systemPrompt, messages, timeoutMs, schema, maxOutputTokens } = args
 
   let res: Response
   try {
@@ -44,7 +44,13 @@ export async function generateOpenAi(args: ProviderArgs): Promise<ProviderResult
           { role: 'system', content: systemPrompt },
           ...mergeConsecutive(messages),
         ],
-        max_completion_tokens: MAX_OUTPUT_TOKENS,
+        max_completion_tokens: maxOutputTokens ?? MAX_OUTPUT_TOKENS,
+        ...(schema && {
+          response_format: {
+            type: 'json_schema',
+            json_schema: { name: 'reply', strict: true, schema },
+          },
+        }),
       }),
       signal: AbortSignal.timeout(timeoutMs),
     })

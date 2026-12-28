@@ -4,7 +4,7 @@ vi.mock('@/lib/webhooks/pinned-fetch', () => ({
   pinnedFetch: (url: string, init: RequestInit) => globalThis.fetch(url, init),
   isBlockedDestinationError: () => false,
 }))
-import { generateReply, parseGeneration } from './generate'
+import { generateReply, generateStructured, parseGeneration } from './generate'
 import { AiError, type AiConfig } from './types'
 
 function config(overrides: Partial<AiConfig> = {}): AiConfig {
@@ -311,5 +311,66 @@ describe('generateReply — OpenAI-compatible', () => {
     ).rejects.toMatchObject({ code: 'provider_error' })
 
     expect(fetchMock.mock.calls[0][1].redirect).toBe('manual')
+  })
+})
+
+describe('generateStructured', () => {
+  const schema = { type: 'object', properties: {} }
+  const args = { systemPrompt: 'sys', messages: [{ role: 'user' as const, content: 'Hi' }], schema, maxOutputTokens: 4096 }
+
+  async function call(provider: AiConfig['provider'], json: unknown) {
+    const fetchMock = vi.fn().mockResolvedValue(okResponse(json))
+    vi.stubGlobal('fetch', fetchMock)
+    const result = await generateStructured({
+      ...args,
+      config: config({ provider, baseUrl: provider === 'openai_compatible' ? 'https://8.8.8.8/v1' : null }),
+    }).catch((err: unknown) => err)
+    return { result, body: JSON.parse(fetchMock.mock.calls[0][1].body) }
+  }
+
+  it('has OpenAI enforce the schema and returns the text untouched', async () => {
+    const { result, body } = await call('openai', {
+      choices: [{ message: { content: '{"a":"[[HANDOFF]]"}' } }],
+    })
+    expect(result).toEqual({ text: '{"a":"[[HANDOFF]]"}', usage: null })
+    expect(body).toMatchObject({
+      max_completion_tokens: 4096,
+      response_format: { type: 'json_schema', json_schema: { strict: true, schema } },
+    })
+  })
+
+  it('has Anthropic enforce the schema', async () => {
+    const { result, body } = await call('anthropic', {
+      content: [{ type: 'text', text: '{}' }],
+      stop_reason: 'end_turn',
+    })
+    expect(result).toMatchObject({ text: '{}' })
+    expect(body).toMatchObject({
+      max_tokens: 4096,
+      output_config: { format: { type: 'json_schema', schema } },
+    })
+  })
+
+  it.each(['max_tokens', 'refusal', 'schema_enforcement_failed'])(
+    'refuses an Anthropic reply that stopped for %s: the schema does not hold',
+    async (stop_reason) => {
+      const { result } = await call('anthropic', { content: [{ type: 'text', text: '{"a":' }], stop_reason })
+      expect(result).toMatchObject({ code: 'incomplete_response' })
+    },
+  )
+
+  it('sends OpenAI-compatible servers nothing they may not support', async () => {
+    const { body } = await call('openai_compatible', { choices: [{ message: { content: '{}' } }] })
+    expect(body.max_tokens).toBe(4096)
+    expect(body).not.toHaveProperty('response_format')
+  })
+
+  it('leaves ordinary replies as they were', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(okResponse({ content: [{ type: 'text', text: 'Hi' }], stop_reason: 'max_tokens' }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(
+      generateReply({ config: config({ provider: 'anthropic' }), systemPrompt: 's', messages: args.messages }),
+    ).resolves.toMatchObject({ text: 'Hi' })
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).not.toHaveProperty('output_config')
   })
 })

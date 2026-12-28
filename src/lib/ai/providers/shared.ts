@@ -15,6 +15,12 @@ export interface ProviderArgs {
   timeoutMs: number
   /** Custom OpenAI-compatible base URL; omitted for native providers. */
   baseUrl?: string | null
+  /** JSON Schema the reply must match. OpenAI and Anthropic enforce it;
+   *  OpenAI-compatible servers differ too much to rely on it, so there the
+   *  prompt has to ask for the format. Callers validate either way. */
+  schema?: object
+  /** Defaults to `MAX_OUTPUT_TOKENS`. */
+  maxOutputTokens?: number
 }
 
 /**

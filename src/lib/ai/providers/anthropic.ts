@@ -16,6 +16,7 @@ const ANTHROPIC_VERSION = '2023-06-01'
 
 interface AnthropicResponse {
   content?: { type?: string; text?: string }[]
+  stop_reason?: string
   usage?: { input_tokens?: number; output_tokens?: number }
 }
 
@@ -43,7 +44,7 @@ function normalizeForAnthropic(messages: ChatMessage[]): ChatMessage[] {
  * in `generateReply`).
  */
 export async function generateAnthropic(args: ProviderArgs): Promise<ProviderResult> {
-  const { apiKey, model, systemPrompt, messages, timeoutMs } = args
+  const { apiKey, model, systemPrompt, messages, timeoutMs, schema, maxOutputTokens } = args
 
   let res: Response
   try {
@@ -57,8 +58,9 @@ export async function generateAnthropic(args: ProviderArgs): Promise<ProviderRes
       body: JSON.stringify({
         model,
         system: systemPrompt,
-        max_tokens: MAX_OUTPUT_TOKENS,
+        max_tokens: maxOutputTokens ?? MAX_OUTPUT_TOKENS,
         messages: normalizeForAnthropic(messages),
+        ...(schema && { output_config: { format: { type: 'json_schema', schema } } }),
       }),
       signal: AbortSignal.timeout(timeoutMs),
     })
@@ -71,6 +73,13 @@ export async function generateAnthropic(args: ProviderArgs): Promise<ProviderRes
   }
 
   const data = (await res.json().catch(() => null)) as AnthropicResponse | null
+  // The schema only holds for a reply that ended normally: a refusal, a cut
+  // at the token limit or a failed schema match all come back as a 200.
+  if (schema && data?.stop_reason !== 'end_turn') {
+    throw new AiError(t('ai.emptyResponse', { provider: 'Anthropic' }), {
+      code: 'incomplete_response',
+    })
+  }
   const text = data?.content
     ?.filter((b) => b.type === 'text' && typeof b.text === 'string')
     .map((b) => b.text)

@@ -4,6 +4,7 @@ import {
   type AiUsage,
   type ChatMessage,
   type GenerateResult,
+  type ProviderResult,
 } from './types'
 import { HANDOFF_SENTINEL, aiRequestTimeoutMs } from './defaults'
 import { generateOpenAi } from './providers/openai'
@@ -18,13 +19,36 @@ export interface GenerateArgs {
   messages: ChatMessage[]
 }
 
+export interface GenerateStructuredArgs extends GenerateArgs {
+  /** JSON Schema for the reply. A request, not a guarantee: validate. */
+  schema: object
+  maxOutputTokens: number
+}
+
+/**
+ * Generate a JSON reply from the account's configured provider and return
+ * it raw. Throws `AiError` on any provider/network failure.
+ */
+export async function generateStructured(
+  args: GenerateStructuredArgs,
+): Promise<ProviderResult> {
+  return callProvider(args)
+}
+
 /**
  * Generate the next reply from the account's configured provider.
  * Dispatches to the right adapter, then parses the handoff sentinel out
  * of the raw text. Throws `AiError` on any provider/network failure.
  */
 export async function generateReply(args: GenerateArgs): Promise<GenerateResult> {
-  const { config, systemPrompt, messages } = args
+  const result = await callProvider(args)
+  return parseGeneration(result.text, result.usage)
+}
+
+async function callProvider(
+  args: GenerateArgs & Partial<GenerateStructuredArgs>,
+): Promise<ProviderResult> {
+  const { config, systemPrompt, messages, schema, maxOutputTokens } = args
   const timeoutMs = aiRequestTimeoutMs()
   const providerArgs = {
     apiKey: config.apiKey,
@@ -33,27 +57,23 @@ export async function generateReply(args: GenerateArgs): Promise<GenerateResult>
     messages,
     timeoutMs,
     baseUrl: config.baseUrl,
+    schema,
+    maxOutputTokens,
   }
 
-  let result: { text: string; usage: AiUsage | null }
   switch (config.provider) {
     case 'openai':
-      result = await generateOpenAi(providerArgs)
-      break
+      return generateOpenAi(providerArgs)
     case 'openai_compatible':
-      result = await generateOpenAiCompatible(providerArgs)
-      break
+      return generateOpenAiCompatible(providerArgs)
     case 'anthropic':
-      result = await generateAnthropic(providerArgs)
-      break
+      return generateAnthropic(providerArgs)
     default:
       throw new AiError(`Unsupported AI provider: ${config.provider}`, {
         code: 'unsupported_provider',
         status: 400,
       })
   }
-
-  return parseGeneration(result.text, result.usage)
 }
 
 /**
