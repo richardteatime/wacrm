@@ -163,7 +163,7 @@ async function decide(db: SupabaseClient, job: TurnJob): Next {
   const writesFirst = isNudge(job);
 
   const [config, conversation] = await Promise.all([
-    loadAiConfig(db, accountId),
+    loadAiConfig(accountId),
     loadConversation(db, conversationId),
   ]);
   const contactId = conversation?.contact_id;

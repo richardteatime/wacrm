@@ -76,7 +76,7 @@ export async function dispatchInboundToAiReply(
   try {
     const db = supabaseAdmin()
 
-    const config = await loadAiConfig(db, accountId)
+    const config = await loadAiConfig(accountId)
     if (!config || !config.autoReplyEnabled) return
     if (!config.leadAgent && kind !== 'text') return
 

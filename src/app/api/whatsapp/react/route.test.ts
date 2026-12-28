@@ -1,31 +1,34 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({
-  rows: {} as Record<string, unknown>,
-  sendReactionMessage: vi.fn(),
-  setBusinessReaction: vi.fn(),
-}));
-vi.mock('@/lib/auth/account', () => {
+const h = vi.hoisted(() => {
+  const rows: Record<string, unknown> = {};
   const from = (table: string) => {
     const query: Record<string, unknown> = {};
     query.select = query.eq = () => query;
     query.single = query.maybeSingle = async () => ({
-      data: h.rows[table],
+      data: rows[table],
       error: null,
     });
     return query;
   };
   return {
-    requireRole: async () => ({
-      supabase: { from },
-      accountId: 'acc',
-      userId: 'sara',
-    }),
-    toErrorResponse: (err: unknown) => {
-      throw err;
-    },
+    rows,
+    db: { from },
+    sendReactionMessage: vi.fn(),
+    setBusinessReaction: vi.fn(),
   };
 });
+vi.mock('@/lib/auth/account', () => ({
+  requireRole: async () => ({
+    supabase: h.db,
+    accountId: 'acc',
+    userId: 'sara',
+  }),
+  toErrorResponse: (err: unknown) => {
+    throw err;
+  },
+}));
+vi.mock('@/lib/flows/admin-client', () => ({ supabaseAdmin: () => h.db }));
 vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: () => 'token' }));
 vi.mock('@/lib/whatsapp/meta-api', () => ({
   sendReactionMessage: h.sendReactionMessage,
@@ -49,7 +52,7 @@ const react = () =>
 beforeEach(() => {
   h.sendReactionMessage.mockReset().mockResolvedValue({ messageId: 'w' });
   h.setBusinessReaction.mockReset().mockResolvedValue(null);
-  h.rows = {
+  Object.assign(h.rows, {
     messages: { id: 'm', message_id: 'wamid.1', conversation_id: 'conv' },
     conversations: {
       id: 'conv',
@@ -63,7 +66,7 @@ beforeEach(() => {
       },
     },
     whatsapp_config: { phone_number_id: '1', access_token: 'x' },
-  };
+  });
 });
 
 describe('a reaction to somebody who wrote STOP', () => {

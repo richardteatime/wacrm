@@ -191,6 +191,17 @@ Official references:
 - https://developers.facebook.com/docs/whatsapp/embedded-signup/onboarding-business-app-users
 - https://developers.facebook.com/docs/marketing-api/guides/lead-ads/webhooks-for-leadgen
 
+## Updating the test server
+
+This branch carries upstream 0.8.2. Its migrations 071 to 074 are here as 088 to 091, unchanged, because our own already had those numbers. Do the same with the next ones that clash.
+
+1. Back up the database.
+2. Apply 078 to 087, in order.
+3. Deploy the code and wait until it answers.
+4. Apply 088 to 091, in order. If 091 goes first, the version still running can no longer read its keys and stops sending. 089 changes nothing and says why when a conversation points to a contact of another account.
+
+To go back to an older version, first give `authenticated` its access to the columns hidden by 091.
+
 ## Business inputs required before real-lead testing
 
 - Real form IDs and their segment mapping.

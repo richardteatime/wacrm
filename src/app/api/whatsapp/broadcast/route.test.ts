@@ -13,6 +13,7 @@ vi.mock('@/lib/auth/account', async (importOriginal) => ({
     userId: 'user',
   }),
 }));
+vi.mock('@/lib/flows/admin-client', () => ({ supabaseAdmin: () => h.db }));
 vi.mock('@/lib/whatsapp/meta-api', () => ({
   sendTemplateMessage: h.sendTemplateMessage,
 }));

@@ -26,7 +26,7 @@ export async function transcribeVoiceNote(
   note: VoiceNote
 ): Promise<string | null> {
   try {
-    const config = await loadAiConfig(db, note.accountId);
+    const config = await loadAiConfig(note.accountId);
     if (!config?.transcriptionModel) return null;
     const text = await listen(config, note).catch((err) => {
       console.error('[voice note] not transcribed:', note.messageId, err);
