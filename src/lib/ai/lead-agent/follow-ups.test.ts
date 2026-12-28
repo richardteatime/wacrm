@@ -6,14 +6,16 @@ import { NotYetError } from '@/lib/whatsapp/sending-rules';
 const h = vi.hoisted(() => ({
   db: null as unknown,
   sendLeadTemplate: vi.fn(),
+  runDueLeadTurns: vi.fn(),
 }));
 vi.mock('../admin-client', () => ({ supabaseAdmin: () => h.db }));
+vi.mock('./queue', () => ({ runDueLeadTurns: h.runDueLeadTurns }));
 vi.mock('./send', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   sendLeadTemplate: h.sendLeadTemplate,
 }));
 
-import { sendDueFollowUps } from './follow-ups';
+import { nudgeSilentLeads, sendDueFollowUps } from './follow-ups';
 import { LeadSendError } from './send';
 
 const step = { hours: 72, template: 'ci_sei', language: 'it', variables: {} };
@@ -29,6 +31,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: new Date('2027-01-11T10:00:00Z') });
   vi.spyOn(console, 'error').mockImplementation(() => {});
   h.sendLeadTemplate.mockReset().mockResolvedValue(undefined);
+  h.runDueLeadTurns.mockReset().mockResolvedValue(0);
   h.db = db = new FakeLeadDb({ accountId: 'a', ownerId: 'o' });
   db.tables.accounts.push({ id: 'b', owner_user_id: 'p' });
   db.tables.ai_configs = ['a', 'b'].map((account_id) => ({
@@ -37,6 +40,7 @@ beforeEach(() => {
     auto_reply_enabled: true,
     auto_reply_mode: 'qualify',
     followup_steps: [step],
+    nudge_hours: [3, 20],
   }));
   due = { a: ['a1', 'a2'], b: ['b1'] };
   // As in migration 081: whoever is handed out counts as written to.
@@ -54,6 +58,47 @@ beforeEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
   };
+});
+
+describe('nudgeSilentLeads', () => {
+  /** Leads who have just gone quiet, by account. */
+  let quiet: Record<string, number>;
+  beforeEach(() => {
+    quiet = { a: 2, b: 1 };
+    db.functions.enqueue_ai_nudges = ({ p_account_id }) => {
+      const account = String(p_account_id);
+      const found = quiet[account];
+      quiet[account] = 0;
+      return found;
+    };
+  });
+
+  it('asks the agent about them, in what time is left', async () => {
+    h.runDueLeadTurns.mockImplementation(async () => {
+      expect(quiet).toEqual({ a: 0, b: 0 });
+    });
+    await expect(nudgeSilentLeads(30_000)).resolves.toBe(3);
+    expect(h.runDueLeadTurns).toHaveBeenCalledExactlyOnceWith({
+      concurrency: 3,
+      budgetMs: 30_000,
+    });
+    await expect(nudgeSilentLeads(30_000)).resolves.toBe(0);
+    expect(h.runDueLeadTurns).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves alone who is asleep, and who wants none of this', async () => {
+    db.tables.accounts[0].time_zone = 'Asia/Tokyo'; // 19:00 there
+    db.tables.accounts[0].send_to = '18:00:00';
+    // As PostgREST compares it: an array, against '{}'.
+    db.tables.ai_configs[1].nudge_hours = '{}';
+    await expect(nudgeSilentLeads(30_000)).resolves.toBe(0);
+    expect(quiet).toEqual({ a: 2, b: 1 });
+  });
+
+  it('counts nobody it has no time for', async () => {
+    await expect(nudgeSilentLeads(-1)).resolves.toBe(0);
+    expect(quiet).toEqual({ a: 2, b: 1 });
+  });
 });
 
 describe('sendDueFollowUps', () => {

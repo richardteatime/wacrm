@@ -2413,9 +2413,16 @@
         "uploadFailed": "Upload failed"
       },
       "followUps": {
-        "title": "Follow-ups",
-        "description": "When a lead stops answering, the bot writes again with a WhatsApp template. It stops as soon as they answer, book a call, ask you to stop or are passed to a person. Follow-ups only go out in the <link>hours you chose</link>.",
-        "noTemplates": "Follow-ups need a template approved by Meta. Create one in <link>Templates</link>.",
+        "title": "When a lead goes quiet",
+        "description": "The bot writes again by itself, only in the <link>hours you chose</link>. It stops as soon as they answer, book a call, ask you to stop or are passed to a person.",
+        "withinDay": "In the first 24 hours",
+        "withinDayDesc": "It picks the conversation up again in its own words, with a material, something useful or an easy question. When it has nothing new to say, it doesn’t write.",
+        "addNudge": "Add a message",
+        "nudge": "Message {n}",
+        "removeNudge": "Remove message {n}",
+        "afterDay": "After 24 hours",
+        "afterDayDesc": "After a day WhatsApp only takes templates approved by Meta: the bot sends the ones you choose here.",
+        "noTemplates": "You don’t have any yet: create one in <link>Templates</link>.",
         "loadFailed": "Couldn't load the templates",
         "add": "Add a follow-up",
         "step": "Follow-up {n}",
@@ -2668,6 +2675,9 @@
       "outcomeNotQualified": "Not a good fit",
       "outcomeNeedsHuman": "Needs a person",
       "outcomeOptedOut": "Does not want to be contacted",
+      "seeSilence": "See what it does after {hours} hours without an answer",
+      "silentFor": "{hours} hours without an answer",
+      "staysSilent": "Here the bot would not write: it has nothing new to say.",
       "call": "The bot would book this call: {time}. It is only a test, nothing was booked."
     },
     "usage": {
@@ -3222,6 +3232,8 @@
       "materialWhen": "Material {n}: say when to send it, in at most {max} characters.",
       "materialLink": "Material {n}: this link is not valid. It must be a web address, such as https://example.com/work.",
       "materialFile": "Material {n}: upload the file again.",
+      "nudgesTooMany": "In the first 24 hours the bot can write at most {max} times.",
+      "nudgeHours": "Message {n}: the hours must be a whole number from {min} to {max}.",
       "followUpsTooMany": "You can set up at most {max} follow-ups.",
       "followUpHours": "Follow-up {n}: the hours must be a whole number from {min} to {max}.",
       "followUpTemplate": "Follow-up {n}: choose a template.",

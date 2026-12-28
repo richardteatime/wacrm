@@ -2413,9 +2413,16 @@
         "uploadFailed": "Caricamento non riuscito"
       },
       "followUps": {
-        "title": "Richiami",
-        "description": "Quando un lead smette di rispondere, il bot gli riscrive con un modello WhatsApp. Si ferma appena risponde, fissa una chiamata, chiede di smettere o passa a una persona. I richiami partono solo negli <link>orari scelti</link>.",
-        "noTemplates": "Per i richiami serve un modello approvato da Meta. Creane uno in <link>Modelli</link>.",
+        "title": "Quando il lead non risponde",
+        "description": "Il bot gli riscrive di sua iniziativa, negli <link>orari scelti</link>. Si ferma appena il lead risponde, fissa una chiamata, chiede di smettere o passa a una persona.",
+        "withinDay": "Nelle prime 24 ore",
+        "withinDayDesc": "Riprende il discorso con parole sue: manda un materiale, un’informazione utile o una domanda facile. Se non ha niente di nuovo da dire, non scrive.",
+        "addNudge": "Aggiungi un messaggio",
+        "nudge": "Messaggio {n}",
+        "removeNudge": "Togli il messaggio {n}",
+        "afterDay": "Dopo 24 ore",
+        "afterDayDesc": "Dopo un giorno WhatsApp accetta solo modelli approvati da Meta: il bot manda quelli che scegli qui.",
+        "noTemplates": "Non ne hai ancora nessuno: creane uno in <link>Modelli</link>.",
         "loadFailed": "Impossibile caricare i modelli",
         "add": "Aggiungi un richiamo",
         "step": "Richiamo {n}",
@@ -2668,6 +2675,9 @@
       "outcomeNotQualified": "Non adatto",
       "outcomeNeedsHuman": "Serve una persona",
       "outcomeOptedOut": "Non vuole più messaggi",
+      "seeSilence": "Vedi cosa fa dopo {hours} ore senza risposta",
+      "silentFor": "{hours} ore senza risposta",
+      "staysSilent": "Qui il bot non scriverebbe: non ha niente di nuovo da dire.",
       "call": "Il bot fisserebbe questa chiamata: {time}. È solo una prova: non è stato prenotato niente."
     },
     "usage": {
@@ -3222,6 +3232,8 @@
       "materialWhen": "Materiale {n}: scrivi quando mandarlo, in al massimo {max} caratteri.",
       "materialLink": "Materiale {n}: questo link non è valido. Serve un indirizzo web, come https://esempio.it/lavori.",
       "materialFile": "Materiale {n}: carica di nuovo il file.",
+      "nudgesTooMany": "Nelle prime 24 ore il bot può scrivere al massimo {max} volte.",
+      "nudgeHours": "Messaggio {n}: le ore devono essere un numero intero da {min} a {max}.",
       "followUpsTooMany": "Puoi impostare al massimo {max} richiami.",
       "followUpHours": "Richiamo {n}: le ore devono essere un numero intero da {min} a {max}.",
       "followUpTemplate": "Richiamo {n}: scegli un modello.",

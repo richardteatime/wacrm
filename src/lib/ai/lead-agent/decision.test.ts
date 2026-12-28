@@ -119,6 +119,13 @@ describe('parseLeadDecision', () => {
     });
   });
 
+  it('allows it when nobody is waiting', () => {
+    expect(parseLeadDecision(raw({ messages: [] }), true)).toMatchObject({
+      outcome: 'continue',
+      messages: [],
+    });
+  });
+
   it('ignores a handoff reason while the chat goes on', () => {
     expect(
       parseLeadDecision(raw({ handoff_reason: 'boh' })).handoff_reason

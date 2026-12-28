@@ -24,6 +24,7 @@ import {
   buildLeadSystemPrompt,
   type LeadFacts,
   type LeadPromptInput,
+  type Silence,
 } from './prompt';
 import { framed, VOICE_NOTE } from './transcript';
 
@@ -74,29 +75,79 @@ type SettledDecision = Omit<LeadDecision, 'call_start'> &
  * gives a usable answer.
  */
 export async function decideLeadTurn(input: LeadTurnInput): Promise<LeadTurn> {
-  const { config, messages, lead, knowledge, profile, repliesSent, calendar } =
-    input;
+  const { config, profile, repliesSent } = input;
+  const { material, ...decision } = await settleCall(modelFor(input), input);
+  const outOfReplies =
+    decision.outcome === 'continue' &&
+    repliesSent + 1 >= config.autoReplyMaxPerConversation;
+  return {
+    ...decision,
+    ...(outOfReplies && {
+      outcome: 'needs_human' as const,
+      handoff_reason: getT('Handoff')('reasonLimit'),
+    }),
+    messages: toMessages(config, decision.messages, material),
+    profile: mergeProfile(profile, decision.profile),
+  };
+}
+
+/**
+ * What to write to a lead who stopped answering, or nothing when the agent
+ * finds it better so. Like `decideLeadTurn`, but it only ever writes.
+ */
+export async function decideNudge(
+  input: Omit<LeadTurnInput, 'book'>,
+  silence: Silence
+): Promise<LeadMessage[]> {
+  const { outcome, messages, material } = await modelFor(input, silence)();
+  // Something to close or to pass on is not something to write first about.
+  if (outcome !== 'continue' || messages.length === 0) return [];
+  return toMessages(input.config, messages, material);
+}
+
+/** The messages as they go out, the material last. */
+function toMessages(
+  { leadAgent }: AiConfig,
+  messages: string[],
+  code: string | null
+): LeadMessage[] {
+  const material = findMaterial(leadAgent?.materials ?? [], code);
+  // Some write the link as well: once is enough.
+  const isMissing = material && !isAmong(material, messages);
+  return [
+    ...messages.map((text) => ({ text })),
+    ...(isMissing ? [toMessage(material)] : []),
+  ];
+}
+
+/** Answers with something we can act on. `note`: what was wrong before. */
+type Ask = (note?: string) => Promise<LeadDecision>;
+
+/** The model, told everything about this lead. */
+function modelFor(input: Omit<LeadTurnInput, 'book'>, silence?: Silence): Ask {
+  const { config, messages, lead, knowledge, profile, calendar } = input;
   const { criteria = null, materials = [] } = config.leadAgent ?? {};
-  const maxReplies = config.autoReplyMaxPerConversation;
   const sentByUs = messages
     .filter((m) => m.role === 'assistant')
     .map((m) => m.content);
   const codes = materialCodes(materials);
+  const materialsSent = codes.filter((_, i) => isAmong(materials[i], sentByUs));
   const instructions: LeadPromptInput = {
     businessContext: config.systemPrompt,
     criteria,
     knowledge: knowledge.excerpts,
     lead,
     profile,
-    repliesSent,
-    maxReplies,
+    repliesSent: input.repliesSent,
+    maxReplies: config.autoReplyMaxPerConversation,
     linksSent: [
       ...new Set(sentByUs.flatMap(extractLinks).map((link) => link.key)),
     ],
     materials,
-    materialsSent: codes.filter((_, i) => isAmong(materials[i], sentByUs)),
+    materialsSent,
     calendar,
     now: new Date(),
+    silence,
   };
   const linkSources = [
     config.systemPrompt ?? '',
@@ -115,17 +166,15 @@ export async function decideLeadTurn(input: LeadTurnInput): Promise<LeadTurn> {
     .join('\n')
     .replace(/[^\S\n]/g, '')
     .toLowerCase();
-  const t = getT('Handoff');
 
-  /** An answer we can act on. `note` says what was wrong with the last one. */
-  const ask = async (note: string | null = null): Promise<LeadDecision> => {
-    let correction: string | null = null;
+  return async (note) => {
+    let correction: string | undefined;
     for (let call = 1; ; call++) {
-      const corrections = [note, correction].filter((n) => n !== null);
+      const corrections = [note, correction].filter((n) => n !== undefined);
       const { text, usage } = await generateStructured({
         config,
         systemPrompt: buildLeadSystemPrompt({ ...instructions, corrections }),
-        messages: framed(messages),
+        messages: framed(messages, !silence),
         schema: leadDecisionSchema({
           calls: calendar !== null,
           materials: codes,
@@ -136,7 +185,7 @@ export async function decideLeadTurn(input: LeadTurnInput): Promise<LeadTurn> {
 
       let decision: LeadDecision;
       try {
-        decision = parseLeadDecision(text);
+        decision = parseLeadDecision(text, silence !== undefined);
       } catch (err) {
         const fixable = err instanceof AiError && err.code === 'bad_decision';
         if (!fixable || call === MAX_MODEL_CALLS) throw err;
@@ -156,11 +205,18 @@ export async function decideLeadTurn(input: LeadTurnInput): Promise<LeadTurn> {
         ...findUnknownLinks(fullText(decision.messages), linkSources),
         ...(material && !codes.includes(material) ? [material] : []),
       ];
-      if (unknown.length === 0) return decision;
+      // Whoever is waiting may well ask for it again.
+      const isRepeated =
+        silence && material && materialsSent.includes(material);
+      if (unknown.length === 0 && !isRepeated) return decision;
       if (call < MAX_MODEL_CALLS) {
-        correction = `C'erano link, indirizzi o materiali che l'azienda non ha: ${unknown.join(', ')}. Scrivila senza. Se la persona ha chiesto proprio quello, di' che glielo manda un collega e scegli "needs_human".`;
+        correction = isRepeated
+          ? `Il materiale ${material} l'ha già ricevuto: scegline un altro, oppure nessuno.`
+          : `C'erano link, indirizzi o materiali che l'azienda non ha: ${unknown.join(', ')}. Scrivila senza. Se la persona ha chiesto proprio quello, di' che glielo manda un collega e scegli "needs_human".`;
         continue;
       }
+      // Nobody is waiting: better nothing than half of it.
+      if (silence) return { ...decision, messages: [] };
       // Still inventing: send the rest, and let a person give the real one.
       return {
         ...decision,
@@ -169,29 +225,10 @@ export async function decideLeadTurn(input: LeadTurnInput): Promise<LeadTurn> {
           .filter(Boolean),
         ...(decision.outcome === 'continue' && {
           outcome: 'needs_human' as const,
-          handoff_reason: t('reasonLink'),
+          handoff_reason: getT('Handoff')('reasonLink'),
         }),
       };
     }
-  };
-
-  const { material: code, ...decision } = await settleCall(ask, input);
-  const outOfReplies =
-    decision.outcome === 'continue' && repliesSent + 1 >= maxReplies;
-  const material = findMaterial(materials, code);
-  // Some write the link as well: once is enough.
-  const isMissing = material && !isAmong(material, decision.messages);
-  return {
-    ...decision,
-    ...(outOfReplies && {
-      outcome: 'needs_human' as const,
-      handoff_reason: t('reasonLimit'),
-    }),
-    messages: [
-      ...decision.messages.map((text) => ({ text })),
-      ...(isMissing ? [toMessage(material)] : []),
-    ],
-    profile: mergeProfile(profile, decision.profile),
   };
 }
 
@@ -200,7 +237,7 @@ export async function decideLeadTurn(input: LeadTurnInput): Promise<LeadTurn> {
  * it says so. When it cannot be, the lead gets another answer.
  */
 async function settleCall(
-  ask: (note?: string) => Promise<LeadDecision>,
+  ask: Ask,
   { calendar, book, lead, profile }: LeadTurnInput
 ): Promise<SettledDecision> {
   const stamp = (start: string) =>

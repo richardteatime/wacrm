@@ -2413,9 +2413,16 @@
         "uploadFailed": "Falha no envio do arquivo"
       },
       "followUps": {
-        "title": "Lembretes",
-        "description": "Quando um lead para de responder, o bot escreve de novo com um modelo do WhatsApp. Ele para assim que a pessoa responde, marca uma chamada, pede para não receber mais mensagens ou passa para alguém da equipe. Os lembretes só saem no <link>horário escolhido</link>.",
-        "noTemplates": "Os lembretes precisam de um modelo aprovado pela Meta. Crie um em <link>Modelos</link>.",
+        "title": "Quando o lead não responde",
+        "description": "O bot escreve de novo por conta própria, só no <link>horário escolhido</link>. Ele para assim que a pessoa responde, marca uma chamada, pede para não receber mais mensagens ou passa para alguém da equipe.",
+        "withinDay": "Nas primeiras 24 horas",
+        "withinDayDesc": "Ele retoma a conversa com as próprias palavras: um material, algo útil ou uma pergunta fácil. Se não tiver nada novo a dizer, não escreve.",
+        "addNudge": "Adicionar uma mensagem",
+        "nudge": "Mensagem {n}",
+        "removeNudge": "Remover a mensagem {n}",
+        "afterDay": "Depois de 24 horas",
+        "afterDayDesc": "Depois de um dia, o WhatsApp só aceita modelos aprovados pela Meta: o bot envia os que você escolher aqui.",
+        "noTemplates": "Você ainda não tem nenhum: crie um em <link>Modelos</link>.",
         "loadFailed": "Não foi possível carregar os modelos",
         "add": "Adicionar um lembrete",
         "step": "Lembrete {n}",
@@ -2668,6 +2675,9 @@
       "outcomeNotQualified": "Fora do perfil",
       "outcomeNeedsHuman": "Precisa de uma pessoa",
       "outcomeOptedOut": "Não quer ser contatado",
+      "seeSilence": "Ver o que ele faz depois de {hours} horas sem resposta",
+      "silentFor": "{hours} horas sem resposta",
+      "staysSilent": "Aqui o bot não escreveria: não tem nada novo a dizer.",
       "call": "O bot marcaria esta chamada: {time}. É só um teste, nada foi marcado."
     },
     "usage": {
@@ -3222,6 +3232,8 @@
       "materialWhen": "Material {n}: diga quando enviá-lo, em no máximo {max} caracteres.",
       "materialLink": "Material {n}: este link não é válido. Precisa ser um endereço web, como https://exemplo.com/trabalhos.",
       "materialFile": "Material {n}: envie o arquivo novamente.",
+      "nudgesTooMany": "Nas primeiras 24 horas o bot pode escrever no máximo {max} vezes.",
+      "nudgeHours": "Mensagem {n}: as horas devem ser um número inteiro de {min} a {max}.",
       "followUpsTooMany": "Você pode configurar no máximo {max} lembretes.",
       "followUpHours": "Lembrete {n}: as horas devem ser um número inteiro de {min} a {max}.",
       "followUpTemplate": "Lembrete {n}: escolha um modelo.",

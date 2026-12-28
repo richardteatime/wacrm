@@ -135,6 +135,6 @@ app reads it from a header your proxy sets. Choose that header with
   503 until that variable is set.
 - If the AI replies in **Qualify leads** mode, also call
   `GET /api/ai/cron` every minute with the same header. New messages are
-  answered without it; it is what sends the follow-ups, and what retries
-  a turn after the AI provider was unreachable, or after the container
-  restarted halfway through one.
+  answered without it; it is what writes to leads who stopped answering,
+  and what retries a turn after the AI provider was unreachable, or after
+  the container restarted halfway through one.

@@ -2413,9 +2413,16 @@
         "uploadFailed": "업로드에 실패했습니다"
       },
       "followUps": {
-        "title": "후속 메시지",
-        "description": "리드가 답장을 멈추면 봇이 WhatsApp 템플릿으로 다시 메시지를 보냅니다. 답장하거나, 통화를 예약하거나, 수신을 거부하거나, 담당자에게 넘어가면 바로 멈춥니다. 후속 메시지는 <link>설정한 시간</link>에만 발송됩니다.",
-        "noTemplates": "후속 메시지에는 Meta가 승인한 템플릿이 필요합니다. <link>템플릿</link>에서 만드세요.",
+        "title": "리드가 답하지 않을 때",
+        "description": "봇이 <link>설정한 시간</link>에만 스스로 다시 메시지를 보냅니다. 답장하거나, 통화를 예약하거나, 수신을 거부하거나, 담당자에게 넘어가면 바로 멈춥니다.",
+        "withinDay": "처음 24시간 이내",
+        "withinDayDesc": "봇이 자기 말로 대화를 다시 이어 갑니다. 자료나 유용한 정보, 답하기 쉬운 질문을 보내며, 새로 할 말이 없으면 보내지 않습니다.",
+        "addNudge": "메시지 추가",
+        "nudge": "메시지 {n}",
+        "removeNudge": "메시지 {n} 삭제",
+        "afterDay": "24시간 이후",
+        "afterDayDesc": "하루가 지나면 WhatsApp은 Meta가 승인한 템플릿만 받습니다. 봇은 여기에서 선택한 템플릿을 보냅니다.",
+        "noTemplates": "아직 승인된 템플릿이 없습니다. <link>템플릿</link>에서 만드세요.",
         "loadFailed": "템플릿을 불러오지 못했습니다",
         "add": "후속 메시지 추가",
         "step": "후속 메시지 {n}",
@@ -2668,6 +2675,9 @@
       "outcomeNotQualified": "조건에 맞지 않음",
       "outcomeNeedsHuman": "담당자 필요",
       "outcomeOptedOut": "연락을 원하지 않음",
+      "seeSilence": "{hours}시간 동안 답이 없으면 어떻게 하는지 보기",
+      "silentFor": "답장 없이 {hours}시간 경과",
+      "staysSilent": "여기서는 새로 할 말이 없어 봇이 메시지를 보내지 않습니다.",
       "call": "봇이 이 통화를 예약합니다: {time}. 테스트이므로 실제로 예약되지 않았습니다."
     },
     "usage": {
@@ -3222,6 +3232,8 @@
       "materialWhen": "자료 {n}: 보낼 시점을 {max}자 이내로 적어 주세요.",
       "materialLink": "자료 {n}: 올바른 링크가 아닙니다. https://example.com/work 같은 웹 주소여야 합니다.",
       "materialFile": "자료 {n}: 파일을 다시 업로드하세요.",
+      "nudgesTooMany": "처음 24시간 동안 봇은 최대 {max}번까지 메시지를 보낼 수 있습니다.",
+      "nudgeHours": "메시지 {n}: 시간은 {min}에서 {max} 사이의 정수여야 합니다.",
       "followUpsTooMany": "후속 메시지는 최대 {max}개까지 설정할 수 있습니다.",
       "followUpHours": "후속 메시지 {n}: 시간은 {min}에서 {max} 사이의 정수여야 합니다.",
       "followUpTemplate": "후속 메시지 {n}: 템플릿을 선택하세요.",

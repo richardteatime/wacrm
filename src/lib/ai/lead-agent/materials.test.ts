@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   findMaterial,
   isAmong,
-  MaterialError,
   parseMaterials,
   toMessage,
   type Material,
 } from './materials';
+import { LeadSettingsError } from './settings-error';
 
 const ACCOUNT = '0a0a0a0a-0000-4000-8000-000000000001';
 const OTHERS = '0b0b0b0b-0000-4000-8000-000000000002';
@@ -102,11 +102,11 @@ describe('parseMaterials', () => {
     ['a kind it cannot send', [{ ...PRICES, kind: 'audio' }], 'upload'],
   ])('refuses %s', (_name, raw, message) => {
     const run = () => parseMaterials(raw, ACCOUNT);
-    expect(run).toThrow(MaterialError);
+    expect(run).toThrow(LeadSettingsError);
     expect(run).toThrow(message);
   });
 
   it('refuses what is not a list', () => {
-    expect(() => parseMaterials('M1', ACCOUNT)).toThrow(MaterialError);
+    expect(() => parseMaterials('M1', ACCOUNT)).toThrow(LeadSettingsError);
   });
 });

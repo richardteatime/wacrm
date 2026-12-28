@@ -83,9 +83,9 @@ jobs:
           db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
           docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/ci/tenant-write-checks.sql
 
-      - name: Check the lead agent's queue and follow-ups
+      - name: Check the lead agent's queue, and who it writes to first
         run: |
           db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
-          for checks in ai-lead-agent-checks ai-followup-checks; do
+          for checks in ai-lead-agent-checks ai-nudge-checks ai-followup-checks; do
             docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "supabase/ci/$checks.sql"
           done

@@ -29,7 +29,11 @@ import {
   FOLLOW_UP_LIMITS,
   type FollowUpStep,
 } from '@/lib/ai/lead-agent/follow-up-steps';
+import { NUDGE_LIMITS } from '@/lib/ai/lead-agent/nudge-hours';
 import { createClient } from '@/lib/supabase/client';
+
+/** While they still remember, and before WhatsApp closes. */
+const NUDGES_AFTER_HOURS = [3, 20];
 
 const FIRST_AFTER_HOURS = 48;
 const NEXT_AFTER_HOURS = 24;
@@ -45,6 +49,130 @@ const keyOf = (name: string, language: string) => `${name}::${language}`;
 
 /** What the lead agent writes to somebody who stopped answering. */
 export function LeadFollowUps({
+  nudgeHours,
+  onNudgeHoursChange,
+  steps,
+  onStepsChange,
+  disabled,
+}: {
+  nudgeHours: number[];
+  onNudgeHoursChange: (hours: number[]) => void;
+  steps: FollowUpStep[];
+  onStepsChange: (steps: FollowUpStep[]) => void;
+  disabled: boolean;
+}) {
+  const t = useTranslations('Settings.aiConfig.followUps');
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">{t('title')}</CardTitle>
+        <CardDescription>
+          {t.rich('description', {
+            link: (chunks) => (
+              <SettingsLink tab="sending">{chunks}</SettingsLink>
+            ),
+          })}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        <Section title={t('withinDay')} description={t('withinDayDesc')}>
+          <Nudges
+            hours={nudgeHours}
+            onChange={onNudgeHoursChange}
+            disabled={disabled}
+          />
+        </Section>
+        <Section title={t('afterDay')} description={t('afterDayDesc')}>
+          <Steps steps={steps} onChange={onStepsChange} disabled={disabled} />
+        </Section>
+      </CardContent>
+    </Card>
+  );
+}
+
+function Section({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section aria-label={title} className="space-y-3">
+      <div>
+        <h3 className="text-sm font-medium">{title}</h3>
+        <p className="text-muted-foreground text-xs">{description}</p>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** Messages in the agent's own words: all there is to choose is when. */
+function Nudges({
+  hours,
+  onChange,
+  disabled,
+}: {
+  hours: number[];
+  onChange: (hours: number[]) => void;
+  disabled: boolean;
+}) {
+  const t = useTranslations('Settings.aiConfig.followUps');
+  const { max, gapHours, maxHours } = NUDGE_LIMITS;
+  const minHours = (i: number) => (hours[i - 1] || 0) + gapHours;
+  const next = minHours(hours.length);
+  return (
+    <>
+      {hours.length > 0 && (
+        <div className="flex flex-wrap gap-3">
+          {hours.map((value, i) => (
+            <fieldset
+              key={i}
+              className="border-border flex items-end gap-2 rounded-md border p-3"
+            >
+              <legend className="sr-only">{t('nudge', { n: i + 1 })}</legend>
+              <HoursInput
+                value={value}
+                min={minHours(i)}
+                max={maxHours}
+                onChange={(value) =>
+                  onChange(hours.map((other, j) => (j === i ? value : other)))
+                }
+                disabled={disabled}
+              />
+              <RemoveButton
+                label={t('removeNudge', { n: i + 1 })}
+                onClick={() => onChange(hours.filter((_, j) => j !== i))}
+                disabled={disabled}
+              />
+            </fieldset>
+          ))}
+        </div>
+      )}
+      {hours.length < max && next <= maxHours && (
+        <Button
+          variant="outline"
+          onClick={() =>
+            onChange([
+              ...hours,
+              Math.max(NUDGES_AFTER_HOURS[hours.length], next),
+            ])
+          }
+          disabled={disabled}
+        >
+          <Plus className="size-4" />
+          {t('addNudge')}
+        </Button>
+      )}
+    </>
+  );
+}
+
+/** Templates, each after its time. */
+function Steps({
   steps,
   onChange,
   disabled,
@@ -91,54 +219,42 @@ export function LeadFollowUps({
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">{t('title')}</CardTitle>
-        <CardDescription>
-          {t.rich('description', {
+    <>
+      {steps.map((step, i) => (
+        <Step
+          key={i}
+          n={i + 1}
+          step={step}
+          minHours={(steps[i - 1]?.hours || 0) + FOLLOW_UP_LIMITS.gapHours}
+          templates={templates}
+          disabled={disabled}
+          onChange={(next) =>
+            onChange(steps.map((other, j) => (j === i ? next : other)))
+          }
+          onRemove={() => onChange(steps.filter((_, j) => j !== i))}
+        />
+      ))}
+      {templates?.length === 0 ? (
+        <p className="text-muted-foreground text-sm">
+          {t.rich('noTemplates', {
             link: (chunks) => (
-              <SettingsLink tab="sending">{chunks}</SettingsLink>
+              <SettingsLink tab="templates">{chunks}</SettingsLink>
             ),
           })}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {steps.map((step, i) => (
-          <Step
-            key={i}
-            n={i + 1}
-            step={step}
-            minHours={(steps[i - 1]?.hours || 0) + FOLLOW_UP_LIMITS.gapHours}
-            templates={templates}
-            disabled={disabled}
-            onChange={(next) =>
-              onChange(steps.map((other, j) => (j === i ? next : other)))
-            }
-            onRemove={() => onChange(steps.filter((_, j) => j !== i))}
-          />
-        ))}
-        {templates?.length === 0 ? (
-          <p className="text-muted-foreground text-sm">
-            {t.rich('noTemplates', {
-              link: (chunks) => (
-                <SettingsLink tab="templates">{chunks}</SettingsLink>
-              ),
-            })}
-          </p>
-        ) : (
-          steps.length < FOLLOW_UP_LIMITS.max && (
-            <Button
-              variant="outline"
-              onClick={add}
-              disabled={disabled || !templates}
-            >
-              <Plus className="size-4" />
-              {t('add')}
-            </Button>
-          )
-        )}
-      </CardContent>
-    </Card>
+        </p>
+      ) : (
+        steps.length < FOLLOW_UP_LIMITS.max && (
+          <Button
+            variant="outline"
+            onClick={add}
+            disabled={disabled || !templates}
+          >
+            <Plus className="size-4" />
+            {t('add')}
+          </Button>
+        )
+      )}
+    </>
   );
 }
 
@@ -170,22 +286,13 @@ function Step({
       <legend className="sr-only">{t('step', { n })}</legend>
       <div className="flex items-start gap-3">
         <div className="grid min-w-0 flex-1 gap-4 sm:grid-cols-[auto_minmax(0,1fr)]">
-          <div className="space-y-2">
-            <Label htmlFor={`${id}-hours`}>{t('hours')}</Label>
-            <Input
-              id={`${id}-hours`}
-              type="number"
-              inputMode="numeric"
-              min={minHours}
-              max={FOLLOW_UP_LIMITS.maxHours}
-              value={Number.isNaN(step.hours) ? '' : step.hours}
-              onChange={(e) =>
-                onChange({ ...step, hours: e.target.valueAsNumber })
-              }
-              disabled={disabled}
-              className="w-24"
-            />
-          </div>
+          <HoursInput
+            value={step.hours}
+            min={minHours}
+            max={FOLLOW_UP_LIMITS.maxHours}
+            onChange={(hours) => onChange({ ...step, hours })}
+            disabled={disabled}
+          />
           <div className="flex flex-col gap-2">
             <Label htmlFor={`${id}-template`}>{t('template')}</Label>
             <Select
@@ -222,16 +329,11 @@ function Step({
             </Select>
           </div>
         </div>
-        <Button
-          variant="ghost"
-          size="icon"
+        <RemoveButton
+          label={t('remove', { n })}
           onClick={onRemove}
           disabled={disabled}
-          aria-label={t('remove', { n })}
-          title={t('remove', { n })}
-        >
-          <Trash2 className="size-4" />
-        </Button>
+        />
       </div>
       {template && (
         <TemplateVariables
@@ -247,6 +349,63 @@ function Step({
         </p>
       )}
     </fieldset>
+  );
+}
+
+function HoursInput({
+  value,
+  min,
+  max,
+  onChange,
+  disabled,
+}: {
+  /** NaN while it is empty. */
+  value: number;
+  min: number;
+  max: number;
+  onChange: (value: number) => void;
+  disabled: boolean;
+}) {
+  const id = useId();
+  const t = useTranslations('Settings.aiConfig.followUps');
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={id}>{t('hours')}</Label>
+      <Input
+        id={id}
+        type="number"
+        inputMode="numeric"
+        min={min}
+        max={max}
+        value={Number.isNaN(value) ? '' : value}
+        onChange={(e) => onChange(e.target.valueAsNumber)}
+        disabled={disabled}
+        className="w-24"
+      />
+    </div>
+  );
+}
+
+function RemoveButton({
+  label,
+  onClick,
+  disabled,
+}: {
+  label: string;
+  onClick: () => void;
+  disabled: boolean;
+}) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      title={label}
+    >
+      <Trash2 className="size-4" />
+    </Button>
   );
 }
 

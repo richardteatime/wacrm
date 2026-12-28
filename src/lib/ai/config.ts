@@ -19,10 +19,11 @@ interface AiConfigRow {
   qualify_criteria: string | null
   qualified_stage_id: string | null
   materials: Material[]
+  nudge_hours: number[]
 }
 
 const CONFIG_COLUMNS =
-  'provider, model, base_url, api_key, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, embeddings_api_key, transcription_model, auto_reply_mode, qualify_criteria, qualified_stage_id, materials'
+  'provider, model, base_url, api_key, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, embeddings_api_key, transcription_model, auto_reply_mode, qualify_criteria, qualified_stage_id, materials, nudge_hours'
 
 /**
  * Load and decrypt the account's AI config for *use* (draft or
@@ -93,6 +94,7 @@ export async function loadAiConfig(
         criteria: row.qualify_criteria,
         qualifiedStageId: row.qualified_stage_id,
         materials: row.materials,
+        nudgeHours: row.nudge_hours,
       },
     }),
   }

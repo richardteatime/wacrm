@@ -104,6 +104,7 @@ export function AiConfig() {
   const [qualifiedStageId, setQualifiedStageId] = useState('');
   const [stages, setStages] = useState<{ id: string; label: string }[]>([]);
   const [materials, setMaterials] = useState<Material[]>([]);
+  const [nudgeHours, setNudgeHours] = useState<number[]>([]);
   const [followUps, setFollowUps] = useState<FollowUpStep[]>([]);
 
   // Guard keyed on the account (not a bare boolean) so an in-place
@@ -138,6 +139,7 @@ export function AiConfig() {
         setCriteria(data.qualify_criteria ?? '');
         setQualifiedStageId(data.qualified_stage_id ?? '');
         setMaterials(data.materials ?? []);
+        setNudgeHours(data.nudge_hours ?? []);
         setFollowUps(data.followup_steps ?? []);
         setHasStoredKey(Boolean(data.has_key));
         setApiKey(data.has_key ? MASKED_KEY : '');
@@ -225,6 +227,7 @@ export function AiConfig() {
     qualified_stage_id: qualifiedStageId || null,
     // Left alone in the other mode, where nobody could see what is wrong.
     materials: replyMode === 'qualify' ? materials : undefined,
+    nudge_hours: replyMode === 'qualify' ? nudgeHours : undefined,
     followup_steps: replyMode === 'qualify' ? followUps : undefined,
   });
 
@@ -319,6 +322,7 @@ export function AiConfig() {
         setCriteria('');
         setQualifiedStageId('');
         setMaterials([]);
+        setNudgeHours([]);
         setFollowUps([]);
       } else {
         const data = await res.json();
@@ -748,8 +752,10 @@ export function AiConfig() {
               disabled={disabled}
             />
             <LeadFollowUps
+              nudgeHours={nudgeHours}
+              onNudgeHoursChange={setNudgeHours}
               steps={followUps}
-              onChange={setFollowUps}
+              onStepsChange={setFollowUps}
               disabled={disabled}
             />
           </>

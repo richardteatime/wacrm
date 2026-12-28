@@ -109,6 +109,14 @@ describe('framed', () => {
     ]);
     expect(roles([])).toEqual(['user']);
   });
+
+  it('does not say they are waiting when they are not', () => {
+    const chat = [{ role: 'assistant' as const, content: 'a' }];
+    expect(framed(chat).at(-1)?.content).toContain('aspetta una risposta');
+    expect(framed(chat, false).at(-1)?.content).toContain(
+      'non ha ancora risposto'
+    );
+  });
 });
 
 describe('loadTranscript', () => {

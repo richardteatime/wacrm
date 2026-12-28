@@ -76,10 +76,14 @@ export function toTranscript(rows: TranscriptRow[]): ChatMessage[] {
 
 /**
  * Providers want a transcript that starts and ends on the user. Ours often
- * starts with the welcome template, and can end with an automatic message.
+ * starts with the welcome template, and can end with an automatic message, or
+ * with what we wrote before the lead went quiet.
  * What fills the gaps gives no orders: the model takes none from the chat.
  */
-export function framed(messages: ChatMessage[]): ChatMessage[] {
+export function framed(
+  messages: ChatMessage[],
+  isWaiting = true
+): ChatMessage[] {
   const out = [...messages];
   if (out[0]?.role !== 'user') {
     out.unshift({ role: 'user', content: '(inizio della chat)' });
@@ -87,7 +91,9 @@ export function framed(messages: ChatMessage[]): ChatMessage[] {
   if (out[out.length - 1].role !== 'user') {
     out.push({
       role: 'user',
-      content: '(la persona aspetta una risposta al suo ultimo messaggio)',
+      content: isWaiting
+        ? '(la persona aspetta una risposta al suo ultimo messaggio)'
+        : '(la persona non ha ancora risposto)',
     });
   }
   return out;

@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
   db: null as unknown,
   loadAiConfig: vi.fn(),
   decideLeadTurn: vi.fn(),
+  decideNudge: vi.fn(),
   sendLeadMessage: vi.fn(),
   typingMs: vi.fn(),
   applyLeadOutcome: vi.fn(),
@@ -24,7 +25,10 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock('../admin-client', () => ({ supabaseAdmin: () => h.db }));
 vi.mock('../config', () => ({ loadAiConfig: h.loadAiConfig }));
-vi.mock('./turn', () => ({ decideLeadTurn: h.decideLeadTurn }));
+vi.mock('./turn', () => ({
+  decideLeadTurn: h.decideLeadTurn,
+  decideNudge: h.decideNudge,
+}));
 vi.mock('./send', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   sendLeadMessage: h.sendLeadMessage,
@@ -91,7 +95,12 @@ const config: AiConfig = {
   autoReplyMaxPerConversation: 12,
   handoffAgentId: null,
   embeddingsApiKey: null,
-  leadAgent: { criteria: null, qualifiedStageId: null, materials: [] },
+  leadAgent: {
+    criteria: null,
+    qualifiedStageId: null,
+    materials: [],
+    nudgeHours: [],
+  },
 };
 const says = (...texts: string[]): LeadMessage[] =>
   texts.map((text) => ({ text }));
@@ -995,6 +1004,162 @@ describe('several messages in a row', () => {
     expect(note).toContain(`${burst[1].text} ${burst[2].text}`);
     expect(note).not.toContain(burst[0].text);
     expect(h.notifyLeadOutcome).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('writing first to a lead who went quiet', () => {
+  const nudge = says('ho ripensato al tuo bar', 'https://acme.it/bar');
+  const sent = () =>
+    h.sendLeadMessage.mock.calls.map(([, args]) => args.message.text);
+  const theyWrite = () =>
+    db.rawInsert('messages', {
+      conversation_id: CONVERSATION,
+      sender_type: 'customer',
+      content_type: 'text',
+      content_text: 'eccomi',
+      error_code: null,
+    });
+
+  beforeEach(() => {
+    // Two in the afternoon in Rome, three hours after the last answer.
+    vi.useFakeTimers({
+      now: Date.parse('2026-01-01T13:00:00.000Z'),
+      toFake: ['Date'],
+    });
+    Object.assign(conversation(), {
+      last_inbound_at: '2026-01-01T09:59:00.000Z',
+      last_message_at: '2026-01-01T10:00:00.000Z',
+    });
+    db.rawInsert('ai_lead_states', {
+      conversation_id: CONVERSATION,
+      answered_inbound: 1,
+      nudges: 1,
+    });
+    queued({ phase: 'nudge', created_at: '2026-01-01T12:59:59.000Z' });
+    h.decideNudge.mockResolvedValue(nudge);
+    // It answers nobody: nothing to count, or to conclude.
+    db.functions.commit_ai_lead_turn = () => {
+      throw new Error('not a reply');
+    };
+    return () => vi.useRealTimers();
+  });
+
+  it('sends what the agent thought of, and the chat goes on as before', async () => {
+    const before = { ...conversation() };
+    await runDueLeadTurns();
+    expect(h.decideNudge).toHaveBeenCalledWith(
+      expect.objectContaining({ config, repliesSent: 0 }),
+      { hours: 3, nth: 1 }
+    );
+    expect(h.decideLeadTurn).not.toHaveBeenCalled();
+    expect(sent()).toEqual(nudge.map((m) => m.text));
+    expect(conversation()).toEqual(before);
+    expect(job()).toMatchObject({ status: 'done', messages: null });
+  });
+
+  it('neither uses up the replies per minute nor waits for them', async () => {
+    h.checkRateLimit.mockReturnValue({ success: false });
+    await runDueLeadTurns();
+    expect(sent()).toEqual(nudge.map((m) => m.text));
+    expect(h.checkRateLimit).not.toHaveBeenCalled();
+  });
+
+  it('may find it better to say nothing, and does not pretend to type', async () => {
+    db.tables.messages[0].message_id = 'wamid.1';
+    h.decideNudge.mockResolvedValue([]);
+    await runDueLeadTurns();
+    expect(h.loadAccountMetaCredentials).not.toHaveBeenCalled();
+    expect(h.sendLeadMessage).not.toHaveBeenCalled();
+    expect(job().status).toBe('done');
+  });
+
+  it.each<[string, () => void]>([
+    ['they have just written', theyWrite],
+    [
+      'they have just heard from us',
+      () => (conversation().last_message_at = '2026-01-01T13:00:00.000Z'),
+    ],
+    [
+      'it is too late in the day',
+      () => (db.tables.accounts[0].send_to = '13:00:00'),
+    ],
+    ['they wrote STOP', optOut],
+    [
+      'a person has the chat',
+      () => (conversation().assigned_agent_id = 'sara'),
+    ],
+  ])('does not even think about it when %s', async (_name, arrange) => {
+    arrange();
+    await runDueLeadTurns();
+    expect(h.decideNudge).not.toHaveBeenCalled();
+    expect(job().status).toMatch(/done|cancelled/);
+  });
+
+  it.each<[string, () => void]>([
+    ['the lead writes', theyWrite],
+    ['the day is over', () => (db.tables.accounts[0].send_to = '13:00:00')],
+    [
+      'a person takes the chat',
+      () => (conversation().assigned_agent_id = 'sara'),
+    ],
+  ])('stops as soon as %s', async (_name, happens) => {
+    h.decideNudge.mockImplementation(async () => {
+      happens();
+      return nudge;
+    });
+    await runDueLeadTurns();
+    expect(sent()).toEqual([]);
+    expect(job().status).toBe('done');
+
+    queued({ phase: 'send', messages: nudge });
+    Object.assign(conversation(), { assigned_agent_id: null });
+    db.tables.accounts[0].send_to = '21:00:00';
+    db.tables.ai_lead_states[0].answered_inbound = db.tables.messages.length;
+    h.typingMs.mockImplementationOnce(() => {
+      happens();
+      return 0;
+    });
+    await runDueLeadTurns();
+    expect(sent()).toEqual([nudge[0].text]);
+    expect(job().status).toBe('done');
+  });
+
+  it('is tried again after an outage, unless it got late', async () => {
+    h.sendLeadMessage.mockRejectedValue(new LeadSendError('retry'));
+    await runDueLeadTurns();
+    expect(job()).toMatchObject({ status: 'queued', phase: 'send' });
+    await runLater();
+    expect(h.sendLeadMessage).toHaveBeenCalledTimes(2);
+    db.tables.accounts[0].send_to = '13:00:00';
+    await runLater();
+    expect(h.sendLeadMessage).toHaveBeenCalledTimes(2);
+    expect(h.decideNudge).toHaveBeenCalledTimes(1);
+    expect(job().status).toBe('done');
+  });
+
+  it.each<[string, () => void]>([
+    [
+      'the AI is down',
+      () => {
+        h.decideNudge.mockRejectedValue(new AiError('giù'));
+        job().attempts = 4;
+      },
+    ],
+    [
+      'WhatsApp refuses it',
+      () => h.sendLeadMessage.mockRejectedValue(new LeadSendError('refused')),
+    ],
+    [
+      'nobody knows if it left',
+      () => queued({ phase: 'send', status: 'stalled', messages: nudge }),
+    ],
+  ])('bothers nobody when %s', async (_name, arrange) => {
+    const before = { ...conversation() };
+    arrange();
+    await runDueLeadTurns();
+    expect(job()).toMatchObject({ status: 'failed', messages: null });
+    expect(conversation()).toEqual(before);
+    expect(h.notifyLeadOutcome).not.toHaveBeenCalled();
   });
 });
 

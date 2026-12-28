@@ -6,6 +6,7 @@ import {
 } from '@/lib/whatsapp/media-header-types';
 import { extractLinks } from './links';
 import { asRead, type LeadMessage } from './messages';
+import { LeadSettingsError } from './settings-error';
 
 // Links and files the agent sends by itself. The owner says when, in words;
 // the model picks one by its code and never sees, or writes, where it is.
@@ -83,36 +84,33 @@ ${list.join('\n')}`;
 // Saving them
 // ------------------------------------------------------------
 
-/** Says what is wrong with the settings, for whoever is saving them. */
-export class MaterialError extends Error {}
-
-/** The materials somebody wants to save. Throws `MaterialError`. */
+/** The materials somebody wants to save. Throws `LeadSettingsError`. */
 export function parseMaterials(raw: unknown, accountId: string): Material[] {
   const t = getT('Api');
   const { max, title: maxTitle, when: maxWhen } = MATERIAL_LIMITS;
   if (!Array.isArray(raw) || raw.length > max) {
-    throw new MaterialError(t('ai.materialsTooMany', { max }));
+    throw new LeadSettingsError(t('ai.materialsTooMany', { max }));
   }
   const materials: Material[] = [];
   for (const [i, item] of raw.entries()) {
     const n = i + 1;
     const title = oneLine(item?.title);
     if (!title || title.length > maxTitle) {
-      throw new MaterialError(t('ai.materialTitle', { n, max: maxTitle }));
+      throw new LeadSettingsError(t('ai.materialTitle', { n, max: maxTitle }));
     }
     // By its title we know which file was sent already.
     const same = title.toLowerCase();
     if (materials.some((other) => other.title.toLowerCase() === same)) {
-      throw new MaterialError(t('ai.materialRepeated', { n }));
+      throw new LeadSettingsError(t('ai.materialRepeated', { n }));
     }
     const when = oneLine(item.when);
     if (!when || when.length > maxWhen) {
-      throw new MaterialError(t('ai.materialWhen', { n, max: maxWhen }));
+      throw new LeadSettingsError(t('ai.materialWhen', { n, max: maxWhen }));
     }
     const { kind } = item;
     if (kind === 'link') {
       const url = toWebAddress(oneLine(item.url));
-      if (!url) throw new MaterialError(t('ai.materialLink', { n }));
+      if (!url) throw new LeadSettingsError(t('ai.materialLink', { n }));
       materials.push({ kind, title, when, url });
       continue;
     }
@@ -120,7 +118,7 @@ export function parseMaterials(raw: unknown, accountId: string): Material[] {
     const owner = parseMediaUrl(url)?.owner;
     const isOurs = owner?.kind === 'account' && owner.id === accountId;
     if (!isMediaHeaderKind(kind) || !isOurs) {
-      throw new MaterialError(t('ai.materialFile', { n }));
+      throw new LeadSettingsError(t('ai.materialFile', { n }));
     }
     materials.push({ kind, title, when, url });
   }

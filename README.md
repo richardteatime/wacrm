@@ -65,8 +65,10 @@ the better pick: [wacrm vs Kommo](https://wacrm.tech/blog/wacrm-vs-kommo?utm_sou
   (stored encrypted; no per-seat AI fee, your data stays yours).
   One-click AI-drafted replies in the inbox, plus an optional
   auto-reply bot with a per-conversation cap and clean human handoff.
-  It can also **qualify leads**: it talks with each one, judges the fit
-  against your criteria and opens the deal with a summary.
+  It can also **qualify leads**: it talks with each one in a few short
+  messages, sends your links and files when they fit, writes first when
+  they go quiet, judges the fit against your criteria and opens the deal
+  with a summary.
   **Voice notes** can be transcribed under the player, so agents read
   them and the bot answers them (OpenAI, or a compatible provider with
   an audio endpoint).

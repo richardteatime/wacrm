@@ -13,10 +13,11 @@ import {
   OptedOutError,
   type OptOut,
 } from '@/lib/whatsapp/opt-out';
+import { isWithinHours, loadSendingRules } from '@/lib/whatsapp/sending-rules';
 import { supabaseAdmin } from '../admin-client';
 import { loadAiConfig } from '../config';
 import { handOffConversation } from '../handoff';
-import { AiError, type AiConfig } from '../types';
+import { AiError, type AiConfig, type AiUsage } from '../types';
 import { logAiUsage } from '../usage';
 import { loadLeadCalendar } from './calendar';
 import { loadLeadFacts, loadLeadKnowledge } from './context';
@@ -25,12 +26,15 @@ import { typingMs, type LeadMessage } from './messages';
 import { applyLeadOutcome, handoffNote, type FinalOutcome } from './outcome';
 import { LeadSendError, sendLeadMessage } from './send';
 import { loadTranscript } from './transcript';
-import { decideLeadTurn } from './turn';
+import { decideLeadTurn, decideNudge } from './turn';
 
 // Runs the lead agent's turns from the `ai_turn_jobs` queue (migration 078,
-// which also explains the phases, and 084). A turn that fails is tried
+// which also explains the phases, 084 and 086). A turn that fails is tried
 // again; one that keeps failing goes to a person. A lead is never left
 // waiting without anybody knowing.
+//
+// A nudge is a turn nobody is waiting for: the agent writes first. So it
+// gives way to anything else, and if it fails nobody is told.
 
 /** People send one thought over several messages: wait for the rest. */
 export const LEAD_TURN_DEBOUNCE_MS = 5_000;
@@ -46,11 +50,12 @@ interface TurnJob {
   job_id: string;
   account_id: string;
   conversation_id: string;
-  phase: 'decide' | 'send' | 'effects';
+  phase: 'decide' | 'nudge' | 'send' | 'effects';
   attempts: number;
   messages: LeadMessage[] | null;
   /** How many of them have left for sure. */
   sent: number;
+  /** Null until it is decided, and all along for a nudge. */
   outcome: LeadOutcome | null;
   created_at: string;
   /** Claimed after the process running it died. In `send`, also set once the
@@ -110,7 +115,11 @@ export async function runDueLeadTurns(
 const PHASES: Record<
   TurnJob['phase'],
   (db: SupabaseClient, job: TurnJob) => Next
-> = { decide, send, effects };
+> = { decide, nudge: decide, send, effects };
+
+function isNudge(job: TurnJob): boolean {
+  return job.phase === 'nudge' || (job.phase === 'send' && !job.outcome);
+}
 
 async function runJob(db: SupabaseClient, job: TurnJob): Promise<void> {
   let current: TurnJob | null = job;
@@ -129,13 +138,14 @@ async function runJob(db: SupabaseClient, job: TurnJob): Promise<void> {
 }
 
 // ------------------------------------------------------------
-// decide: ask the model, then commit unless the chat moved on
+// decide and nudge: ask the model, then commit unless the chat moved on
 // ------------------------------------------------------------
 async function decide(db: SupabaseClient, job: TurnJob): Next {
   // Only a turn that kept taking the process down with it gets this far.
   if (job.attempts > MAX_ATTEMPTS) throw new Error('too many attempts');
   const accountId = job.account_id;
   const conversationId = job.conversation_id;
+  const writesFirst = isNudge(job);
 
   const [config, conversation] = await Promise.all([
     loadAiConfig(db, accountId),
@@ -148,19 +158,24 @@ async function decide(db: SupabaseClient, job: TurnJob): Next {
     !contactId ||
     askedToStop(conversation, job) ||
     isHandedOver(conversation) ||
-    (await inActiveFlow(db, accountId, contactId))
+    (await inActiveFlow(db, accountId, contactId)) ||
+    (writesFirst && !(await isWithinSendingHours(db, accountId)))
   ) {
     return end(db, job, 'cancelled');
   }
 
-  const limit = checkRateLimit(
-    `ai-autoreply:${accountId}`,
-    RATE_LIMITS.aiAutoReplyAccount
-  );
-  if (!limit.success) {
-    // Our own brake, not a failure: wait without using up an attempt.
-    const waiting = { ...job, attempts: job.attempts - 1 };
-    return requeue(db, waiting, RATE_LIMIT_DELAY_MS, 'throttled');
+  // Nudges do not count: they come a few at a time (enqueue_ai_nudges), and
+  // must not use up what somebody waiting for an answer may need.
+  if (!writesFirst) {
+    const limit = checkRateLimit(
+      `ai-autoreply:${accountId}`,
+      RATE_LIMITS.aiAutoReplyAccount
+    );
+    if (!limit.success) {
+      // Our own brake, not a failure: wait without using up an attempt.
+      const waiting = { ...job, attempts: job.attempts - 1 };
+      return requeue(db, waiting, RATE_LIMIT_DELAY_MS, 'throttled');
+    }
   }
 
   // Counted before the messages are read. One arriving in between then makes
@@ -173,25 +188,30 @@ async function decide(db: SupabaseClient, job: TurnJob): Next {
     loadLeadFacts(db, accountId, contactId),
     db
       .from('ai_lead_states')
-      .select('profile, answered_inbound')
+      .select('profile, answered_inbound, nudges')
       .eq('conversation_id', conversationId)
       .maybeSingle(),
   ]);
   if (state.error) throw state.error;
-  if (seenInbound <= (state.data?.answered_inbound ?? 0)) {
-    return end(db, job, 'done');
-  }
+  const isAnswered = seenInbound <= (state.data?.answered_inbound ?? 0);
+  // A new message has a turn of its own, and after one of ours it is no
+  // longer time to write first.
+  const hasMovedOn =
+    !isAnswered ||
+    timeOf(conversation.last_message_at) > timeOf(job.created_at);
+  if (writesFirst ? hasMovedOn : isAnswered) return end(db, job, 'done');
   if (config.transcriptionModel && transcript.listening) {
     const waiting = { ...job, attempts: job.attempts - 1 };
     return requeue(db, waiting, LISTENING_DELAY_MS, 'listening');
   }
 
-  void showTyping(db, accountId, transcript.lastInboundId);
+  // It may still decide not to write.
+  if (!writesFirst) void showTyping(db, accountId, transcript.lastInboundId);
   const [knowledge, calendar] = await Promise.all([
     loadLeadKnowledge(db, accountId, config, transcript.messages),
     loadLeadCalendar(db, accountId, contactId, new Date()),
   ]);
-  const decision = await decideLeadTurn({
+  const situation = {
     config,
     messages: transcript.messages,
     lead,
@@ -199,6 +219,34 @@ async function decide(db: SupabaseClient, job: TurnJob): Next {
     profile: (state.data?.profile ?? {}) as LeadProfile,
     repliesSent: conversation.ai_reply_count,
     calendar,
+    onUsage: (usage: AiUsage | null) => void logUsage(db, job, config, usage),
+  };
+  const next = {
+    ...job,
+    phase: 'send' as const,
+    attempts: 1,
+    sent: 0,
+    interrupted: false,
+    inboundId: transcript.lastInboundId,
+  };
+  if (writesFirst) {
+    const quietMs = Date.now() - timeOf(conversation.last_inbound_at);
+    const messages = await decideNudge(situation, {
+      hours: Math.round(quietMs / 3_600_000),
+      nth: state.data?.nudges ?? 1,
+    });
+    await updateJob(db, job, {
+      phase: 'send',
+      attempts: 1,
+      messages,
+      sent: 0,
+      locked_at: new Date().toISOString(),
+    });
+    return { ...next, messages };
+  }
+
+  const decision = await decideLeadTurn({
+    ...situation,
     book: async (from, call) => {
       // The model took its time, and a booking cannot be thrown away like an
       // answer nobody has read.
@@ -213,7 +261,6 @@ async function decide(db: SupabaseClient, job: TurnJob): Next {
       }
       return bookCall(db, from, { accountId, contactId, ...call });
     },
-    onUsage: (usage) => void logUsage(db, job, config, usage),
   });
   const { email } = decision.profile;
   if (email && !lead.email) {
@@ -248,23 +295,14 @@ async function decide(db: SupabaseClient, job: TurnJob): Next {
     }
     return null;
   }
-  return {
-    ...job,
-    phase: 'send',
-    attempts: 1,
-    messages: decision.messages,
-    sent: 0,
-    outcome: decision.outcome,
-    interrupted: false,
-    inboundId: transcript.lastInboundId,
-  };
+  return { ...next, messages: decision.messages, outcome: decision.outcome };
 }
 
 function logUsage(
   db: SupabaseClient,
   job: TurnJob,
   config: AiConfig,
-  usage: Parameters<typeof logAiUsage>[1]['usage']
+  usage: AiUsage | null
 ): Promise<void> {
   return logAiUsage(db, {
     accountId: job.account_id,
@@ -295,7 +333,7 @@ async function showTyping(
 // send: one message after the other, each at most once (see ./send)
 // ------------------------------------------------------------
 async function send(db: SupabaseClient, job: TurnJob): Next {
-  // None at all when a final outcome stays silent.
+  // None at all when the agent finds nothing to say.
   const messages = job.messages ?? [];
   while (job.sent < messages.length) {
     const message = messages[job.sent];
@@ -340,10 +378,14 @@ async function isOvertaken(
 ): Promise<boolean> {
   // After a final outcome the agent is off and a person may be assigned
   // already: only something they wrote makes the closing words pointless.
-  const goesOn = job.outcome === 'continue';
+  const goesOn = isNudge(job) || job.outcome === 'continue';
   if (goesOn && isHandedOver(conversation)) return true;
-  // Committed a moment ago: the database has just checked.
-  if (job.sent === 0 && job.attempts === 1) return false;
+  if (isNudge(job)) {
+    if (!(await isWithinSendingHours(db, job.account_id))) return true;
+  } else if (job.sent === 0 && job.attempts === 1) {
+    // Committed a moment ago: the database has just checked.
+    return false;
+  }
   if (await personWroteSince(db, job)) return true;
   // The lead: the turn of that message starts from what they have read. When
   // the chat is over there is no other turn, so they get to the end of it.
@@ -472,7 +514,9 @@ async function recover(db: SupabaseClient, job: TurnJob, err: unknown): Next {
   if (failure === 'retry' && triesLeft) {
     return requeue(db, job, RETRY_DELAYS_MS[job.attempts - 1], code);
   }
-  if (job.phase === 'effects') return end(db, job, 'failed', code);
+  if (job.phase === 'effects' || isNudge(job)) {
+    return end(db, job, 'failed', code);
+  }
   return giveUp(db, job, failure);
 }
 
@@ -570,8 +614,12 @@ interface ConversationRow {
   ai_autoreply_disabled: boolean;
   ai_reply_count: number;
   ai_handoff_summary: string | null;
+  last_inbound_at: string | null;
+  last_message_at: string | null;
   contact: OptOut | null;
 }
+
+const timeOf = (at: string | null) => (at ? Date.parse(at) : 0);
 
 async function loadConversation(
   db: SupabaseClient,
@@ -580,7 +628,7 @@ async function loadConversation(
   const { data, error } = await db
     .from('conversations')
     .select(
-      `contact_id, assigned_agent_id, ai_autoreply_disabled, ai_reply_count, ai_handoff_summary, contact:contacts(${OPT_OUT_COLUMNS})`
+      `contact_id, assigned_agent_id, ai_autoreply_disabled, ai_reply_count, ai_handoff_summary, last_inbound_at, last_message_at, contact:contacts(${OPT_OUT_COLUMNS})`
     )
     .eq('id', conversationId)
     .maybeSingle();
@@ -602,6 +650,13 @@ function isHandedOver(conversation: ConversationRow): boolean {
     conversation.ai_autoreply_disabled ||
     conversation.assigned_agent_id !== null
   );
+}
+
+async function isWithinSendingHours(
+  db: SupabaseClient,
+  accountId: string
+): Promise<boolean> {
+  return isWithinHours(await loadSendingRules(db, accountId), new Date());
 }
 
 async function countInbound(

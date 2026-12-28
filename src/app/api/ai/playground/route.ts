@@ -10,7 +10,7 @@ import { loadLeadCalendar } from '@/lib/ai/lead-agent/calendar'
 import { loadLeadKnowledge } from '@/lib/ai/lead-agent/context'
 import { UNKNOWN_LEAD } from '@/lib/ai/lead-agent/prompt'
 import { MAX_TRANSCRIPT_MESSAGES } from '@/lib/ai/lead-agent/transcript'
-import { decideLeadTurn } from '@/lib/ai/lead-agent/turn'
+import { decideLeadTurn, decideNudge } from '@/lib/ai/lead-agent/turn'
 import { AiError, type ChatMessage } from '@/lib/ai/types'
 import { callTime } from '@/lib/calendar/openings'
 import { getT } from '@/lib/i18n/translate'
@@ -33,7 +33,9 @@ const MAX_TURNS = 20
  *
  * Answers with the `messages` the customer would get, in order; the client
  * sends them back the way `asRead` shows them. In `qualify` mode they come
- * with what the agent made of the lead.
+ * with what the agent made of the lead, and with the `nudge` that is next:
+ * asked again with its number, it answers with what the agent would write
+ * first after that many hours of silence, if anything.
  */
 export async function POST(request: Request) {
   try {
@@ -85,9 +87,15 @@ export async function POST(request: Request) {
     }
 
     if (config.leadAgent) {
+      const { nudgeHours } = config.leadAgent
+      const nudgeAt = (nth: number) => {
+        const hours = nudgeHours[nth - 1]
+        return hours ? { nth, hours } : null
+      }
+
       const messages = transcript.slice(-MAX_TRANSCRIPT_MESSAGES)
       const calendar = await loadLeadCalendar(supabase, accountId, null, new Date())
-      const turn = await decideLeadTurn({
+      const situation = {
         config,
         messages,
         lead: UNKNOWN_LEAD,
@@ -98,6 +106,18 @@ export async function POST(request: Request) {
           (m, i) => m.role === 'assistant' && messages[i - 1]?.role !== 'assistant',
         ).length,
         calendar,
+      }
+
+      const silence = nudgeAt(body.nudge)
+      if (silence) {
+        return NextResponse.json({
+          messages: await decideNudge(situation, silence),
+          nudge: nudgeAt(silence.nth + 1),
+        })
+      }
+
+      const turn = await decideLeadTurn({
+        ...situation,
         // The times are real, the call is not.
         book: async () => ({ status: 'booked' }),
       })
@@ -110,6 +130,7 @@ export async function POST(request: Request) {
           summary: turn.summary,
           call: calendar && turn.call && callTime(turn.call, calendar.timeZone),
         },
+        nudge: turn.outcome === 'continue' ? nudgeAt(1) : null,
       })
     }
 

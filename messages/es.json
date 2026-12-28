@@ -2413,9 +2413,16 @@
         "uploadFailed": "No se pudo subir el archivo"
       },
       "followUps": {
-        "title": "Recordatorios",
-        "description": "Cuando un lead deja de responder, el bot vuelve a escribirle con una plantilla de WhatsApp. Se detiene en cuanto responde, reserva una llamada, pide que no le escribas o pasa a una persona. Los recordatorios solo salen en el <link>horario que elegiste</link>.",
-        "noTemplates": "Los recordatorios necesitan una plantilla aprobada por Meta. Crea una en <link>Plantillas</link>.",
+        "title": "Cuando el lead no responde",
+        "description": "El bot vuelve a escribirle por su cuenta, solo en el <link>horario que elegiste</link>. Se detiene en cuanto responde, reserva una llamada, pide que no le escribas o pasa a una persona.",
+        "withinDay": "En las primeras 24 horas",
+        "withinDayDesc": "Retoma la conversación con sus propias palabras: un material, algo útil o una pregunta fácil. Si no tiene nada nuevo que decir, no escribe.",
+        "addNudge": "Añadir un mensaje",
+        "nudge": "Mensaje {n}",
+        "removeNudge": "Quitar el mensaje {n}",
+        "afterDay": "Después de 24 horas",
+        "afterDayDesc": "Pasado un día, WhatsApp solo acepta plantillas aprobadas por Meta: el bot envía las que elijas aquí.",
+        "noTemplates": "Todavía no tienes ninguna: crea una en <link>Plantillas</link>.",
         "loadFailed": "No se pudieron cargar las plantillas",
         "add": "Añadir un recordatorio",
         "step": "Recordatorio {n}",
@@ -2668,6 +2675,9 @@
       "outcomeNotQualified": "No encaja",
       "outcomeNeedsHuman": "Necesita una persona",
       "outcomeOptedOut": "No quiere que lo contacten",
+      "seeSilence": "Ver qué hace tras {hours} horas sin respuesta",
+      "silentFor": "{hours} horas sin respuesta",
+      "staysSilent": "Aquí el bot no escribiría: no tiene nada nuevo que decir.",
       "call": "El bot reservaría esta llamada: {time}. Es solo una prueba, no se reservó nada."
     },
     "usage": {
@@ -3222,6 +3232,8 @@
       "materialWhen": "Material {n}: indica cuándo enviarlo, en {max} caracteres como máximo.",
       "materialLink": "Material {n}: este enlace no es válido. Debe ser una dirección web, como https://ejemplo.com/trabajos.",
       "materialFile": "Material {n}: vuelve a subir el archivo.",
+      "nudgesTooMany": "En las primeras 24 horas el bot puede escribir como máximo {max} veces.",
+      "nudgeHours": "Mensaje {n}: las horas deben ser un número entero de {min} a {max}.",
       "followUpsTooMany": "Puedes configurar como máximo {max} recordatorios.",
       "followUpHours": "Recordatorio {n}: las horas deben ser un número entero de {min} a {max}.",
       "followUpTemplate": "Recordatorio {n}: elige una plantilla.",

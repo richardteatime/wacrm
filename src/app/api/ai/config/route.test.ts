@@ -77,18 +77,15 @@ vi.mock('@/lib/ai/embeddings', () => ({
   embedTexts: async () => [],
 }))
 
-vi.mock('@/lib/ai/lead-agent/follow-up-steps', () => {
-  class FollowUpStepError extends Error {}
-  return {
-    FollowUpStepError,
-    parseFollowUpSteps: async (_db: unknown, accountId: string, raw: unknown) => {
-      if (raw === 'wrong') throw new FollowUpStepError('Follow-up 1: choose a template.')
-      return [{ accountId, raw }]
-    },
-  }
-})
+vi.mock('@/lib/ai/lead-agent/follow-up-steps', () => ({
+  parseFollowUpSteps: async (_db: unknown, accountId: string, raw: unknown) => {
+    if (raw === 'wrong') throw new LeadSettingsError('Follow-up 1: choose a template.')
+    return [{ accountId, raw }]
+  },
+}))
 
 import { POST } from './route'
+import { LeadSettingsError } from '@/lib/ai/lead-agent/settings-error'
 import { AiError } from '@/lib/ai/types'
 import { __resetRateLimitForTests } from '@/lib/rate-limit'
 
@@ -290,6 +287,7 @@ describe('POST /api/ai/config lead agent settings', () => {
     expect(h.updates[0]).not.toHaveProperty('qualified_stage_id')
     expect(h.updates[0]).not.toHaveProperty('followup_steps')
     expect(h.updates[0]).not.toHaveProperty('materials')
+    expect(h.updates[0]).not.toHaveProperty('nudge_hours')
   })
 
   it('saves the materials, or says what is wrong with one', async () => {
@@ -299,6 +297,15 @@ describe('POST /api/ai/config lead agent settings', () => {
     const res = await post({ ...base, materials: [{ ...link, when: '' }] })
     expect(res.status).toBe(400)
     expect(res.body.error).toContain('Material 1')
+    expect(h.updates).toHaveLength(1)
+  })
+
+  it('saves when to write first, or says what is wrong with it', async () => {
+    await post({ ...base, nudge_hours: [3, 20] })
+    expect(h.updates).toMatchObject([{ nudge_hours: [3, 20] }])
+    const res = await post({ ...base, nudge_hours: [3, 24] })
+    expect(res.status).toBe(400)
+    expect(res.body.error).toContain('Message 2')
     expect(h.updates).toHaveLength(1)
   })
 

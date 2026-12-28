@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { Bot, CalendarDays, RotateCcw, Send, Loader2, UserCircle2, ArrowRight } from 'lucide-react';
+import { Bot, CalendarDays, Clock, RotateCcw, Send, Loader2, UserCircle2, ArrowRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -28,6 +28,16 @@ interface Turn extends LeadMessage {
     /** When the call it would have booked on this turn is. */
     call: string | null;
   };
+  /** Not a message: the lead says nothing for so many hours. */
+  silentFor?: number;
+  /** And neither does the agent. */
+  staysSilent?: boolean;
+}
+
+/** A time the agent would write first, if nobody answers. */
+interface Nudge {
+  nth: number;
+  hours: number;
 }
 
 const OUTCOME_KEY: Record<LeadOutcome, string> = {
@@ -43,19 +53,22 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [nudge, setNudge] = useState<Nudge | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const verdict = turns[turns.length - 1]?.lead;
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
   }, [turns, sending]);
 
-  const send = async () => {
-    const text = input.trim();
-    if (!text || sending) return;
-
-    const next: Turn[] = [...turns, { role: 'user', text }];
+  /**
+   * Show what the agent says to the chat so far plus `last`: something the
+   * lead wrote, or their silence. False, with the chat as it was, when there
+   * is no answer.
+   */
+  const ask = async (last: Turn, nth?: number): Promise<boolean> => {
+    const next = [...turns, last];
     setTurns(next);
-    setInput('');
     setSending(true);
     try {
       const res = await fetch('/api/ai/playground', {
@@ -64,6 +77,7 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
         // Send only role+content — the server ignores anything else.
         body: JSON.stringify({
           messages: next.map((t) => ({ role: t.role, content: asRead(t) })),
+          nudge: nth,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -73,20 +87,21 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
         } else {
           toast.error(data.error ?? t('noReply'));
         }
-        // Roll the unsent user turn back so the transcript stays clean.
         setTurns(turns);
-        setInput(text);
-        return;
+        return false;
       }
       // One at a time, at the pace of WhatsApp. What the agent made of it
       // comes with the last one, or alone if it says nothing.
       const replies: Turn[] = ((data.messages ?? []) as LeadMessage[]).map(
         (message) => ({ role: 'assistant', ...message }),
       );
-      if (replies.length === 0) replies.push({ role: 'assistant', text: '' });
+      if (replies.length === 0) {
+        replies.push({ role: 'assistant', text: '', staysSilent: nth !== undefined });
+      }
       Object.assign(replies[replies.length - 1], {
         handoff: Boolean(data.handoff),
-        lead: data.lead,
+        // Writing first does not change its mind.
+        lead: nth ? verdict : data.lead,
       });
       for (const [i, reply] of replies.entries()) {
         if (i > 0) {
@@ -94,13 +109,22 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
         }
         setTurns([...next, ...replies.slice(0, i + 1)]);
       }
+      setNudge(data.nudge ?? null);
+      return true;
     } catch {
       toast.error(t('unreachable'));
       setTurns(turns);
-      setInput(text);
+      return false;
     } finally {
       setSending(false);
     }
+  };
+
+  const send = async () => {
+    const text = input.trim();
+    if (!text || sending) return;
+    setInput('');
+    if (!(await ask({ role: 'user', text }))) setInput(text);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -109,8 +133,6 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
       void send();
     }
   };
-
-  const verdict = turns[turns.length - 1]?.lead;
 
   return (
     <div className="flex h-[60vh] min-h-[420px] flex-col rounded-xl border border-border bg-card">
@@ -126,7 +148,10 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
         <Button
           variant="ghost"
           size="sm"
-          onClick={() => setTurns([])}
+          onClick={() => {
+            setTurns([]);
+            setNudge(null);
+          }}
           disabled={turns.length === 0 || sending}
           className="text-muted-foreground"
         >
@@ -178,6 +203,20 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
           </section>
         )}
 
+        {nudge && !sending && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              void ask({ role: 'assistant', text: '', silentFor: nudge.hours }, nudge.nth)
+            }
+            className="mt-4 ml-7"
+          >
+            <Clock className="mr-1.5 h-3.5 w-3.5" />
+            {t('seeSilence', { hours: nudge.hours })}
+          </Button>
+        )}
+
         {sending && (
           <div className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
             <Bot className="h-5 w-5 text-primary" />
@@ -217,8 +256,15 @@ function Bubble({ turn, before }: { turn: Turn; before?: Turn }) {
   const t = useTranslations('Agents.playground');
   const isOurs = turn.role === 'assistant';
   // Messages in a row stay close, as in a chat.
-  const goesOn = before?.role === turn.role;
+  const goesOn = before?.role === turn.role && !before.silentFor;
   const { text, media } = turn;
+  if (turn.silentFor || turn.staysSilent) {
+    return (
+      <p className="mt-4 text-center text-xs text-muted-foreground">
+        {turn.silentFor ? t('silentFor', { hours: turn.silentFor }) : t('staysSilent')}
+      </p>
+    );
+  }
   // Silence: what the agent made of it is shown below.
   if (!text && !turn.handoff && !turn.lead?.call) return null;
   const Icon = media && MATERIAL_ICON[media.kind];

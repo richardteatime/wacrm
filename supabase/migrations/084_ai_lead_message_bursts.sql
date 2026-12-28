@@ -81,7 +81,8 @@ AS $$
           AND r.status = 'running'
           AND r.locked_at >= now() - interval '3 minutes'
       )
-    ORDER BY j.run_at
+    -- Nobody is waiting for a nudge (migration 086): answers go first.
+    ORDER BY j.phase = 'nudge', j.run_at
     LIMIT GREATEST(p_limit, 0)
     FOR UPDATE OF j SKIP LOCKED
   )

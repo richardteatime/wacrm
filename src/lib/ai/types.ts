@@ -49,6 +49,8 @@ export interface LeadAgentConfig {
   qualifiedStageId: string | null
   /** Links and files it may send, checked when they were saved. */
   materials: Material[]
+  /** Hours of silence after which it writes first, one for each time. */
+  nudgeHours: number[]
 }
 
 /** A single conversation turn in the shape both providers accept. */

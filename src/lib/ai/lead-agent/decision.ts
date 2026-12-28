@@ -210,9 +210,13 @@ function readMessages(value: unknown, max: number): string[] {
 
 /**
  * Parse one turn. Throws `AiError('bad_decision')` when there is nothing
- * safe to act on: the caller retries rather than guess.
+ * safe to act on: the caller retries rather than guess. When nobody waits
+ * for an answer it `mayBeSilent`.
  */
-export function parseLeadDecision(raw: string): LeadDecision {
+export function parseLeadDecision(
+  raw: string,
+  mayBeSilent = false
+): LeadDecision {
   const data = readJsonObject(raw);
   const outcome = LEAD_OUTCOMES.find((o) => o === data.outcome);
   if (!outcome) throw badDecision();
@@ -224,7 +228,9 @@ export function parseLeadDecision(raw: string): LeadDecision {
     outcome === 'opted_out' ? 1 : MAX_MESSAGES - (material ? 1 : 0)
   );
   // Silence is fine once a person takes over, never mid-conversation.
-  if (outcome === 'continue' && messages.length === 0) throw badDecision();
+  if (outcome === 'continue' && messages.length === 0 && !mayBeSilent) {
+    throw badDecision();
+  }
   return {
     profile: readProfile(data.profile),
     outcome,

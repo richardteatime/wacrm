@@ -8,7 +8,7 @@ import { UNKNOWN_LEAD } from './prompt';
 const generateStructured = vi.hoisted(() => vi.fn());
 vi.mock('../generate', () => ({ generateStructured }));
 
-import { decideLeadTurn, type LeadTurnInput } from './turn';
+import { decideLeadTurn, decideNudge, type LeadTurnInput } from './turn';
 
 const config: AiConfig = {
   provider: 'openai_compatible',
@@ -21,7 +21,12 @@ const config: AiConfig = {
   autoReplyMaxPerConversation: 12,
   handoffAgentId: null,
   embeddingsApiKey: null,
-  leadAgent: { criteria: null, qualifiedStageId: null, materials: [] },
+  leadAgent: {
+    criteria: null,
+    qualifiedStageId: null,
+    materials: [],
+    nudgeHours: [],
+  },
 };
 const messages: ChatMessage[] = [
   { role: 'user', content: 'ciao, vorrei un sito' },
@@ -49,19 +54,18 @@ const says = (...messages: string[]) => ({ messages });
 const sends = (...texts: string[]) => ({
   messages: texts.map((text) => ({ text })),
 });
+const situation = {
+  config,
+  messages,
+  lead: UNKNOWN_LEAD,
+  knowledge: { excerpts: [], documents: [] },
+  profile: {},
+  repliesSent: 0,
+  calendar: null,
+};
 const book = vi.fn<LeadTurnInput['book']>();
 const decide = (over: Partial<LeadTurnInput> = {}) =>
-  decideLeadTurn({
-    config,
-    messages,
-    lead: UNKNOWN_LEAD,
-    knowledge: { excerpts: [], documents: [] },
-    profile: {},
-    repliesSent: 0,
-    calendar: null,
-    book,
-    ...over,
-  });
+  decideLeadTurn({ ...situation, book, ...over });
 /** What the last call said was wrong with the answer before it. */
 const correction = (): string | undefined =>
   generateStructured.mock.lastCall?.[0].systemPrompt.split('CORREZIONE')[1];
@@ -253,6 +257,75 @@ describe('decideLeadTurn', () => {
       outcome: 'needs_human',
     });
   });
+});
+
+describe('decideNudge', () => {
+  const SITES = 'https://acme.it/ristoranti';
+  const BARS = 'https://acme.it/bar';
+  const showing: AiConfig = {
+    ...config,
+    leadAgent: {
+      ...config.leadAgent!,
+      materials: [
+        { kind: 'link', title: 'Siti', when: 'ristoranti', url: SITES },
+        { kind: 'link', title: 'Bar', when: 'bar', url: BARS },
+      ],
+    },
+  };
+  /** They were shown the first material, and then nothing. */
+  const quiet: ChatMessage[] = [
+    ...messages,
+    { role: 'assistant', content: 'guarda questi due' },
+    { role: 'assistant', content: SITES },
+  ];
+  const nudge = () =>
+    decideNudge(
+      { ...situation, config: showing, messages: quiet },
+      { hours: 3, nth: 1 }
+    );
+
+  it('says something new, and shows it', async () => {
+    answers({ ...says('ho ripensato al tuo bar'), material: 'M2' });
+    await expect(nudge()).resolves.toEqual([
+      { text: 'ho ripensato al tuo bar' },
+      { text: BARS },
+    ]);
+    const [{ systemPrompt, messages }] = generateStructured.mock.lastCall!;
+    expect(systemPrompt).toContain('ADESSO SCRIVI TU PER PRIMO');
+    expect(messages.at(-1).content).toBe('(la persona non ha ancora risposto)');
+  });
+
+  it.each([
+    ['has nothing to say', says()],
+    ['shows something without a word', { ...says(), material: 'M2' }],
+    [
+      'would close the chat',
+      { ...says('allora ti saluto'), outcome: 'not_qualified' as const },
+    ],
+  ])('stays silent when it %s', async (_name, answer) => {
+    answers(answer);
+    await expect(nudge()).resolves.toEqual([]);
+    expect(generateStructured).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [
+      'shows what they have seen',
+      { ...says('guarda'), material: 'M1' },
+      "M1 l'ha già ricevuto",
+    ],
+    ['invents a link', says('guarda https://acme.it/x'), 'acme.it/x'],
+  ])(
+    'is corrected once when it %s, then stays silent',
+    async (_name, wrong, why) => {
+      answers(wrong, says('il preventivo te lo preparo in giornata'));
+      await expect(nudge()).resolves.toHaveLength(1);
+      expect(correction()).toContain(why);
+
+      answers(wrong, wrong);
+      await expect(nudge()).resolves.toEqual([]);
+    }
+  );
 });
 
 describe('a call agreed in the chat', () => {

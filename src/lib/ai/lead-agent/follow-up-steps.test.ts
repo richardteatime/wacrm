@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeLeadDb } from '@/lib/leads/testing/fake-lead-db';
-import { FollowUpStepError, parseFollowUpSteps } from './follow-up-steps';
+import { parseFollowUpSteps } from './follow-up-steps';
+import { LeadSettingsError } from './settings-error';
 
 let db: FakeLeadDb;
 const parse = (raw: unknown) =>
@@ -90,7 +91,7 @@ describe('parseFollowUpSteps', () => {
     ],
   ])('refuses %s', async (_name, raw, message) => {
     const error = await parse(raw).catch((err) => err);
-    expect(error).toBeInstanceOf(FollowUpStepError);
+    expect(error).toBeInstanceOf(LeadSettingsError);
     expect(error.message).toContain(message);
   });
 });

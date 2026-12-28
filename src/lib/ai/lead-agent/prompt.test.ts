@@ -151,6 +151,41 @@ describe('the materials in the prompt', () => {
     expect(after.slice(0, state)).toBe(before.slice(0, state));
     expect(after).toContain('Materiali già inviati: M1, M2');
   });
+
+  it('are the first thing to look at when writing first, while some are new', () => {
+    const quiet = (materialsSent: string[]) =>
+      buildLeadSystemPrompt({
+        ...INPUT,
+        materials,
+        materialsSent,
+        silence: { hours: 3, nth: 1 },
+      });
+    expect(quiet([])).toContain('non ha ancora ricevuto (M1, M2)');
+    expect(quiet(['M1'])).toContain('non ha ancora ricevuto (M2)');
+    expect(quiet(['M1', 'M2'])).not.toContain('non ha ancora ricevuto');
+  });
+});
+
+describe('writing first in the prompt', () => {
+  const quiet = (nth: number) =>
+    buildLeadSystemPrompt({ ...INPUT, silence: { hours: 3, nth } });
+
+  it('comes after the state, in place of the replies that are left', () => {
+    const waiting = buildLeadSystemPrompt(INPUT);
+    const state = waiting.indexOf('SITUAZIONE ATTUALE');
+    expect(quiet(1).slice(0, state)).toBe(waiting.slice(0, state));
+    expect(waiting).toContain('Risposte che puoi ancora dare: 12');
+    expect(quiet(1)).not.toContain('Risposte che puoi ancora dare');
+    expect(quiet(1).indexOf('ADESSO SCRIVI TU PER PRIMO')).toBeGreaterThan(
+      state
+    );
+    expect(quiet(1)).toContain('non risponde da circa 3 ore');
+  });
+
+  it('knows when it is the last time', () => {
+    expect(quiet(1)).not.toContain('ultima volta');
+    expect(quiet(2)).toContain('ultima volta');
+  });
 });
 
 describe('the calendar in the prompt', () => {
