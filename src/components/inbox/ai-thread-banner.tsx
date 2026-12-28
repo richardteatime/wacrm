@@ -107,10 +107,11 @@ export function AiThreadBanner({
   if (paused) {
     return (
       <Banner tone="muted">
-        <div className="min-w-0 flex-1">
+        {/* The basis sends the button to its own line in a narrow thread. */}
+        <div className="min-w-0 flex-1 basis-56">
           <p className="font-medium text-foreground">{t("pausedTitle")}</p>
           {handoffSummary && (
-            <p className="max-h-24 overflow-y-auto whitespace-pre-line text-muted-foreground">
+            <p className="max-h-24 overflow-y-auto whitespace-pre-line break-words text-muted-foreground">
               {handoffSummary}
             </p>
           )}
@@ -151,7 +152,7 @@ function Banner({
   return (
     <div
       className={cn(
-        "flex items-center gap-3 border-b px-3 py-2 text-xs sm:px-4",
+        "flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-3 py-2 text-xs sm:px-4",
         tone === "primary"
           ? "border-primary/20 bg-primary/5"
           : "border-border bg-muted",
