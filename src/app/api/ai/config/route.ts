@@ -11,6 +11,7 @@ import { embedTexts } from '@/lib/ai/embeddings'
 import { AiError, type AiProvider } from '@/lib/ai/types'
 import { normalizeOpenAiCompatibleBaseUrl } from '@/lib/ai/providers/openai-compatible'
 import { canReuseStoredAiKey } from '@/lib/ai/stored-key'
+import { FollowUpStepError, parseFollowUpSteps } from '@/lib/ai/lead-agent/follow-up-steps'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
@@ -35,7 +36,7 @@ export async function GET() {
       // `api_key` is selected only to derive `has_key` — it is stripped
       // out below and never returned to the client.
       .select(
-        'provider, model, base_url, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, auto_reply_mode, qualify_criteria, qualified_stage_id, api_key, embeddings_api_key',
+        'provider, model, base_url, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, auto_reply_mode, qualify_criteria, qualified_stage_id, followup_steps, api_key, embeddings_api_key',
       )
       .eq('account_id', accountId)
       .maybeSingle()
@@ -151,6 +152,13 @@ export async function POST(request: Request) {
         if (!stage) return bad(t('ai.stageNotFound'))
       }
       leadAgent.qualified_stage_id = stageId || null
+    }
+    if ('followup_steps' in body) {
+      leadAgent.followup_steps = await parseFollowUpSteps(
+        supabase,
+        accountId,
+        body.followup_steps,
+      )
     }
 
     const rawKey = typeof body.api_key === 'string' ? body.api_key.trim() : ''
@@ -303,6 +311,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true })
   } catch (err) {
+    if (err instanceof FollowUpStepError) return bad(err.message)
     return toErrorResponse(err)
   }
 }

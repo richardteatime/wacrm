@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const runDueLeadTurns = vi.hoisted(() => vi.fn())
+const { runDueLeadTurns, sendDueFollowUps } = vi.hoisted(() => ({
+  runDueLeadTurns: vi.fn(),
+  sendDueFollowUps: vi.fn(),
+}))
 vi.mock('@/lib/ai/lead-agent/queue', () => ({ runDueLeadTurns }))
+vi.mock('@/lib/ai/lead-agent/follow-ups', () => ({ sendDueFollowUps }))
 
 import { GET, maxDuration } from './route'
 
@@ -14,26 +18,33 @@ const call = (secret?: string) =>
 
 beforeEach(() => {
   runDueLeadTurns.mockReset().mockResolvedValue(2)
+  sendDueFollowUps.mockReset().mockResolvedValue(1)
   vi.stubEnv('AUTOMATION_CRON_SECRET', 'segreto')
 })
 afterEach(() => vi.unstubAllEnvs())
 
 describe('GET /api/ai/cron', () => {
-  it('runs the due turns', async () => {
+  it('runs the due turns and the due follow-ups', async () => {
     const res = await call('segreto')
     expect(res.status).toBe(200)
-    await expect(res.json()).resolves.toEqual({ processed: 2 })
+    await expect(res.json()).resolves.toEqual({ processed: 2, follow_ups: 1 })
   })
 
-  it('stops starting turns before the platform cuts it off', async () => {
+  it('stops starting things before the platform cuts it off', async () => {
+    vi.useFakeTimers()
+    runDueLeadTurns.mockImplementation(async () => vi.advanceTimersByTime(30_000))
     await call('segreto')
+    vi.useRealTimers()
     const { budgetMs } = runDueLeadTurns.mock.calls[0][0]
     expect(budgetMs).toBeLessThan(maxDuration * 1000)
+    // Follow-ups get what the turns left.
+    expect(sendDueFollowUps).toHaveBeenCalledWith(budgetMs - 30_000)
   })
 
   it.each([undefined, 'sbagliato', 'segret0'])('refuses the secret %s', async (secret) => {
     expect((await call(secret)).status).toBe(401)
     expect(runDueLeadTurns).not.toHaveBeenCalled()
+    expect(sendDueFollowUps).not.toHaveBeenCalled()
   })
 
   it('stays closed until a secret is configured', async () => {

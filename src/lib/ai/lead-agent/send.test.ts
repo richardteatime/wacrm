@@ -1,15 +1,19 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeLeadDb } from '@/lib/leads/testing/fake-lead-db';
+import { MediaAccessError } from '@/lib/storage/media-access';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 
 const h = vi.hoisted(() => ({
   sendTextMessage: vi.fn(),
+  sendTemplateMessage: vi.fn(),
   persistBotMessage: vi.fn(),
   resolveEngineRecipient: vi.fn(),
 }));
 vi.mock('@/lib/whatsapp/meta-api', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   sendTextMessage: h.sendTextMessage,
+  sendTemplateMessage: h.sendTemplateMessage,
 }));
 vi.mock('@/lib/flows/meta-send', () => ({
   loadAccountMetaCredentials: async () => ({
@@ -23,7 +27,7 @@ vi.mock('@/lib/whatsapp/engine-send', async (importOriginal) => ({
   persistBotMessage: h.persistBotMessage,
 }));
 
-import { sendLeadReply } from './send';
+import { sendLeadReply, sendLeadTemplate } from './send';
 
 const db = {} as SupabaseClient;
 const send = () =>
@@ -40,6 +44,7 @@ const network = (code?: string) =>
 
 beforeEach(() => {
   h.sendTextMessage.mockReset().mockResolvedValue({ messageId: 'wamid.1' });
+  h.sendTemplateMessage.mockReset().mockResolvedValue({ messageId: 'wamid.2' });
   h.persistBotMessage.mockReset().mockResolvedValue(undefined);
   h.resolveEngineRecipient.mockReset().mockResolvedValue({
     contact: { id: 'ct', phone: '393331234567', wa_user_id: null },
@@ -113,5 +118,90 @@ describe('sendLeadReply', () => {
     h.resolveEngineRecipient.mockRejectedValue(new Error('no contact'));
     await expect(send()).rejects.toThrow('no contact');
     expect(h.sendTextMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('sendLeadTemplate', () => {
+  const templates = new FakeLeadDb({ accountId: 'a', ownerId: 'o' });
+  const row = {
+    id: 't1',
+    user_id: 'o',
+    account_id: 'a',
+    name: 'ci_sei',
+    language: 'it',
+    category: 'Utility',
+    body_text: 'Ciao {{1}}, ti va {{2}}?',
+    header_type: 'image',
+    header_media_url: 'https://cdn.example.com/a.png',
+  };
+  const sendTemplate = (step = {}) =>
+    sendLeadTemplate(templates as unknown as SupabaseClient, {
+      accountId: 'a',
+      conversationId: 'c',
+      contactId: 'ct',
+      template: 'ci_sei',
+      language: 'it',
+      variables: { '1': '{{ contact.first_name }}', '2': 'una chiamata' },
+      ...step,
+    });
+
+  beforeEach(() => {
+    templates.tables.message_templates = [{ ...row }];
+    templates.tables.contacts = [
+      { id: 'ct', account_id: 'a', name: 'MARIA ROSSI', phone: '39333' },
+    ];
+  });
+
+  it('fills the template in and records what the lead reads', async () => {
+    await sendTemplate();
+    expect(h.resolveEngineRecipient.mock.calls[0][1]).toMatchObject({
+      template: { category: 'Utility' },
+    });
+    expect(h.sendTemplateMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: '393331234567',
+        templateName: 'ci_sei',
+        language: 'it',
+        params: ['Maria', 'una chiamata'],
+      })
+    );
+    const text = 'Ciao Maria, ti va una chiamata?';
+    expect(h.persistBotMessage.mock.calls[0][1]).toMatchObject({
+      lastMessageText: text,
+      row: {
+        content_type: 'template',
+        content_text: text,
+        template_name: 'ci_sei',
+        media_url: 'https://cdn.example.com/a.png',
+        message_id: 'wamid.2',
+      },
+    });
+  });
+
+  it.each([
+    ['is gone', () => (templates.tables.message_templates = []), {}],
+    ['now has another variable', () => {}, { variables: { '1': 'Maria' } }],
+    [
+      'lost its picture',
+      () =>
+        (templates.tables.message_templates = [
+          { ...row, header_media_url: null },
+        ]),
+      {},
+    ],
+  ])(
+    'does not bother Meta when the template %s',
+    async (_name, change, step) => {
+      change();
+      const error = await sendTemplate(step).catch((err) => err);
+      expect(error).toBeInstanceOf(Error);
+      expect(error.name).not.toBe('LeadSendError');
+      expect(h.sendTemplateMessage).not.toHaveBeenCalled();
+    }
+  );
+
+  it('knows nothing left when the picture could not be read', async () => {
+    h.sendTemplateMessage.mockRejectedValue(new MediaAccessError('storage'));
+    await expect(sendTemplate()).rejects.toMatchObject({ failure: 'retry' });
   });
 });

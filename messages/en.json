@@ -3054,7 +3054,12 @@
       },
       "replyModeInvalid": "auto_reply_mode must be \"answer\" or \"qualify\"",
       "stageNotFound": "qualified_stage_id must be a pipeline stage of this account",
-      "businessContextRequired": "Describe your business before letting the bot qualify leads."
+      "businessContextRequired": "Describe your business before letting the bot qualify leads.",
+      "followUpsTooMany": "You can set up at most {max} follow-ups.",
+      "followUpHours": "Follow-up {n}: the hours must be a whole number from {min} to {max}.",
+      "followUpTemplate": "Follow-up {n}: choose a template.",
+      "followUpVariable": "Follow-up {n}: write what goes in {variable}.",
+      "followUpProblem": "Follow-up {n}: this template cannot be sent automatically. {message}"
     },
     "automations": {
       "copyName": "{name} (Copy)",

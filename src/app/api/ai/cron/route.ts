@@ -1,18 +1,21 @@
 import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
+import { sendDueFollowUps } from '@/lib/ai/lead-agent/follow-ups'
 import { runDueLeadTurns } from '@/lib/ai/lead-agent/queue'
 
 export const maxDuration = 60
-/** Leaves the last turn started some time to finish. */
+/** Leaves the last thing started some time to finish. */
 const BUDGET_MS = 45_000
 
 /**
- * Run the lead agent's due turns: retries after a provider outage, and
- * turns whose process died before running them. Meant to be hit every
- * minute (Vercel Cron / external pinger) with the shared secret in the
- * `x-cron-secret` header, like the automations and flows crons.
+ * Run the lead agent's due turns (retries after a provider outage, and
+ * turns whose process died before running them), then send the follow-ups
+ * that are due. Meant to be hit every minute (Vercel Cron / external
+ * pinger) with the shared secret in the `x-cron-secret` header, like the
+ * automations and flows crons.
  *
- * Overlapping calls are safe: turns are claimed with SKIP LOCKED.
+ * Overlapping calls are safe: turns are claimed with SKIP LOCKED, and so
+ * are follow-ups.
  */
 export async function GET(request: Request) {
   const expected = process.env.AUTOMATION_CRON_SECRET
@@ -29,8 +32,11 @@ export async function GET(request: Request) {
   }
 
   try {
+    const start = Date.now()
     const processed = await runDueLeadTurns({ concurrency: 3, budgetMs: BUDGET_MS })
-    return NextResponse.json({ processed })
+    // Who is waiting for an answer comes first.
+    const followUps = await sendDueFollowUps(start + BUDGET_MS - Date.now())
+    return NextResponse.json({ processed, follow_ups: followUps })
   } catch (err) {
     console.error('[ai/cron] run failed:', err)
     return NextResponse.json({ error: 'run failed' }, { status: 500 })

@@ -3054,7 +3054,12 @@
       },
       "replyModeInvalid": "auto_reply_mode debe ser \"answer\" o \"qualify\"",
       "stageNotFound": "qualified_stage_id debe ser una etapa de pipeline de esta cuenta",
-      "businessContextRequired": "Describe tu negocio antes de dejar que el bot califique leads."
+      "businessContextRequired": "Describe tu negocio antes de dejar que el bot califique leads.",
+      "followUpsTooMany": "Puedes configurar como máximo {max} recordatorios.",
+      "followUpHours": "Recordatorio {n}: las horas deben ser un número entero de {min} a {max}.",
+      "followUpTemplate": "Recordatorio {n}: elige una plantilla.",
+      "followUpVariable": "Recordatorio {n}: escribe qué va en {variable}.",
+      "followUpProblem": "Recordatorio {n}: esta plantilla no se puede enviar automáticamente. {message}"
     },
     "automations": {
       "copyName": "{name} (Copia)",

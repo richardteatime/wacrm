@@ -71,6 +71,17 @@ vi.mock('@/lib/ai/embeddings', () => ({
   embedTexts: async () => [],
 }))
 
+vi.mock('@/lib/ai/lead-agent/follow-up-steps', () => {
+  class FollowUpStepError extends Error {}
+  return {
+    FollowUpStepError,
+    parseFollowUpSteps: async (_db: unknown, accountId: string, raw: unknown) => {
+      if (raw === 'wrong') throw new FollowUpStepError('Follow-up 1: choose a template.')
+      return [{ accountId, raw }]
+    },
+  }
+})
+
 import { POST } from './route'
 import { __resetRateLimitForTests } from '@/lib/rate-limit'
 
@@ -194,6 +205,21 @@ describe('POST /api/ai/config lead agent settings', () => {
     expect(h.updates[0]).not.toHaveProperty('auto_reply_mode')
     expect(h.updates[0]).not.toHaveProperty('qualify_criteria')
     expect(h.updates[0]).not.toHaveProperty('qualified_stage_id')
+    expect(h.updates[0]).not.toHaveProperty('followup_steps')
+  })
+
+  it('saves the follow-ups as they were checked', async () => {
+    await post({ ...base, followup_steps: 'raw' })
+    expect(h.updates[0]).toMatchObject({ followup_steps: [{ accountId: 'acc-1', raw: 'raw' }] })
+  })
+
+  it('says what is wrong with a follow-up, and saves nothing', async () => {
+    const res = await post({ ...base, followup_steps: 'wrong' })
+    expect(res).toMatchObject({
+      status: 400,
+      body: { error: 'Follow-up 1: choose a template.' },
+    })
+    expect(h.updates).toHaveLength(0)
   })
 
   it('clears the stage and the criteria when they are emptied', async () => {

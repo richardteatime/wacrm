@@ -1,21 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { offerTwoTimes } from '@/lib/calendar/appointments';
+import { TOKEN_RE, type TemplateToken } from './template-tokens';
 import { isPlaceholderContactName } from './wa-identity';
 
 // Values for the variables of a template nobody is there to fill in by hand:
-// fixed text, with tokens like {{ contact.first_name }} replaced at the
-// moment of sending. Meta refuses an empty value, so every token always has
-// something to say.
-
-/** What the editors offer. */
-export const TEMPLATE_TOKENS = [
-  'contact.first_name',
-  'contact.name',
-  'calendar.two_times',
-] as const;
-type TemplateToken = (typeof TEMPLATE_TOKENS)[number];
-
-export const TOKEN_RE = /\{\{\s*([\w.]+)\s*\}\}/g;
+// fixed text, with the tokens replaced at the moment of sending. Meta
+// refuses an empty value, so every token always has something to say.
 
 /** "Ciao 👋, ..." when we do not know the name. */
 const NO_NAME = '👋';

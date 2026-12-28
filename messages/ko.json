@@ -3054,7 +3054,12 @@
       },
       "replyModeInvalid": "auto_reply_mode는 \"answer\" 또는 \"qualify\"여야 합니다",
       "stageNotFound": "qualified_stage_id는 이 계정의 파이프라인 단계여야 합니다",
-      "businessContextRequired": "봇이 리드를 선별하기 전에 비즈니스를 설명해 주세요."
+      "businessContextRequired": "봇이 리드를 선별하기 전에 비즈니스를 설명해 주세요.",
+      "followUpsTooMany": "후속 메시지는 최대 {max}개까지 설정할 수 있습니다.",
+      "followUpHours": "후속 메시지 {n}: 시간은 {min}에서 {max} 사이의 정수여야 합니다.",
+      "followUpTemplate": "후속 메시지 {n}: 템플릿을 선택하세요.",
+      "followUpVariable": "후속 메시지 {n}: {variable}에 들어갈 내용을 입력하세요.",
+      "followUpProblem": "후속 메시지 {n}: 이 템플릿은 자동으로 보낼 수 없습니다. {message}"
     },
     "automations": {
       "copyName": "{name} (복사본)",
