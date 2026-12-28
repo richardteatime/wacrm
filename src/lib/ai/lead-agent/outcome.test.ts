@@ -159,6 +159,18 @@ describe('the tag', () => {
     expect(tagNames()).toEqual(['lead:qualified']);
   });
 
+  it('also says that a call is booked', async () => {
+    const call = db.rawInsert('appointments', {
+      contact_id: CONTACT,
+      starts_at: new Date(Date.now() + 3_600_000).toISOString(),
+    });
+    await apply('needs_human');
+    expect(tagNames()).toEqual(['lead:needs-human']);
+    call.status = 'booked';
+    await apply('qualified');
+    expect(tagNames()).toEqual(['lead:qualified', 'lead:booked']);
+  });
+
   it('is set even when the deal cannot be written, and the failure is reported', async () => {
     db.failInserts.deals = 1;
     await expect(apply('qualified')).rejects.toMatchObject({ code: '08006' });
@@ -175,6 +187,9 @@ describe('handoffNote', () => {
     expect(handoffNote({ ...decision, outcome: 'qualified' })).toBe(
       `Qualified lead. ${SUMMARY}`
     );
+    expect(
+      handoffNote({ ...decision, outcome: 'qualified' }, 'Tue, 12:30 PM')
+    ).toBe(`Qualified lead. Call on Tue, 12:30 PM. ${SUMMARY}`);
     expect(handoffNote({ ...decision, outcome: 'needs_human' })).toBe(
       `Needs a person: chiede un preventivo. ${SUMMARY}`
     );

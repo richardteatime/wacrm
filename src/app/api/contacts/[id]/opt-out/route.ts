@@ -3,8 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { OUTCOME_TAG } from '@/lib/ai/lead-agent/outcome';
 import { isUuid } from '@/lib/api/v1/pagination';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
-import { resolveImportTagIds } from '@/lib/contacts/resolve-import-tags';
-import { removeContactTag } from '@/lib/contacts/tag-write';
+import { removeNamedTags } from '@/lib/contacts/named-tag';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 import { getT } from '@/lib/i18n/translate';
 import {
@@ -58,21 +57,17 @@ export async function POST(_request: Request, { params }: Params) {
 /** DELETE: they want to hear from us again. */
 export async function DELETE(_request: Request, { params }: Params) {
   try {
-    const { supabase, accountId, userId } = await requireRole('agent');
+    const { supabase, accountId } = await requireRole('agent');
     const { id: contactId } = await params;
     if (!isUuid(contactId)) return contactNotFound();
 
     if (await liftOptOut(supabase, { accountId, contactId })) {
       // Otherwise the lead agent's tag would still say the opposite.
-      const { tagIdByKey } = await resolveImportTagIds(supabase, {
+      await removeNamedTags(supabase, {
         accountId,
-        userId,
-        tagNames: [OUTCOME_TAG.opted_out],
-        canCreateTags: false,
+        contactId,
+        names: [OUTCOME_TAG.opted_out],
       });
-      for (const tagId of tagIdByKey.values()) {
-        await removeContactTag(supabase, { accountId, contactId, tagId });
-      }
     }
     return await currentState(supabase, accountId, contactId);
   } catch (error) {

@@ -99,7 +99,7 @@ describe('buildPushPayload', () => {
   })
 
   it('has something to say for every kind of alert', () => {
-    const kinds = ['lead_received', 'lead_qualified', 'lead_needs_human', 'opted_out_wrote_again', 'daily_limit_reached'] as const
+    const kinds = ['lead_received', 'lead_qualified', 'lead_needs_human', 'opted_out_wrote_again', 'daily_limit_reached', 'appointment_booked', 'appointment_cancelled'] as const
     const payloads = kinds.map(buildPushPayload)
     // A missing translation comes back as its key.
     for (const { title, body } of payloads) expect(`${title} ${body}`).not.toMatch(/Push\.|[a-z][A-Z]/)

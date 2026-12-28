@@ -17,7 +17,11 @@ export function notificationHref(
   if (notification.type === 'daily_limit_reached') {
     return '/settings?tab=sending';
   }
-  return notification.conversation_id ? `/inbox?c=${notification.conversation_id}` : null;
+  if (notification.conversation_id) return `/inbox?c=${notification.conversation_id}`;
+  // Somebody who booked a call without ever writing.
+  return notification.contact_id
+    ? `/contacts/${encodeURIComponent(notification.contact_id)}`
+    : null;
 }
 
 /** Localize system notifications without rewriting stored text or personal names. */
@@ -41,6 +45,12 @@ export function notificationText(
   }
   if (notification.type === 'daily_limit_reached') {
     return { title: t('dailyLimitTitle'), body: t('dailyLimitBody') };
+  }
+  if (notification.type === 'appointment_booked') {
+    return { title: t('appointmentBookedTitle'), body: notification.body };
+  }
+  if (notification.type === 'appointment_cancelled') {
+    return { title: t('appointmentCancelledTitle'), body: notification.body };
   }
   if (notification.type !== 'conversation_assigned') {
     return { title: notification.title, body: notification.body };

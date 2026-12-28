@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { offerTwoTimes } from '@/lib/calendar/appointments';
 import { isPlaceholderContactName } from './wa-identity';
 
 // Values for the variables of a template nobody is there to fill in by hand:
@@ -7,7 +8,11 @@ import { isPlaceholderContactName } from './wa-identity';
 // something to say.
 
 /** What the editors offer. */
-export const TEMPLATE_TOKENS = ['contact.first_name', 'contact.name'] as const;
+export const TEMPLATE_TOKENS = [
+  'contact.first_name',
+  'contact.name',
+  'calendar.two_times',
+] as const;
 type TemplateToken = (typeof TEMPLATE_TOKENS)[number];
 
 export const TOKEN_RE = /\{\{\s*([\w.]+)\s*\}\}/g;
@@ -58,10 +63,12 @@ export async function fillTemplateVariables(
     accountId: string;
     contactId: string;
     variables: Record<string, string> | null | undefined;
+    /** The template's, such as `it` or `pt_BR`. */
+    language?: string;
     other?: (token: string) => string;
   }
 ): Promise<string[]> {
-  const { accountId, contactId, variables, other } = args;
+  const { accountId, contactId, variables, language, other } = args;
   const texts = Object.entries(variables ?? {})
     .sort(([a], [b]) => inTemplateOrder(a, b))
     .map(([, text]) => String(text));
@@ -81,6 +88,9 @@ export async function fillTemplateVariables(
     const name = writableName(data ?? {});
     known['contact.name'] = name || NO_NAME;
     known['contact.first_name'] = firstName(name) || NO_NAME;
+  }
+  if (used.has('calendar.two_times')) {
+    known['calendar.two_times'] = await offerTwoTimes(db, accountId, language);
   }
 
   return texts.map((text) =>

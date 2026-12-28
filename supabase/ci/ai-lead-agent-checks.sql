@@ -259,6 +259,19 @@ BEGIN
     RAISE EXCEPTION 'an unknown outcome was stored';
   EXCEPTION WHEN check_violation THEN NULL;
   END;
+
+  -- One call per contact and time, whoever asks for it and however often.
+  INSERT INTO appointments (account_id, contact_id, starts_at, booked_by)
+  VALUES (v_a, 'c0000000-0000-4000-8000-000000000001', '2027-01-04 11:30+00', 'agent');
+  BEGIN
+    INSERT INTO appointments (account_id, contact_id, starts_at, booked_by)
+    VALUES (v_a, 'c0000000-0000-4000-8000-000000000001', '2027-01-04 12:30+01', 'contact');
+    RAISE EXCEPTION 'the same call was booked twice';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+  UPDATE appointments SET status = 'cancelled';
+  INSERT INTO appointments (account_id, contact_id, starts_at, booked_by)
+  VALUES (v_a, 'c0000000-0000-4000-8000-000000000001', '2027-01-04 11:30+00', 'contact');
 END;
 $$;
 
@@ -274,6 +287,14 @@ BEGIN
   BEGIN
     UPDATE ai_lead_states SET summary = 'forged';
     RAISE EXCEPTION 'a client rewrote a lead state';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  IF (SELECT count(*) FROM appointments) <> 2 THEN
+    RAISE EXCEPTION 'a member cannot read the calls of their account';
+  END IF;
+  BEGIN
+    UPDATE appointments SET status = 'booked';
+    RAISE EXCEPTION 'a client rewrote a call';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
   BEGIN
@@ -305,6 +326,9 @@ DO $$
 BEGIN
   IF (SELECT count(*) FROM ai_lead_states) <> 0 THEN
     RAISE EXCEPTION 'another account can read these lead states';
+  END IF;
+  IF (SELECT count(*) FROM appointments) <> 0 THEN
+    RAISE EXCEPTION 'another account can read these calls';
   END IF;
   RAISE NOTICE 'lead agent checks passed';
 END;

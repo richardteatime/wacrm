@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { FakeLeadDb } from '@/lib/leads/testing/fake-lead-db';
 import { fillTemplateVariables, firstName } from './template-variables';
@@ -58,6 +58,49 @@ describe('fillTemplateVariables', () => {
       expect(await fill({ 1: '{{contact.first_name}}' }, name)).toEqual(['👋']);
     }
   );
+});
+
+describe('two times to offer', () => {
+  const offer = (language: string) =>
+    fillTemplateVariables(db as unknown as SupabaseClient, {
+      accountId: 'acc',
+      contactId: 'ct',
+      variables: { 1: '{{ calendar.two_times }}' },
+      language,
+    });
+  const slots = (...times: string[]) =>
+    vi.stubGlobal('fetch', async () =>
+      Response.json({ data: { d: times.map((start) => ({ start })) } })
+    );
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2026-12-28T09:10:00.000Z') });
+    db.tables.accounts[0].booking_url = 'https://cal.com/ada/intro';
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('come from the calendar, in the language of the template', async () => {
+    slots('2026-12-28T17:00:00Z', '2026-12-29T11:30:00Z');
+    expect(await offer('it')).toEqual([
+      'oggi alle 18:00 oppure domani alle 12:30',
+    ]);
+    expect(await offer('en_US')).toEqual([
+      'today at 18:00 or tomorrow at 12:30',
+    ]);
+  });
+
+  it('are a question when the calendar has none, is down or is not there', async () => {
+    slots();
+    expect(await offer('it')).toEqual(['in pausa pranzo o verso sera']);
+    vi.stubGlobal('fetch', async () => {
+      throw new Error('down');
+    });
+    expect(await offer('it')).toEqual(['in pausa pranzo o verso sera']);
+    db.tables.accounts[0].booking_url = null;
+    expect(await offer('it')).toEqual(['in pausa pranzo o verso sera']);
+  });
 });
 
 describe('firstName', () => {

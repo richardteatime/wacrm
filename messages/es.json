@@ -2480,7 +2480,9 @@
     "leadNeedsHumanTitle": "Un lead necesita una persona",
     "wroteAgainTitle": "Volvió a escribir tras pedir que paremos: ningún bot responderá",
     "dailyLimitTitle": "Límite diario de mensajes automáticos alcanzado",
-    "dailyLimitBody": "Los que faltan salen mañana. Puedes cambiar el límite en Configuración."
+    "dailyLimitBody": "Los que faltan salen mañana. Puedes cambiar el límite en Configuración.",
+    "appointmentBookedTitle": "Llamada reservada",
+    "appointmentCancelledTitle": "Llamada cancelada"
   },
   "Agents": {
     "title": "Agentes de IA",
@@ -2591,7 +2593,9 @@
     "reasonLink": "pidió algo que no está en la base de conocimiento",
     "aiUnavailable": "⚠️ La IA no respondió tras varios intentos: el último mensaje sigue sin respuesta.",
     "replyNotSent": "⚠️ Esta respuesta no se entregó: “{reply}”",
-    "replyUncertain": "⚠️ Es posible que esta respuesta no se haya entregado. Compruébalo antes de volver a escribirla: “{reply}”"
+    "replyUncertain": "⚠️ Es posible que esta respuesta no se haya entregado. Compruébalo antes de volver a escribirla: “{reply}”",
+    "noteCall": "Llamada: {time}",
+    "reasonCall": "pidió una llamada el {time}, pero el calendario no la confirmó"
   },
   "Metadata": {
     "description": "Plantilla de CRM para WhatsApp que puedes alojar tú mismo."
@@ -3154,6 +3158,11 @@
     "push": {
       "invalidSubscription": "Suscripción push no válida",
       "endpointInUse": "Este dispositivo ya está registrado para otro usuario"
+    },
+    "calendar": {
+      "badLink": "Pega el enlace de un evento de Cal.com, como cal.com/tu-nombre/llamada.",
+      "notFound": "Cal.com no conoce esta página. Abre el enlace para comprobarlo y pégalo de nuevo.",
+      "unreachable": "Cal.com no respondió, así que no se guardó nada. Inténtalo de nuevo en un minuto."
     }
   },
   "LeadAds": {
@@ -3227,6 +3236,10 @@
     "wroteAgainTitle": "Volvió a escribir tras pedir que paremos",
     "wroteAgainBody": "Las respuestas automáticas siguen apagadas. Abre wacrm para responder.",
     "dailyLimitTitle": "Límite diario alcanzado",
-    "dailyLimitBody": "Las plantillas automáticas vuelven a salir mañana."
+    "dailyLimitBody": "Las plantillas automáticas vuelven a salir mañana.",
+    "appointmentBookedTitle": "Llamada reservada",
+    "appointmentBookedBody": "Abre wacrm para ver con quién y cuándo.",
+    "appointmentCancelledTitle": "Llamada cancelada",
+    "appointmentCancelledBody": "Abre wacrm para ver de quién era."
   }
 }

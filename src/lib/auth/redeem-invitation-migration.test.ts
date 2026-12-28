@@ -18,6 +18,8 @@ const tablesWithoutDomainData = new Set([
   // Always hang off a conversation, which is checked.
   "ai_lead_states",
   "ai_turn_jobs",
+  // Always hang off a contact, which is checked.
+  "appointments",
 ]);
 
 function accountScopedTables(): Set<string> {

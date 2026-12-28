@@ -215,7 +215,9 @@ export type NotificationType =
   | 'lead_qualified'
   | 'lead_needs_human'
   | 'opted_out_wrote_again'
-  | 'daily_limit_reached';
+  | 'daily_limit_reached'
+  | 'appointment_booked'
+  | 'appointment_cancelled';
 
 export interface Notification {
   id: string;

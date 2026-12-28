@@ -1,3 +1,5 @@
+import type { CallResult } from '@/lib/calendar/appointments';
+import { localStamp } from '@/lib/calendar/openings';
 import { getT } from '@/lib/i18n/translate';
 import { generateStructured } from '../generate';
 import {
@@ -6,9 +8,11 @@ import {
   type AiUsage,
   type ChatMessage,
 } from '../types';
+import { listOpenings, type LeadCalendar } from './calendar';
 import type { LeadKnowledge } from './context';
 import {
   LEAD_DECISION_SCHEMA,
+  LEAD_DECISION_SCHEMA_WITH_CALL,
   mergeProfile,
   parseLeadDecision,
   type LeadDecision,
@@ -22,6 +26,8 @@ import { framed } from './transcript';
 const MAX_DECISION_TOKENS = 4096;
 /** The first answer, plus one chance to correct it. */
 const MAX_MODEL_CALLS = 2;
+/** Times it may answer again because the call it wanted was not to be had. */
+const MAX_CALL_CORRECTIONS = 2;
 
 export interface LeadTurnInput {
   config: AiConfig;
@@ -32,19 +38,31 @@ export interface LeadTurnInput {
   /** What earlier turns learned. */
   profile: LeadProfile;
   repliesSent: number;
+  /** Null when the account takes no bookings. */
+  calendar: LeadCalendar | null;
+  /** Books a call for this lead. */
+  book: (
+    calendar: LeadCalendar,
+    call: { start: string; name: string | null; email: string }
+  ) => Promise<CallResult>;
   /** Called once per model call, including the ones thrown away. */
   onUsage?: (usage: AiUsage | null) => void;
 }
 
+export interface LeadTurn extends Omit<LeadDecision, 'call_start'> {
+  /** When the call with this lead is, if one is booked. */
+  call: string | null;
+}
+
 /**
  * One turn of the lead agent: what to answer and what to make of the lead.
- * Reads and writes nothing, so the queue and the playground share it.
- * Throws `AiError` when the provider fails or never gives a usable answer.
+ * Apart from `book` it reads and writes nothing, so the queue and the
+ * playground share it. Throws `AiError` when the provider fails or never
+ * gives a usable answer.
  */
-export async function decideLeadTurn(
-  input: LeadTurnInput
-): Promise<LeadDecision> {
-  const { config, messages, lead, knowledge, profile, repliesSent } = input;
+export async function decideLeadTurn(input: LeadTurnInput): Promise<LeadTurn> {
+  const { config, messages, lead, knowledge, profile, repliesSent, calendar } =
+    input;
   const criteria = config.leadAgent?.criteria ?? null;
   const maxReplies = config.autoReplyMaxPerConversation;
   const sentByUs = messages.filter((m) => m.role === 'assistant');
@@ -61,69 +79,158 @@ export async function decideLeadTurn(
         sentByUs.flatMap((m) => extractLinks(m.content).map((l) => l.key))
       ),
     ],
+    calendar,
+    now: new Date(),
   });
   const linkSources = [
     config.systemPrompt ?? '',
     criteria ?? '',
     ...knowledge.documents,
+    calendar?.page.url ?? '',
     JSON.stringify(lead),
     ...messages.map((m) => m.content),
   ];
+  const written = messages.filter((m) => m.role === 'user');
+  const given = [JSON.stringify(lead), ...written.map((m) => m.content)]
+    .join('\n')
+    .replace(/[^\S\n]/g, '')
+    .toLowerCase();
   const t = getT('Handoff');
 
-  const finish = (decision: LeadDecision): LeadDecision => {
-    const outOfReplies =
-      decision.outcome === 'continue' && repliesSent + 1 >= maxReplies;
-    return {
-      ...decision,
-      ...(outOfReplies && {
-        outcome: 'needs_human' as const,
-        handoff_reason: t('reasonLimit'),
-      }),
-      profile: mergeProfile(profile, decision.profile),
-    };
+  /** An answer we can act on, to the chat so far and to `note`. */
+  const ask = async (note: string | null = null): Promise<LeadDecision> => {
+    let correction: string | null = null;
+    for (let call = 1; ; call++) {
+      const notes = [note, correction].filter((n) => n !== null);
+      const { text, usage } = await generateStructured({
+        config,
+        systemPrompt,
+        messages: framed([
+          ...messages,
+          ...notes.map((n) => ({
+            role: 'user' as const,
+            content: `[SISTEMA] ${n}`,
+          })),
+        ]),
+        schema: calendar
+          ? LEAD_DECISION_SCHEMA_WITH_CALL
+          : LEAD_DECISION_SCHEMA,
+        maxOutputTokens: MAX_DECISION_TOKENS,
+      });
+      input.onUsage?.(usage);
+
+      let decision: LeadDecision;
+      try {
+        decision = parseLeadDecision(text);
+      } catch (err) {
+        const fixable = err instanceof AiError && err.code === 'bad_decision';
+        if (!fixable || call === MAX_MODEL_CALLS) throw err;
+        correction =
+          "La tua risposta non era utilizzabile. Rispondi di nuovo, solo con l'oggetto JSON richiesto.";
+        continue;
+      }
+
+      // An invitation must not go to an address the model made up.
+      const { email } = decision.profile;
+      if (email && !given.includes(email.toLowerCase())) {
+        delete decision.profile.email;
+      }
+
+      const unknown = findUnknownLinks(decision.reply, linkSources);
+      if (unknown.length === 0) return decision;
+      if (call < MAX_MODEL_CALLS) {
+        correction = `Nella tua risposta c'erano link o indirizzi che l'azienda non ha: ${unknown.join(', ')}. Rispondi di nuovo senza. Se la persona ha chiesto proprio quello, di' che glielo manda un collega e scegli "needs_human".`;
+        continue;
+      }
+      // Still inventing: send the rest, and let a person give the real one.
+      return {
+        ...decision,
+        reply: withoutUnknownLinks(decision.reply, linkSources),
+        ...(decision.outcome === 'continue' && {
+          outcome: 'needs_human' as const,
+          handoff_reason: t('reasonLink'),
+        }),
+      };
+    }
   };
 
-  let correction: string | null = null;
-  for (let call = 1; ; call++) {
-    const { text, usage } = await generateStructured({
-      config,
-      systemPrompt,
-      messages: framed(
-        correction
-          ? [...messages, { role: 'user', content: `[SISTEMA] ${correction}` }]
-          : messages
-      ),
-      schema: LEAD_DECISION_SCHEMA,
-      maxOutputTokens: MAX_DECISION_TOKENS,
-    });
-    input.onUsage?.(usage);
+  const { call, ...decision } = await settleCall(ask, input);
+  const outOfReplies =
+    decision.outcome === 'continue' && repliesSent + 1 >= maxReplies;
+  return {
+    ...decision,
+    ...(outOfReplies && {
+      outcome: 'needs_human' as const,
+      handoff_reason: t('reasonLimit'),
+    }),
+    profile: mergeProfile(profile, decision.profile),
+    call,
+  };
+}
 
-    let decision: LeadDecision;
-    try {
-      decision = parseLeadDecision(text);
-    } catch (err) {
-      const fixable = err instanceof AiError && err.code === 'bad_decision';
-      if (!fixable || call === MAX_MODEL_CALLS) throw err;
-      correction =
-        "La tua risposta non era utilizzabile. Rispondi di nuovo, solo con l'oggetto JSON richiesto.";
-      continue;
+/**
+ * An answer that fixes a call is sent only once the call is booked, because
+ * it says so. When it cannot be, the lead gets another answer.
+ */
+async function settleCall(
+  ask: (note?: string) => Promise<LeadDecision>,
+  { calendar, book, lead, profile }: LeadTurnInput
+): Promise<LeadTurn> {
+  const stamp = (start: string) =>
+    calendar ? localStamp(start, calendar.timeZone) : '';
+  const existing = calendar?.appointment;
+  let openings = calendar?.openings ?? [];
+  let answer = await ask();
+  for (let corrections = 0; ; corrections++) {
+    const { call_start: wanted, ...decision } = answer;
+    if (
+      !calendar ||
+      !wanted ||
+      decision.outcome === 'not_qualified' ||
+      decision.outcome === 'opted_out' ||
+      (existing && wanted === stamp(existing.starts_at))
+    ) {
+      const call = existing?.status === 'booked' ? existing.starts_at : null;
+      return { ...decision, call };
     }
 
-    const unknown = findUnknownLinks(decision.reply, linkSources);
-    if (unknown.length === 0) return finish(decision);
-    if (call < MAX_MODEL_CALLS) {
-      correction = `Nella tua risposta c'erano link o indirizzi che l'azienda non ha: ${unknown.join(', ')}. Rispondi di nuovo senza. Se la persona ha chiesto proprio quello, di' che glielo manda un collega e scegli "needs_human".`;
-      continue;
+    const notBooked = {
+      outcome: 'needs_human' as const,
+      handoff_reason: getT('Handoff')('reasonCall', { time: wanted }),
+      call: null,
+    };
+    // Still sure that it is booked: better silence, and a person.
+    if (corrections === MAX_CALL_CORRECTIONS) {
+      return { ...decision, ...notBooked, reply: '' };
     }
-    // Still inventing: send the rest, and let a person give the real one.
-    return finish({
-      ...decision,
-      reply: withoutUnknownLinks(decision.reply, linkSources),
-      ...(decision.outcome === 'continue' && {
-        outcome: 'needs_human' as const,
-        handoff_reason: t('reasonLink'),
-      }),
-    });
+
+    const known = mergeProfile(profile, decision.profile);
+    const email = known.email ?? lead.email;
+    const start = openings.find((opening) => stamp(opening) === wanted);
+    let problem: string;
+    if (existing) {
+      problem = `Questa persona ha già una chiamata e tu non puoi spostarla. Rispondi di nuovo: di' che se ne occupa un collega, con "call_start" null e "outcome" "needs_human".`;
+    } else if (!start) {
+      problem = `L'orario ${wanted} non è tra quelli liberi, quindi la chiamata non è fissata. Rispondi di nuovo: proponi un orario dell'elenco, o il link per prenotare se è vuoto, con "call_start" null e "outcome" "continue".`;
+    } else if (!email) {
+      problem = `Per fissare la chiamata manca l'email. Rispondi di nuovo: chiedila, dicendo che serve per l'invito, con "call_start" null e "outcome" "continue".`;
+    } else {
+      const name = known.name ?? lead.name;
+      const result = await book(calendar, { start, name, email });
+      if (result.status === 'booked') {
+        const outcome =
+          decision.outcome === 'needs_human' ? 'needs_human' : 'qualified';
+        return { ...decision, outcome, call: start };
+      }
+      if (result.status === 'unconfirmed') {
+        const { reply, summary } = await ask(
+          `Il calendario non ha confermato l'orario ${wanted}. Rispondi di nuovo senza dire che la chiamata è fissata: di' che un collega conferma l'orario a breve, con "call_start" null e "outcome" "needs_human".`
+        );
+        return { ...decision, ...notBooked, reply, summary };
+      }
+      openings = result.openings;
+      problem = `L'orario ${wanted} è appena stato preso, quindi la chiamata non è fissata. Orari liberi adesso:\n${listOpenings(openings, calendar.timeZone) || 'nessuno'}\nRispondi di nuovo: scusati e proponi due di questi, con "call_start" null e "outcome" "continue".`;
+    }
+    answer = await ask(problem);
   }
 }

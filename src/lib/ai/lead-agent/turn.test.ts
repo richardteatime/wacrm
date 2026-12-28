@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { parseBookingUrl } from '@/lib/calendar/calcom';
 import { AiError, type AiConfig, type ChatMessage } from '../types';
+import type { LeadCalendar } from './calendar';
 import type { LeadDecision } from './decision';
 import { UNKNOWN_LEAD } from './prompt';
 
@@ -42,6 +44,7 @@ function answers(...replies: (Partial<LeadDecision> | string)[]) {
     generateStructured.mockResolvedValueOnce({ text, usage });
   }
 }
+const book = vi.fn<LeadTurnInput['book']>();
 const decide = (over: Partial<LeadTurnInput> = {}) =>
   decideLeadTurn({
     config,
@@ -50,6 +53,8 @@ const decide = (over: Partial<LeadTurnInput> = {}) =>
     knowledge: { excerpts: [], documents: [] },
     profile: {},
     repliesSent: 0,
+    calendar: null,
+    book,
     ...over,
   });
 const sentMessages = (call: number): ChatMessage[] =>
@@ -57,6 +62,7 @@ const sentMessages = (call: number): ChatMessage[] =>
 
 beforeEach(() => {
   generateStructured.mockReset();
+  book.mockReset();
 });
 
 describe('decideLeadTurn', () => {
@@ -159,5 +165,192 @@ describe('decideLeadTurn', () => {
       outcome: 'needs_human',
       reply: 'Hai già un sito?',
     });
+  });
+});
+
+describe('a call agreed in the chat', () => {
+  const NOON = '2026-12-29T11:30:00.000Z';
+  const EVENING = '2026-12-29T17:00:00.000Z';
+  const calendar: LeadCalendar = {
+    page: parseBookingUrl('https://cal.com/ada/intro')!,
+    timeZone: 'Europe/Rome',
+    openings: [NOON, EVENING],
+    appointment: null,
+  };
+  const withCalendar = (over: Partial<LeadTurnInput> = {}) =>
+    decide({
+      calendar,
+      lead: { ...UNKNOWN_LEAD, name: 'Marco', email: 'marco@acme.it' },
+      ...over,
+    });
+  const agreed = {
+    call_start: '2026-12-29 12:30',
+    outcome: 'qualified' as const,
+    reply: 'Fatto, a domani alle 12:30!',
+  };
+  const lastNote = () =>
+    sentMessages(-1 + generateStructured.mock.calls.length).at(-1)?.content;
+
+  it('is booked before saying so', async () => {
+    answers(agreed);
+    book.mockResolvedValue({ status: 'booked' });
+    await expect(withCalendar()).resolves.toMatchObject({
+      outcome: 'qualified',
+      reply: agreed.reply,
+      call: NOON,
+    });
+    expect(book).toHaveBeenCalledWith(calendar, {
+      start: NOON,
+      name: 'Marco',
+      email: 'marco@acme.it',
+    });
+  });
+
+  it('ends the chat, whatever else the model thought', async () => {
+    book.mockResolvedValue({ status: 'booked' });
+    answers({ ...agreed, outcome: 'continue' });
+    await expect(withCalendar()).resolves.toMatchObject({
+      outcome: 'qualified',
+    });
+    answers({ ...agreed, outcome: 'needs_human', handoff_reason: 'reclamo' });
+    await expect(withCalendar()).resolves.toMatchObject({
+      outcome: 'needs_human',
+      handoff_reason: 'reclamo',
+      call: NOON,
+    });
+  });
+
+  it('is not booked while there is no calendar, or with who says goodbye', async () => {
+    answers(agreed, { ...agreed, outcome: 'opted_out' });
+    await expect(decide()).resolves.toMatchObject({ call: null });
+    await expect(withCalendar()).resolves.toMatchObject({ call: null });
+    expect(book).not.toHaveBeenCalled();
+  });
+
+  it('needs an email address the lead really wrote', async () => {
+    const given = 'ok 12:30, marco.rossi @ acme.it';
+    answers(
+      { ...agreed, profile: { email: 'marco@inventata.it' } },
+      { reply: "Mi lasci l'email per l'invito?", call_start: null }
+    );
+    await expect(withCalendar({ lead: UNKNOWN_LEAD })).resolves.toMatchObject({
+      outcome: 'continue',
+      reply: "Mi lasci l'email per l'invito?",
+      profile: {},
+      call: null,
+    });
+    expect(lastNote()).toContain("manca l'email");
+    expect(book).not.toHaveBeenCalled();
+
+    answers({ ...agreed, profile: { email: 'Marco.Rossi@acme.it' } });
+    book.mockResolvedValue({ status: 'booked' });
+    await withCalendar({
+      lead: UNKNOWN_LEAD,
+      messages: [{ role: 'user', content: given }],
+    });
+    expect(book).toHaveBeenCalledWith(calendar, {
+      start: NOON,
+      name: null,
+      email: 'Marco.Rossi@acme.it',
+    });
+  });
+
+  it('can use the address of an earlier turn', async () => {
+    answers(agreed);
+    book.mockResolvedValue({ status: 'booked' });
+    await withCalendar({
+      lead: UNKNOWN_LEAD,
+      profile: { email: 'marco@acme.it' },
+    });
+    expect(book.mock.calls[0][1].email).toBe('marco@acme.it');
+  });
+
+  it('must be at a free time', async () => {
+    answers(
+      { ...agreed, call_start: '2026-12-29 15:00' },
+      { reply: 'Alle 15 no: 12:30 o 18:00?', call_start: null }
+    );
+    await expect(withCalendar()).resolves.toMatchObject({
+      outcome: 'continue',
+      call: null,
+    });
+    expect(lastNote()).toContain('2026-12-29 15:00 non è tra quelli liberi');
+    expect(book).not.toHaveBeenCalled();
+  });
+
+  it('is offered again when somebody else took the time', async () => {
+    answers(agreed, {
+      ...agreed,
+      call_start: '2026-12-29 18:00',
+      reply: 'Alle 18:00!',
+    });
+    book.mockResolvedValueOnce({ status: 'taken', openings: [EVENING] });
+    book.mockResolvedValueOnce({ status: 'booked' });
+    await expect(withCalendar()).resolves.toMatchObject({
+      reply: 'Alle 18:00!',
+      call: EVENING,
+    });
+    expect(lastNote()).toMatch(/appena stato preso[^]*2026-12-29: 18:00/);
+  });
+
+  it('goes to a person when nobody knows if it is booked', async () => {
+    answers(agreed, {
+      ...agreed,
+      reply: "Un collega ti conferma l'orario a breve.",
+    });
+    book.mockResolvedValue({ status: 'unconfirmed' });
+    await expect(withCalendar()).resolves.toMatchObject({
+      outcome: 'needs_human',
+      handoff_reason: expect.stringContaining('2026-12-29 12:30'),
+      reply: "Un collega ti conferma l'orario a breve.",
+      call: null,
+    });
+    expect(book).toHaveBeenCalledTimes(1);
+  });
+
+  it('is never announced by a model that insists', async () => {
+    const wrong = { ...agreed, call_start: '2026-12-29 15:00' };
+    answers(wrong, wrong, wrong);
+    await expect(withCalendar()).resolves.toMatchObject({
+      outcome: 'needs_human',
+      reply: '',
+      call: null,
+    });
+    expect(generateStructured).toHaveBeenCalledTimes(3);
+  });
+
+  it('is not booked twice', async () => {
+    const booked: LeadCalendar = {
+      ...calendar,
+      openings: [],
+      appointment: {
+        id: 'a',
+        starts_at: '2026-12-29T11:30:00+00:00',
+        status: 'booked',
+      },
+    };
+    // Confirming the one there is.
+    answers(agreed);
+    await expect(withCalendar({ calendar: booked })).resolves.toMatchObject({
+      outcome: 'qualified',
+      reply: agreed.reply,
+      call: '2026-12-29T11:30:00+00:00',
+    });
+    // Moving it is not for the agent.
+    answers(
+      { ...agreed, call_start: '2026-12-29 18:00', reply: 'Spostata!' },
+      { outcome: 'needs_human', reply: 'Se ne occupa un collega.' }
+    );
+    await expect(withCalendar({ calendar: booked })).resolves.toMatchObject({
+      outcome: 'needs_human',
+      reply: 'Se ne occupa un collega.',
+    });
+    expect(book).not.toHaveBeenCalled();
+  });
+
+  it('lets the agent share the booking page', async () => {
+    answers({ reply: 'Scegli qui: https://cal.com/ada/intro' });
+    await withCalendar();
+    expect(generateStructured).toHaveBeenCalledTimes(1);
   });
 });

@@ -27,6 +27,8 @@ export type PushKind =
   | 'lead_needs_human'
   | 'opted_out_wrote_again'
   | 'daily_limit_reached'
+  | 'appointment_booked'
+  | 'appointment_cancelled'
 
 export interface PushPayload {
   title: string
@@ -67,6 +69,18 @@ const KIND_COPY: Record<PushKind, { titleKey: string; bodyKey: string; url: stri
     bodyKey: 'dailyLimitBody',
     url: '/notifications',
     tag: 'wacrm-daily-limit',
+  },
+  appointment_booked: {
+    titleKey: 'appointmentBookedTitle',
+    bodyKey: 'appointmentBookedBody',
+    url: '/notifications',
+    tag: 'wacrm-appointment-booked',
+  },
+  appointment_cancelled: {
+    titleKey: 'appointmentCancelledTitle',
+    bodyKey: 'appointmentCancelledBody',
+    url: '/notifications',
+    tag: 'wacrm-appointment-cancelled',
   },
 }
 

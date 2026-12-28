@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { sendPushToUsers } from '@/lib/push/send';
+import { alertAboutContact } from './contact-alert';
 import { leadAlertUserIds } from './lead-received';
 
 // Alerts about messages that did not go out. Best effort: whatever they are
@@ -35,35 +36,11 @@ export async function notifyWroteAgain(
     if (toldErr) throw toldErr;
     if ((told ?? []).length > 0) return;
 
-    const [conversation, contact] = await Promise.all([
-      db
-        .from('conversations')
-        .select('assigned_agent_id')
-        .eq('id', conversationId)
-        .maybeSingle(),
-      db.from('contacts').select('name').eq('id', contactId).maybeSingle(),
-    ]);
-    const assignee = conversation.data?.assigned_agent_id as string | null;
-    const userIds = assignee
-      ? [assignee]
-      : await leadAlertUserIds(db, accountId);
-    if (userIds.length === 0) return;
-    const { error } = await db.from('notifications').insert(
-      userIds.map((userId) => ({
-        account_id: accountId,
-        user_id: userId,
-        type: 'opted_out_wrote_again',
-        conversation_id: conversationId,
-        contact_id: contactId,
-        title: WROTE_AGAIN_TITLE,
-        body: contact.data?.name || null,
-      }))
-    );
-    if (error) throw error;
-    await sendPushToUsers({
+    await alertAboutContact(db, {
       accountId,
-      userIds,
-      kind: 'opted_out_wrote_again',
+      contactId,
+      type: 'opted_out_wrote_again',
+      title: WROTE_AGAIN_TITLE,
     });
   } catch (err) {
     console.error('[sending alerts] wrote again:', err);

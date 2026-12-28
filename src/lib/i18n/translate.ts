@@ -22,6 +22,11 @@ function loadCatalogue(): { locale: string; messages: Catalogue } {
 
 let cached: { locale: string; messages: Catalogue } | null = null;
 
+/** For dates and numbers written by the server, next to `getT` texts. */
+export function appLocale(): string {
+  return (cached ??= loadCatalogue()).locale;
+}
+
 export type TranslateValues = Record<string, string | number | Date>;
 export type Translate = (key: string, values?: TranslateValues) => string;
 

@@ -6,11 +6,13 @@ import { retrieveKnowledge } from '@/lib/ai/knowledge'
 import { generateReply } from '@/lib/ai/generate'
 import { buildSystemPrompt } from '@/lib/ai/defaults'
 import { latestUserMessage } from '@/lib/ai/query'
+import { loadLeadCalendar } from '@/lib/ai/lead-agent/calendar'
 import { loadLeadKnowledge } from '@/lib/ai/lead-agent/context'
 import { UNKNOWN_LEAD } from '@/lib/ai/lead-agent/prompt'
 import { MAX_TRANSCRIPT_MESSAGES } from '@/lib/ai/lead-agent/transcript'
 import { decideLeadTurn } from '@/lib/ai/lead-agent/turn'
 import { AiError, type ChatMessage } from '@/lib/ai/types'
+import { callTime } from '@/lib/calendar/openings'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
@@ -82,18 +84,27 @@ export async function POST(request: Request) {
 
     if (config.leadAgent) {
       const messages = transcript.slice(-MAX_TRANSCRIPT_MESSAGES)
-      const { reply, outcome, handoff_reason, summary } = await decideLeadTurn({
+      const calendar = await loadLeadCalendar(supabase, accountId, null, new Date())
+      const { reply, outcome, handoff_reason, summary, call } = await decideLeadTurn({
         config,
         messages,
         lead: UNKNOWN_LEAD,
         knowledge: await loadLeadKnowledge(supabase, accountId, config, messages),
         profile: {},
         repliesSent: messages.filter((m) => m.role === 'assistant').length,
+        calendar,
+        // The times are real, the call is not.
+        book: async () => ({ status: 'booked' }),
       })
       return NextResponse.json({
         reply,
         handoff: false,
-        lead: { outcome, reason: handoff_reason, summary },
+        lead: {
+          outcome,
+          reason: handoff_reason,
+          summary,
+          call: calendar && call && callTime(call, calendar.timeZone),
+        },
       })
     }
 

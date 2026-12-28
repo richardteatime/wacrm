@@ -33,6 +33,11 @@ export const DEFAULT_SENDING_RULES: SendingRules = {
 const MINUTE_MS = 60_000;
 const DAY_MINUTES = 24 * 60;
 
+/** `accounts.time_zone`, or the default when it cannot be used. */
+export function usableTimeZone(raw: unknown): string {
+  return isValidTimeZone(raw) ? raw : DEFAULT_SENDING_RULES.timeZone;
+}
+
 export async function loadSendingRules(
   db: SupabaseClient,
   accountId: string
@@ -45,9 +50,7 @@ export async function loadSendingRules(
   if (error) throw error;
   if (!data) return DEFAULT_SENDING_RULES;
   return {
-    timeZone: isValidTimeZone(data.time_zone)
-      ? data.time_zone
-      : DEFAULT_SENDING_RULES.timeZone,
+    timeZone: usableTimeZone(data.time_zone),
     // Postgres adds the seconds.
     from: String(data.send_from ?? DEFAULT_SENDING_RULES.from).slice(0, 5),
     to: String(data.send_to ?? DEFAULT_SENDING_RULES.to).slice(0, 5),

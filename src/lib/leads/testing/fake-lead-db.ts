@@ -11,7 +11,8 @@ import { randomUUID } from 'node:crypto';
 //     pipeline to the deal's account;
 //   - the 072 trigger: a deal's lead intake belongs to the deal's account;
 //   - migration 076: UNIQUE notifications (user, lead intake) with NULLs
-//     never colliding, and lead_intake_id referencing an existing intake.
+//     never colliding, and lead_intake_id referencing an existing intake;
+//   - migration 080: UNIQUE appointments (contact, time) unless cancelled.
 // Tests therefore assert database effects, not mock call counts.
 
 type Row = Record<string, unknown>;
@@ -69,6 +70,7 @@ export class FakeLeadDb {
       ai_knowledge_documents: [],
       message_templates: [],
       broadcast_recipients: [],
+      appointments: [],
     };
   }
 
@@ -88,6 +90,7 @@ export class FakeLeadDb {
 
   rawInsert(table: string, row: Row): Row {
     const full: Row = { id: randomUUID(), created_at: new Date().toISOString(), ...row };
+    if (table === 'appointments') full.status ??= 'requested';
     if (table === 'contacts') {
       full.phone_normalized = String(full.phone ?? '').replace(/\D/g, '');
     }
@@ -108,6 +111,15 @@ export class FakeLeadDb {
       if (!skip && this.tables[table].some((e) => keys.every((k) => e[k] === candidate[k]))) {
         return { code: '23505', message: `duplicate key on ${table}` };
       }
+    }
+    if (
+      table === 'appointments' &&
+      row.status !== 'cancelled' &&
+      this.tables.appointments.some(
+        (a) => a.status !== 'cancelled' && a.contact_id === row.contact_id && a.starts_at === row.starts_at
+      )
+    ) {
+      return { code: '23505', message: 'duplicate key on appointments' };
     }
     if (table === 'deals') {
       const stageOk = this.tables.pipeline_stages.some(
@@ -132,6 +144,8 @@ export class FakeLeadDb {
         'lead_needs_human',
         'opted_out_wrote_again',
         'daily_limit_reached',
+        'appointment_booked',
+        'appointment_cancelled',
       ];
       if (!types.includes(String(row.type))) {
         return { code: '23514', message: 'notification type not allowed' };
@@ -228,6 +242,9 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
   in(column: string, values: unknown[]) {
     this.filters.push((r) => values.includes(r[column]));
     return this;
+  }
+  ilike(column: string, pattern: string) {
+    return this.ilikeAnyOf(column, [pattern.replace(/\\(.)/g, '$1')]);
   }
   ilikeAnyOf(column: string, patterns: string[]) {
     this.filters.push((r) => patterns.some((p) => matchesIlike(r[column], p)));

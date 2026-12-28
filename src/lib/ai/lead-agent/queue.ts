@@ -1,4 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  announceCall,
+  bookCall,
+  nextAppointment,
+} from '@/lib/calendar/appointments';
+import { callTime } from '@/lib/calendar/openings';
 import { loadAccountMetaCredentials } from '@/lib/flows/meta-send';
 import { getT } from '@/lib/i18n/translate';
 import { notifyLeadOutcome } from '@/lib/notifications/lead-outcome';
@@ -15,6 +21,7 @@ import { loadAiConfig } from '../config';
 import { handOffConversation } from '../handoff';
 import { AiError, type AiConfig } from '../types';
 import { logAiUsage } from '../usage';
+import { loadLeadCalendar } from './calendar';
 import { loadLeadFacts, loadLeadKnowledge } from './context';
 import type { LeadOutcome, LeadProfile } from './decision';
 import { applyLeadOutcome, handoffNote, type FinalOutcome } from './outcome';
@@ -127,13 +134,14 @@ async function decide(db: SupabaseClient, job: TurnJob): Next {
     loadAiConfig(db, accountId),
     loadConversation(db, conversationId),
   ]);
+  const contactId = conversation?.contact_id;
   if (
     !config?.autoReplyEnabled ||
     !config.leadAgent ||
-    !conversation?.contact_id ||
+    !contactId ||
     askedToStop(conversation, job) ||
     isHandedOver(conversation) ||
-    (await inActiveFlow(db, accountId, conversation.contact_id))
+    (await inActiveFlow(db, accountId, contactId))
   ) {
     return end(db, job, 'cancelled');
   }
@@ -161,7 +169,7 @@ async function decide(db: SupabaseClient, job: TurnJob): Next {
 
   const [transcript, lead, state] = await Promise.all([
     loadTranscript(db, conversationId),
-    loadLeadFacts(db, accountId, conversation.contact_id),
+    loadLeadFacts(db, accountId, contactId),
     db
       .from('ai_lead_states')
       .select('profile, answered_inbound')
@@ -174,12 +182,10 @@ async function decide(db: SupabaseClient, job: TurnJob): Next {
   }
 
   void showTyping(db, accountId, transcript.lastInboundId);
-  const knowledge = await loadLeadKnowledge(
-    db,
-    accountId,
-    config,
-    transcript.messages
-  );
+  const [knowledge, calendar] = await Promise.all([
+    loadLeadKnowledge(db, accountId, config, transcript.messages),
+    loadLeadCalendar(db, accountId, contactId, new Date()),
+  ]);
   const decision = await decideLeadTurn({
     config,
     messages: transcript.messages,
@@ -187,15 +193,29 @@ async function decide(db: SupabaseClient, job: TurnJob): Next {
     knowledge,
     profile: (state.data?.profile ?? {}) as LeadProfile,
     repliesSent: conversation.ai_reply_count,
+    calendar,
+    book: (from, call) => bookCall(db, from, { accountId, contactId, ...call }),
     onUsage: (usage) => void logUsage(db, job, config, usage),
   });
+  const { email } = decision.profile;
+  if (email && !lead.email) {
+    const { error } = await db
+      .from('contacts')
+      .update({ email })
+      .eq('id', contactId);
+    if (error) throw error;
+  }
 
+  const note = handoffNote(
+    decision,
+    calendar && decision.call && callTime(decision.call, calendar.timeZone)
+  );
   const { data: verdict, error: commitErr } = await db.rpc(
     'commit_ai_lead_turn',
     {
       p_job_id: job.job_id,
       p_seen_inbound: seenInbound,
-      p_decision: { ...decision, handoff_note: handoffNote(decision) },
+      p_decision: { ...decision, handoff_note: note },
       p_handoff_agent_id: config.handoffAgentId,
     }
   );
@@ -340,12 +360,16 @@ async function effects(db: SupabaseClient, job: TurnJob): Next {
   }
   // Last, so that a retry does not alert twice; and always, because a lead
   // whose deal could not be written needs a person even more.
-  if (lead.outcome === 'qualified' || lead.outcome === 'needs_human') {
-    await notifyLeadOutcome(db, {
-      ...lead,
-      alert:
-        lead.outcome === 'qualified' ? 'lead_qualified' : 'lead_needs_human',
-    });
+  if (lead.outcome === 'needs_human') {
+    await notifyLeadOutcome(db, { ...lead, alert: 'lead_needs_human' });
+  } else if (lead.outcome === 'qualified') {
+    const call = await nextAppointment(db, lead.contactId);
+    if (call?.status === 'booked') {
+      const start = call.starts_at;
+      await announceCall(db, 'appointment_booked', { ...lead, start });
+    } else {
+      await notifyLeadOutcome(db, { ...lead, alert: 'lead_qualified' });
+    }
   }
   return failure
     ? end(db, job, 'failed', errorCode(failure))

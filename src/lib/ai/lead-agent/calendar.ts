@@ -1,0 +1,99 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  loadCalendar,
+  nextAppointment,
+  type AccountCalendar,
+  type Appointment,
+} from '@/lib/calendar/appointments';
+import { fetchFreeTimes } from '@/lib/calendar/calcom';
+import { localStamp, pickTwo, sayTwoTimes } from '@/lib/calendar/openings';
+
+// The calendar as the lead agent sees it, only when the account has one.
+
+export interface LeadCalendar extends AccountCalendar {
+  /** Free times, earliest first. Also empty when Cal.com did not answer. */
+  openings: string[];
+  /** The call this lead already has. */
+  appointment: Appointment | null;
+}
+
+export async function loadLeadCalendar(
+  db: SupabaseClient,
+  accountId: string,
+  contactId: string | null,
+  now: Date
+): Promise<LeadCalendar | null> {
+  const calendar = await loadCalendar(db, accountId);
+  if (!calendar) return null;
+  const appointment = contactId && (await nextAppointment(db, contactId, now));
+  if (appointment) return { ...calendar, openings: [], appointment };
+  const openings = await fetchFreeTimes(calendar.page, now).catch((err) => {
+    // The lead still gets an answer, with the link to book by hand.
+    console.warn('[lead agent] free times not available:', err);
+    return [];
+  });
+  return { ...calendar, openings, appointment: null };
+}
+
+/** Constant, like the rest of the instructions it follows. */
+export const CALENDAR_INSTRUCTIONS = `APPUNTAMENTI
+Puoi fissare una chiamata tra la persona e un collega. Gli orari liberi sono nella situazione attuale, in fondo.
+- Quando la persona è in target, prima di passare la mano proponi la chiamata; se chiede di essere chiamata o di parlare con qualcuno, proponila subito. Scrivi in una frase i due orari "da proporre per primi" ("Ti va una chiamata con un collega domani alle 12:30, o preferisci alle 18:00?") e resta su "continue".
+- Usa solo orari dell'elenco. Se nessuno dei due va bene, chiedi quando preferisce e proponi il più vicino che c'è. Se l'elenco è vuoto, manda il link per prenotare.
+- Appena sceglie un orario, anche uno proposto da un messaggio automatico, fissalo: le domande rimaste le farà il collega. Per l'invito serve la sua email: se non la sai già, chiedila adesso e non prima.
+- Per fissare scrivi l'orario in "call_start" e scegli "qualified": in "reply" conferma giorno e ora e di' che l'invito arriva via email. Senza "call_start" non è fissato niente: non dire il contrario.
+- Con chi è in target, quindi, "qualified" arriva quando l'orario è scelto, oppure quando la persona non vuole una chiamata: in quel caso non insistere e passa la mano in chat.
+- Chi ha già una chiamata non ne fissa un'altra. Per spostarla o annullarla scegli "needs_human".
+- Nel JSON aggiungi la chiave "call_start": l'orario scelto, copiato dall'elenco con la sua data ("2026-12-29 12:30"), oppure null.`;
+
+const italian = (options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat('it', options);
+
+/** Free times by day: "martedì 29 dicembre, 2026-12-29: 09:00, 09:30". */
+export function listOpenings(openings: string[], timeZone: string): string {
+  const day = italian({
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone,
+  });
+  const days = new Map<string, string[]>();
+  for (const start of openings) {
+    const [date, time] = localStamp(start, timeZone).split(' ');
+    const heading = `${day.format(new Date(start))}, ${date}`;
+    days.set(heading, [...(days.get(heading) ?? []), time]);
+  }
+  return [...days]
+    .map(([heading, times]) => `${heading}: ${times.join(', ')}`)
+    .join('\n');
+}
+
+/** What the lead's state says about calls. */
+export function calendarFacts(calendar: LeadCalendar, now: Date): string[] {
+  const { appointment, openings, page, timeZone } = calendar;
+  const moment = italian({ dateStyle: 'full', timeStyle: 'short', timeZone });
+  const facts = [
+    `Adesso: ${moment.format(now)}`,
+    `Link per prenotare: ${page.url}`,
+  ];
+  if (appointment) {
+    const at = moment.format(new Date(appointment.starts_at));
+    facts.push(
+      appointment.status === 'booked'
+        ? `Chiamata già fissata: ${at}. Se nella chat non risulta ancora confermata, confermala e scegli "qualified".`
+        : `Chiamata chiesta per ${at}, ma il calendario non l'ha confermata: di' che un collega la conferma a breve e scegli "needs_human".`
+    );
+    return facts;
+  }
+  if (pickTwo(openings, now, timeZone).length > 0) {
+    facts.push(
+      `Da proporre per primi: ${sayTwoTimes(openings, now, timeZone, 'it')}`
+    );
+  }
+  facts.push(
+    openings.length > 0
+      ? `Orari liberi:\n${listOpenings(openings, timeZone)}`
+      : 'Orari liberi: nessuno'
+  );
+  return facts;
+}

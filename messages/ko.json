@@ -2480,7 +2480,9 @@
     "leadNeedsHumanTitle": "담당자가 필요한 리드가 있습니다",
     "wroteAgainTitle": "수신 거부 후 다시 메시지를 보냈습니다: 봇은 답변하지 않습니다",
     "dailyLimitTitle": "자동 메시지 일일 한도에 도달했습니다",
-    "dailyLimitBody": "남은 메시지는 내일 전송됩니다. 한도는 설정에서 변경할 수 있습니다."
+    "dailyLimitBody": "남은 메시지는 내일 전송됩니다. 한도는 설정에서 변경할 수 있습니다.",
+    "appointmentBookedTitle": "통화가 예약되었습니다",
+    "appointmentCancelledTitle": "통화가 취소되었습니다"
   },
   "Agents": {
     "title": "AI 에이전트",
@@ -2591,7 +2593,9 @@
     "reasonLink": "지식베이스에 없는 자료를 요청했습니다",
     "aiUnavailable": "⚠️ 여러 번 시도했지만 AI가 응답하지 않았습니다. 마지막 메시지에 아직 답변하지 않았습니다.",
     "replyNotSent": "⚠️ 이 답변은 전달되지 않았습니다: “{reply}”",
-    "replyUncertain": "⚠️ 이 답변이 전달되지 않았을 수 있습니다. 다시 보내기 전에 확인하세요: “{reply}”"
+    "replyUncertain": "⚠️ 이 답변이 전달되지 않았을 수 있습니다. 다시 보내기 전에 확인하세요: “{reply}”",
+    "noteCall": "통화 일시: {time}",
+    "reasonCall": "{time} 통화를 요청했지만 캘린더에서 확인되지 않았습니다"
   },
   "Metadata": {
     "description": "직접 호스팅할 수 있는 WhatsApp용 CRM 템플릿입니다."
@@ -3154,6 +3158,11 @@
     "push": {
       "invalidSubscription": "잘못된 푸시 구독입니다",
       "endpointInUse": "이 기기는 이미 다른 사용자에게 등록되어 있습니다"
+    },
+    "calendar": {
+      "badLink": "cal.com/이름/call 과 같은 Cal.com 이벤트 링크를 붙여 넣으세요.",
+      "notFound": "Cal.com에서 이 페이지를 찾을 수 없습니다. 링크를 열어 확인한 뒤 다시 붙여 넣으세요.",
+      "unreachable": "Cal.com이 응답하지 않아 저장하지 못했습니다. 잠시 후 다시 시도하세요."
     }
   },
   "LeadAds": {
@@ -3227,6 +3236,10 @@
     "wroteAgainTitle": "수신 거부 후 다시 메시지를 보냈습니다",
     "wroteAgainBody": "자동 응답은 꺼진 상태입니다. wacrm을 열어 답변하세요.",
     "dailyLimitTitle": "일일 한도 도달",
-    "dailyLimitBody": "자동 템플릿은 내일 다시 전송됩니다."
+    "dailyLimitBody": "자동 템플릿은 내일 다시 전송됩니다.",
+    "appointmentBookedTitle": "통화 예약",
+    "appointmentBookedBody": "wacrm을 열어 상대와 시간을 확인하세요.",
+    "appointmentCancelledTitle": "통화 취소",
+    "appointmentCancelledBody": "wacrm을 열어 누구의 통화였는지 확인하세요."
   }
 }

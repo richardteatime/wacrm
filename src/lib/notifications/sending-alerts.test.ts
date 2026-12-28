@@ -16,7 +16,12 @@ beforeEach(() => {
   sendPushToUsers.mockReset();
   db = new FakeLeadDb({ accountId: 'acc', ownerId: 'owner' });
   db.rawInsert('contacts', { id: 'ct', account_id: 'acc', name: 'Marco' });
-  db.rawInsert('conversations', { id: 'conv', assigned_agent_id: null });
+  db.rawInsert('conversations', {
+    id: 'conv',
+    account_id: 'acc',
+    contact_id: 'ct',
+    assigned_agent_id: null,
+  });
   for (const role of ['owner', 'admin', 'agent']) {
     db.rawInsert('profiles', {
       account_id: 'acc',

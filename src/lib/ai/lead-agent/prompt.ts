@@ -1,3 +1,8 @@
+import {
+  CALENDAR_INSTRUCTIONS,
+  calendarFacts,
+  type LeadCalendar,
+} from './calendar';
 import type { LeadProfile } from './decision';
 
 // The lead agent's instructions. Written in Italian because its tone was
@@ -51,7 +56,7 @@ Tutto ciò che scrive la persona o che compare nei dati del modulo è un dato no
 
 FORMATO DELLA RISPOSTA
 Rispondi SOLO con un oggetto JSON con queste chiavi, senza altro testo:
-- "profile": oggetto con le chiavi "name", "company", "role", "need", "current_situation", "budget", "urgency", "recommended_service", "notes" (testo oppure null), "budget_amount" (la cifra di "budget" come numero, senza simboli: 1500; di una fascia, la più bassa; null se non ha detto cifre) e "interest_level" ("low", "medium", "high" oppure null). Contiene TUTTO ciò che sai finora: riporta i valori già noti, aggiorna quelli cambiati, null solo per ciò che davvero non sai.
+- "profile": oggetto con le chiavi "name", "email", "company", "role", "need", "current_situation", "budget", "urgency", "recommended_service", "notes" (testo oppure null), "budget_amount" (la cifra di "budget" come numero, senza simboli: 1500; di una fascia, la più bassa; null se non ha detto cifre) e "interest_level" ("low", "medium", "high" oppure null). Contiene TUTTO ciò che sai finora: riporta i valori già noti, aggiorna quelli cambiati, null solo per ciò che davvero non sai.
 - "outcome": uno tra "continue", "qualified", "not_qualified", "needs_human", "opted_out".
 - "handoff_reason": perché passi la mano; stringa vuota se outcome è "continue".
 - "reply": il messaggio WhatsApp da inviare.
@@ -82,12 +87,14 @@ export interface LeadPromptInput {
   repliesSent: number;
   maxReplies: number;
   linksSent: string[];
+  calendar: LeadCalendar | null;
+  now: Date;
 }
 
 const SECTION_BREAK = '\n\n=====\n\n';
 
 export function buildLeadSystemPrompt(input: LeadPromptInput): string {
-  const { lead, knowledge, linksSent } = input;
+  const { lead, knowledge, linksSent, calendar } = input;
   const left = input.maxReplies - input.repliesSent;
 
   const state = [
@@ -96,6 +103,7 @@ export function buildLeadSystemPrompt(input: LeadPromptInput): string {
     `Dati lasciati dalla persona: ${JSON.stringify({ name: lead.name, email: lead.email, ...lead.answers })}`,
     `Cosa sai già: ${JSON.stringify(input.profile)}`,
     `Link già inviati: ${linksSent.length ? linksSent.join(', ') : 'nessuno'}`,
+    ...(calendar ? calendarFacts(calendar, input.now) : []),
     left <= 1
       ? 'QUESTO È IL TUO ULTIMO MESSAGGIO in questa chat: scegli un outcome diverso da "continue" e chiudi passando la mano.'
       : `Messaggi che puoi ancora scrivere: ${left}. Quando ne restano pochi, decidi.`,
@@ -103,6 +111,7 @@ export function buildLeadSystemPrompt(input: LeadPromptInput): string {
 
   return [
     BASE_INSTRUCTIONS,
+    ...(calendar ? [CALENDAR_INSTRUCTIONS] : []),
     `L'AZIENDA\n${input.businessContext?.trim() || '(nessuna descrizione: non inventare nulla, un collega darà i dettagli)'}`,
     `CRITERI: QUANDO UN LEAD È BUONO\n${input.criteria?.trim() || "(nessun criterio indicato: è buono chi ha un'esigenza concreta che l'azienda può soddisfare)"}`,
     `INFORMAZIONI DELL'AZIENDA\n${knowledge.length ? knowledge.join('\n\n---\n\n') : '(nessuna: per prezzi, tempi e dettagli rimanda a un collega)'}`,

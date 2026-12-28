@@ -878,6 +878,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         accountId: args.automation.account_id,
         contactId: args.contactId,
         variables: cfg.variables,
+        language: cfg.language,
         other: (token) => interpolate(`{{${token}}}`, args),
       })
       const { whatsapp_message_id } = await engineSendTemplate({

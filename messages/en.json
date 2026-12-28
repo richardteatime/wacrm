@@ -2480,7 +2480,9 @@
     "leadNeedsHumanTitle": "A lead needs a person",
     "wroteAgainTitle": "Wrote again after asking to stop: no bot will answer",
     "dailyLimitTitle": "Daily limit of automatic messages reached",
-    "dailyLimitBody": "The remaining ones go out tomorrow. You can change the limit in Settings."
+    "dailyLimitBody": "The remaining ones go out tomorrow. You can change the limit in Settings.",
+    "appointmentBookedTitle": "Call booked",
+    "appointmentCancelledTitle": "Call cancelled"
   },
   "Agents": {
     "title": "AI Agents",
@@ -2591,7 +2593,9 @@
     "reasonLink": "asked for something the knowledge base does not have",
     "aiUnavailable": "⚠️ The AI did not respond after several attempts: the last message has no answer yet.",
     "replyNotSent": "⚠️ This reply was not delivered: “{reply}”",
-    "replyUncertain": "⚠️ This reply may not have been delivered. Check before writing it again: “{reply}”"
+    "replyUncertain": "⚠️ This reply may not have been delivered. Check before writing it again: “{reply}”",
+    "noteCall": "Call on {time}",
+    "reasonCall": "asked for a call on {time}, but the calendar did not confirm it"
   },
   "Metadata": {
     "description": "Self-hostable CRM template for WhatsApp."
@@ -3154,6 +3158,11 @@
     "push": {
       "invalidSubscription": "Invalid push subscription",
       "endpointInUse": "This device is already registered to another user"
+    },
+    "calendar": {
+      "badLink": "Paste the link of a Cal.com event, such as cal.com/your-name/call.",
+      "notFound": "Cal.com does not know this page. Open the link to check it, then paste it again.",
+      "unreachable": "Cal.com did not answer, so nothing was saved. Try again in a minute."
     }
   },
   "LeadAds": {
@@ -3227,6 +3236,10 @@
     "wroteAgainTitle": "Wrote again after asking to stop",
     "wroteAgainBody": "Automatic replies stay off. Open wacrm to answer.",
     "dailyLimitTitle": "Daily limit reached",
-    "dailyLimitBody": "Automatic templates start again tomorrow."
+    "dailyLimitBody": "Automatic templates start again tomorrow.",
+    "appointmentBookedTitle": "Call booked",
+    "appointmentBookedBody": "Open wacrm to see who and when.",
+    "appointmentCancelledTitle": "Call cancelled",
+    "appointmentCancelledBody": "Open wacrm to see whose it was."
   }
 }

@@ -1,10 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeLeadDb } from '@/lib/leads/testing/fake-lead-db';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { OptedOutError } from '@/lib/whatsapp/opt-out';
 import { AiError, type AiConfig } from '../types';
-import type { LeadDecision } from './decision';
 import { LeadSendError } from './send';
+import type { LeadTurn, LeadTurnInput } from './turn';
 
 // The database functions are checked for real in
 // supabase/ci/ai-lead-agent-checks.sql; here they are minimal stand-ins, and
@@ -86,12 +86,13 @@ const config: AiConfig = {
   embeddingsApiKey: null,
   leadAgent: { criteria: null, qualifiedStageId: null },
 };
-const decision = (over: Partial<LeadDecision> = {}): LeadDecision => ({
+const decision = (over: Partial<LeadTurn> = {}): LeadTurn => ({
   profile: {},
   outcome: 'continue',
   handoff_reason: '',
   reply: 'Hai già un sito?',
   summary: 'Vuole un sito.',
+  call: null,
   ...over,
 });
 
@@ -274,6 +275,99 @@ describe('a turn that goes well', () => {
       expect(h.sendLeadReply).not.toHaveBeenCalled();
     }
   );
+});
+
+describe('a call booked in the chat', () => {
+  const HOUR = 3_600_000;
+  const start = new Date(
+    Math.ceil(Date.now() / HOUR) * HOUR + 24 * HOUR
+  ).toISOString();
+  const fetchMock = vi.fn();
+  const answer = (body: unknown) =>
+    fetchMock.mockResolvedValueOnce(Response.json(body));
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+    db.tables.accounts[0].booking_url = 'https://cal.com/ada/intro';
+    Object.assign(conversation(), { account_id: ACCOUNT });
+    db.rawInsert('contacts', {
+      id: 'ct',
+      account_id: ACCOUNT,
+      name: 'Marco',
+      phone: '39333',
+      email: null,
+    });
+    db.rawInsert('profiles', {
+      account_id: ACCOUNT,
+      user_id: 'owner',
+      account_role: 'owner',
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is booked for this contact, and announced instead of the lead', async () => {
+    answer({ data: { day: [{ start }] } });
+    answer({ data: { uid: 'u1', status: 'accepted' } });
+    h.decideLeadTurn.mockImplementation(async (input: LeadTurnInput) => {
+      expect(input.calendar).toMatchObject({
+        openings: [start],
+        appointment: null,
+      });
+      const call = { start, name: 'Marco', email: 'marco@acme.it' };
+      await expect(input.book(input.calendar!, call)).resolves.toEqual({
+        status: 'booked',
+      });
+      return decision({ outcome: 'qualified', call: start });
+    });
+    await runDueLeadTurns();
+    expect(db.tables.appointments).toMatchObject([
+      { contact_id: 'ct', starts_at: start, status: 'booked' },
+    ]);
+    expect(conversation().ai_handoff_summary).toMatch(
+      /^Qualified lead\. Call on .+\. Vuole un sito\.$/
+    );
+    expect(h.notifyLeadOutcome).not.toHaveBeenCalled();
+    expect(db.tables.notifications).toMatchObject([
+      { user_id: 'owner', type: 'appointment_booked' },
+    ]);
+  });
+
+  it('is remembered by the next turn, which offers no other', async () => {
+    db.rawInsert('appointments', {
+      contact_id: 'ct',
+      starts_at: start,
+      status: 'booked',
+    });
+    await runDueLeadTurns();
+    expect(h.decideLeadTurn.mock.calls[0][0].calendar).toMatchObject({
+      openings: [],
+      appointment: { starts_at: start },
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('is not what an answer waits for when Cal.com is down', async () => {
+    fetchMock.mockRejectedValue(new Error('down'));
+    await runDueLeadTurns();
+    expect(h.decideLeadTurn.mock.calls[0][0].calendar).toMatchObject({
+      openings: [],
+    });
+    expect(h.sendLeadReply).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the email address on the contact, unless there was one', async () => {
+    const contact = db.tables.contacts[0];
+    const email = 'marco@acme.it';
+    fetchMock.mockImplementation(async () => Response.json({ data: {} }));
+    h.decideLeadTurn.mockResolvedValue(decision({ profile: { email } }));
+    await runDueLeadTurns();
+    expect(contact.email).toBe(email);
+    contact.email = 'info@acme.it';
+    queued();
+    await runDueLeadTurns();
+    expect(contact.email).toBe('info@acme.it');
+  });
 });
 
 describe('a turn that should not run', () => {
@@ -593,7 +687,7 @@ describe('when the reply does not go out', () => {
       expect(h.notifyLeadOutcome).toHaveBeenCalledTimes(1);
     });
 
-    it.each<[LeadDecision['outcome'], (values: Row) => boolean]>([
+    it.each<[LeadTurn['outcome'], (values: Row) => boolean]>([
       ['continue', (v) => v.status === 'done'],
       ['qualified', (v) => v.phase === 'effects'],
     ])(

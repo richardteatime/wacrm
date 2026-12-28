@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   LEAD_DECISION_SCHEMA,
+  LEAD_DECISION_SCHEMA_WITH_CALL,
   mergeProfile,
   parseLeadDecision,
 } from './decision';
@@ -34,6 +35,7 @@ describe('LEAD_DECISION_SCHEMA', () => {
       Object.values(schema).forEach(visit);
     };
     visit(LEAD_DECISION_SCHEMA);
+    visit(LEAD_DECISION_SCHEMA_WITH_CALL);
   });
 });
 
@@ -42,7 +44,26 @@ describe('parseLeadDecision', () => {
     expect(parseLeadDecision(raw())).toEqual({
       ...DECISION,
       profile: { name: 'Marco', need: 'un sito', interest_level: 'high' },
+      call_start: null,
     });
+  });
+
+  it.each([
+    ['2026-12-29 12:30', '2026-12-29 12:30'],
+    ['null', null],
+    ['', null],
+    [null, null],
+    [undefined, null],
+  ])('takes %j as the time of a call as %j', (call_start, expected) => {
+    expect(parseLeadDecision(raw({ call_start })).call_start).toBe(expected);
+  });
+
+  it('only keeps an email address one can write to', () => {
+    const email = (value: string) =>
+      parseLeadDecision(raw({ profile: { email: value } })).profile.email;
+    expect(email(' marco@acme.it ')).toBe('marco@acme.it');
+    expect(email('marco@acme')).toBeUndefined();
+    expect(email('marco at acme.it')).toBeUndefined();
   });
 
   it.each([

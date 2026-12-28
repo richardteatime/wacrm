@@ -10,6 +10,8 @@ import {
   BadgeCheck,
   Bell,
   BellRing,
+  CalendarCheck,
+  CalendarX,
   CheckCheck,
   Gauge,
   Hand,
@@ -36,6 +38,8 @@ const TYPE_ICON: Record<Notification["type"], typeof Bell> = {
   lead_needs_human: Hand,
   opted_out_wrote_again: BellRing,
   daily_limit_reached: Gauge,
+  appointment_booked: CalendarCheck,
+  appointment_cancelled: CalendarX,
 };
 
 export default function NotificationsPage() {

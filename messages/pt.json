@@ -2480,7 +2480,9 @@
     "leadNeedsHumanTitle": "Um lead precisa de uma pessoa",
     "wroteAgainTitle": "Voltou a escrever depois de pedir para parar: nenhum bot vai responder",
     "dailyLimitTitle": "Limite diário de mensagens automáticas atingido",
-    "dailyLimitBody": "Os restantes saem amanhã. Você pode mudar o limite em Configurações."
+    "dailyLimitBody": "Os restantes saem amanhã. Você pode mudar o limite em Configurações.",
+    "appointmentBookedTitle": "Chamada marcada",
+    "appointmentCancelledTitle": "Chamada cancelada"
   },
   "Agents": {
     "title": "Agentes de IA",
@@ -2591,7 +2593,9 @@
     "reasonLink": "pediu algo que não está na base de conhecimento",
     "aiUnavailable": "⚠️ A IA não respondeu após várias tentativas: a última mensagem ainda está sem resposta.",
     "replyNotSent": "⚠️ Esta resposta não foi entregue: “{reply}”",
-    "replyUncertain": "⚠️ Esta resposta pode não ter sido entregue. Verifique antes de escrevê-la de novo: “{reply}”"
+    "replyUncertain": "⚠️ Esta resposta pode não ter sido entregue. Verifique antes de escrevê-la de novo: “{reply}”",
+    "noteCall": "Chamada: {time}",
+    "reasonCall": "pediu uma chamada em {time}, mas o calendário não confirmou"
   },
   "Metadata": {
     "description": "Modelo de CRM para WhatsApp que você pode hospedar por conta própria."
@@ -3154,6 +3158,11 @@
     "push": {
       "invalidSubscription": "Assinatura push inválida",
       "endpointInUse": "Este dispositivo já está registrado para outro usuário"
+    },
+    "calendar": {
+      "badLink": "Cole o link de um evento do Cal.com, como cal.com/seu-nome/chamada.",
+      "notFound": "O Cal.com não conhece esta página. Abra o link para verificar e cole-o de novo.",
+      "unreachable": "O Cal.com não respondeu, por isso nada foi salvo. Tente de novo em um minuto."
     }
   },
   "LeadAds": {
@@ -3227,6 +3236,10 @@
     "wroteAgainTitle": "Voltou a escrever depois de pedir para parar",
     "wroteAgainBody": "As respostas automáticas continuam desligadas. Abra o wacrm para responder.",
     "dailyLimitTitle": "Limite diário atingido",
-    "dailyLimitBody": "Os modelos automáticos voltam a sair amanhã."
+    "dailyLimitBody": "Os modelos automáticos voltam a sair amanhã.",
+    "appointmentBookedTitle": "Chamada marcada",
+    "appointmentBookedBody": "Abra o wacrm para ver com quem e quando.",
+    "appointmentCancelledTitle": "Chamada cancelada",
+    "appointmentCancelledBody": "Abra o wacrm para ver de quem era."
   }
 }

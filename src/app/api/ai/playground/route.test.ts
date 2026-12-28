@@ -4,6 +4,7 @@ const h = vi.hoisted(() => ({
   loadAiConfig: vi.fn(),
   generateReply: vi.fn(),
   decideLeadTurn: vi.fn(),
+  loadLeadCalendar: vi.fn(),
 }))
 vi.mock('@/lib/auth/account', () => ({
   requireRole: async () => ({ supabase: {}, accountId: 'acc-1', userId: 'user-1' }),
@@ -15,6 +16,7 @@ vi.mock('@/lib/ai/generate', () => ({ generateReply: h.generateReply }))
 vi.mock('@/lib/ai/lead-agent/context', () => ({
   loadLeadKnowledge: async () => ({ excerpts: [], documents: [] }),
 }))
+vi.mock('@/lib/ai/lead-agent/calendar', () => ({ loadLeadCalendar: h.loadLeadCalendar }))
 vi.mock('@/lib/ai/lead-agent/turn', () => ({ decideLeadTurn: h.decideLeadTurn }))
 
 import { POST } from './route'
@@ -46,7 +48,9 @@ beforeEach(() => {
     handoff_reason: '',
     summary: 'Vuole un sito.',
     profile: {},
+    call: null,
   })
+  h.loadLeadCalendar.mockReset().mockResolvedValue(null)
 })
 
 describe('POST /api/ai/playground', () => {
@@ -66,12 +70,24 @@ describe('POST /api/ai/playground', () => {
       body: {
         reply: 'Hai già un sito?',
         handoff: false,
-        lead: { outcome: 'continue', reason: '', summary: 'Vuole un sito.' },
+        lead: { outcome: 'continue', reason: '', summary: 'Vuole un sito.', call: null },
       },
     })
     const turn = h.decideLeadTurn.mock.calls[0][0]
     expect(turn.messages).toHaveLength(41)
     expect(turn.repliesSent).toBe(20)
+  })
+
+  it('offers real times, but books nothing', async () => {
+    const calendar = { timeZone: 'Europe/Rome' }
+    h.loadAiConfig.mockResolvedValue({ leadAgent: { criteria: null, qualifiedStageId: null } })
+    h.loadLeadCalendar.mockResolvedValue(calendar)
+    h.decideLeadTurn.mockResolvedValue({ outcome: 'qualified', call: '2026-12-29T11:30:00.000Z' })
+    const { body } = await post(chat(1))
+    expect(body.lead.call).toBe('Tue, Dec 29, 12:30 PM')
+    const turn = h.decideLeadTurn.mock.calls[0][0]
+    expect(turn.calendar).toBe(calendar)
+    await expect(turn.book()).resolves.toEqual({ status: 'booked' })
   })
 
   it('needs at least one message', async () => {

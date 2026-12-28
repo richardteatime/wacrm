@@ -1,10 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { resolveAuditUserId } from '@/lib/api/v1/contacts';
-import { resolveImportTagIds } from '@/lib/contacts/resolve-import-tags';
-import { addContactTagAndDispatch } from '@/lib/contacts/tag-events';
-import { removeContactTag } from '@/lib/contacts/tag-write';
+import { BOOKED_TAG, nextAppointment } from '@/lib/calendar/appointments';
+import { addNamedTag, removeNamedTags } from '@/lib/contacts/named-tag';
 import { getT } from '@/lib/i18n/translate';
-import type { LeadDecision, LeadOutcome, LeadProfile } from './decision';
+import type { LeadOutcome, LeadProfile } from './decision';
+import type { LeadTurn } from './turn';
 
 // What a finished conversation leaves in the CRM: a note for the colleague,
 // a deal, a tag. A failed step is retried, so each one can run twice with
@@ -36,15 +36,22 @@ const NOTE_KEY: Record<FinalOutcome, string> = {
 
 /** What the colleague reads above the chat. Empty while it goes on. */
 export function handoffNote(
-  decision: Pick<LeadDecision, 'outcome' | 'handoff_reason' | 'summary'>
+  decision: Pick<LeadTurn, 'outcome' | 'handoff_reason' | 'summary'>,
+  /** When the call is, written for people. */
+  call: string | null = null
 ): string {
   const { outcome, handoff_reason, summary } = decision;
   if (outcome === 'continue') return '';
-  const label = getT('Handoff')(NOTE_KEY[outcome]);
+  const t = getT('Handoff');
+  const label = t(NOTE_KEY[outcome]);
   // "Qualified" explains itself; for the others the reason comes first.
   const reason =
     outcome === 'qualified' ? '' : handoff_reason.replace(/[.\s]+$/, '');
-  return [reason ? `${label}: ${reason}.` : `${label}.`, summary]
+  return [
+    reason ? `${label}: ${reason}.` : `${label}.`,
+    call && `${t('noteCall', { time: call })}.`,
+    summary,
+  ]
     .filter(Boolean)
     .join(' ');
 }
@@ -53,13 +60,12 @@ export async function applyLeadOutcome(
   db: SupabaseClient,
   lead: FinishedLead
 ): Promise<void> {
-  const userId = await resolveAuditUserId(db, lead.accountId);
   // Deal first: the tag may start automations that expect to find it. One
   // failing does not cost the other.
   let failure: unknown = null;
-  for (const step of [recordDeal, tagContact]) {
+  for (const step of [recordDeal, tagContact, tagCall]) {
     try {
-      await step(db, lead, userId);
+      await step(db, lead);
     } catch (err) {
       failure ??= err;
     }
@@ -108,8 +114,7 @@ async function qualifiedStage(
  */
 async function recordDeal(
   db: SupabaseClient,
-  lead: FinishedLead,
-  userId: string
+  lead: FinishedLead
 ): Promise<void> {
   const { accountId, contactId, conversationId, outcome } = lead;
   const { data: state, error: stateErr } = await db
@@ -171,7 +176,7 @@ async function recordDeal(
   const what = profile.recommended_service || profile.need;
   const { error } = await db.from('deals').insert({
     account_id: accountId,
-    user_id: userId,
+    user_id: await resolveAuditUserId(db, accountId),
     pipeline_id: target.pipeline_id,
     stage_id: target.id,
     contact_id: contactId,
@@ -187,27 +192,22 @@ async function recordDeal(
 /** Keep exactly one outcome tag; adding it starts `tag_added` automations. */
 async function tagContact(
   db: SupabaseClient,
-  lead: FinishedLead,
-  userId: string
+  { accountId, contactId, outcome }: FinishedLead
 ): Promise<void> {
-  const { accountId, contactId, outcome } = lead;
   const wanted = OUTCOME_TAG[outcome];
-  const stale = await resolveImportTagIds(db, {
+  await removeNamedTags(db, {
     accountId,
-    userId,
-    tagNames: Object.values(OUTCOME_TAG).filter((name) => name !== wanted),
-    canCreateTags: false,
+    contactId,
+    names: Object.values(OUTCOME_TAG).filter((name) => name !== wanted),
   });
-  for (const tagId of stale.tagIdByKey.values()) {
-    await removeContactTag(db, { accountId, contactId, tagId });
-  }
-  const { tagIdByKey } = await resolveImportTagIds(db, {
-    accountId,
-    userId,
-    tagNames: [wanted],
-    canCreateTags: true,
-  });
-  const tagId = tagIdByKey.get(wanted);
-  if (!tagId) throw new Error(`outcome tag could not be resolved: ${wanted}`);
-  await addContactTagAndDispatch({ db, accountId, contactId, tagId });
+  await addNamedTag(db, { accountId, contactId, name: wanted });
+}
+
+async function tagCall(
+  db: SupabaseClient,
+  { accountId, contactId }: FinishedLead
+): Promise<void> {
+  const call = await nextAppointment(db, contactId);
+  if (call?.status !== 'booked') return;
+  await addNamedTag(db, { accountId, contactId, name: BOOKED_TAG });
 }

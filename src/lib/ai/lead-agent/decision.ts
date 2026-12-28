@@ -15,6 +15,7 @@ export type LeadOutcome = (typeof LEAD_OUTCOMES)[number];
 
 const PROFILE_TEXT_FIELDS = {
   name: "The person's name",
+  email: 'Email address, exactly as they wrote it',
   company: 'Company or activity',
   role: 'Role, and whether they decide',
   need: 'What they want to achieve',
@@ -42,6 +43,8 @@ export interface LeadDecision {
   handoff_reason: string;
   reply: string;
   summary: string;
+  /** The call they agreed to, "2026-12-29 12:30" in the account's time. */
+  call_start: string | null;
 }
 
 /** JSON Schema within the subset both OpenAI and Anthropic enforce. */
@@ -91,6 +94,21 @@ export const LEAD_DECISION_SCHEMA = {
   },
 } as const;
 
+/** The same, for an account whose agent can book calls. */
+export const LEAD_DECISION_SCHEMA_WITH_CALL = {
+  ...LEAD_DECISION_SCHEMA,
+  required: [...LEAD_DECISION_SCHEMA.required, 'call_start'],
+  properties: {
+    ...LEAD_DECISION_SCHEMA.properties,
+    call_start: {
+      type: ['string', 'null'],
+      description:
+        'The free time they agreed to, as "YYYY-MM-DD HH:MM"; null until they do',
+    },
+  },
+} as const;
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_FIELD_CHARS = 500;
 /** What fits in `deals.value`, a NUMERIC(12,2). */
 const MAX_AMOUNT = 9_999_999_999;
@@ -130,6 +148,7 @@ function readProfile(value: unknown): LeadProfile {
     const known = text(raw[field], MAX_FIELD_CHARS);
     if (known) profile[field] = known;
   }
+  if (profile.email && !EMAIL_RE.test(profile.email)) delete profile.email;
   const amount = raw.budget_amount;
   if (typeof amount === 'number' && amount > 0 && amount <= MAX_AMOUNT) {
     profile.budget_amount = Math.round(amount * 100) / 100;
@@ -171,6 +190,7 @@ export function parseLeadDecision(raw: string): LeadDecision {
       outcome === 'continue' ? '' : text(data.handoff_reason, MAX_FIELD_CHARS),
     reply,
     summary: text(data.summary, MAX_SUMMARY_CHARS),
+    call_start: text(data.call_start, MAX_FIELD_CHARS) || null,
   };
 }
 
