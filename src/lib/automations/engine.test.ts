@@ -683,6 +683,19 @@ describe("send_template — a contact who has never written", () => {
       run_at: tomorrow.toISOString(),
     });
   });
+
+  it("opens no empty chat for someone who asked not to be written to", async () => {
+    h.state.owned = {
+      id: "c1",
+      opted_out_at: "2026-12-28T10:00:00Z",
+      opted_out_via: "team",
+    } as { id: string };
+    h.state.steps = [welcome()];
+    await tagAdded();
+    expect(rules.findOrCreateConversationRow).not.toHaveBeenCalled();
+    expect(engineSendTemplate).not.toHaveBeenCalled();
+    expect(h.state.logUpdates.at(-1)).toMatchObject({ status: "success" });
+  });
 });
 
 describe("triggerMatches — keyword_match", () => {
@@ -1491,6 +1504,20 @@ describe("wait_for_reply", () => {
         await resumeDue(1);
         expect(rules.assertWithinHours).toHaveBeenCalledTimes(2);
         expect(sentTexts()).toEqual(["now", "later"]);
+      });
+
+      it("counts an hour as a long wait", async () => {
+        h.state.steps = [
+          step("wait", "wait", 0, { amount: 1, unit: "hours" }),
+          step("later", "send_message", 1, say("later")),
+        ];
+        await trigger("Hii");
+        // The database stores the row a moment after the time was worked out.
+        const row = h.state.pending[0];
+        const stored = Date.parse(row.run_at as string) - 3_600_000 + 4;
+        row.created_at = new Date(stored).toISOString();
+        await resumeDue();
+        expect(rules.assertWithinHours).toHaveBeenCalledTimes(1);
       });
 
       it("does not look at the hours after a short wait", async () => {

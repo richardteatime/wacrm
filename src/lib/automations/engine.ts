@@ -26,7 +26,7 @@ import { validateInteractivePayload } from '@/lib/whatsapp/interactive'
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf'
 import { isBlockedDestinationError, pinnedFetch } from '@/lib/webhooks/pinned-fetch'
 import { getT } from '@/lib/i18n/translate'
-import { OptedOutError } from '@/lib/whatsapp/opt-out'
+import { isSilenced, OPT_OUT_COLUMNS, OptedOutError } from '@/lib/whatsapp/opt-out'
 import { findOrCreateConversationRow } from '@/lib/whatsapp/resolve-conversation'
 import { assertUnderDailyLimit } from '@/lib/whatsapp/daily-limit'
 import { assertWithinHours, NotYetError } from '@/lib/whatsapp/sending-rules'
@@ -228,11 +228,13 @@ export async function resumePendingExecution(pending: {
 }
 
 /** Shorter waits are part of a conversation that is still going on. */
-const LIVE_WAIT_MS = 60 * 60 * 1000
+const LONG_WAIT_MINUTES = 60
 
 function waitedLong(pending: { created_at?: string; run_at?: string }): boolean {
   if (!pending.created_at || !pending.run_at) return false
-  return Date.parse(pending.run_at) - Date.parse(pending.created_at) > LIVE_WAIT_MS
+  const waited = Date.parse(pending.run_at) - Date.parse(pending.created_at)
+  // Rounded: the row is stored a moment after its time was worked out.
+  return Math.round(waited / 60_000) >= LONG_WAIT_MINUTES
 }
 
 /** How long a `wait_for_reply` step waits: WhatsApp's 24h service window. */
@@ -1133,7 +1135,15 @@ async function resolveConversationId(
   if (!data?.id && create) {
     const { account_id: accountId, user_id: userId } = args.automation
     const db = supabaseAdmin()
-    // First: a message that waits until tomorrow leaves no empty chat behind.
+    // First: a message that does not leave today opens no empty chat.
+    const { data: contact, error: contactErr } = await db
+      .from('contacts')
+      .select(OPT_OUT_COLUMNS)
+      .eq('id', args.contactId)
+      .eq('account_id', accountId)
+      .maybeSingle()
+    if (contactErr) throw contactErr
+    if (isSilenced(contact)) throw new OptedOutError()
     await assertUnderDailyLimit(db, accountId)
     const opened = await findOrCreateConversationRow(db, accountId, args.contactId, userId)
     if (opened.created) {
