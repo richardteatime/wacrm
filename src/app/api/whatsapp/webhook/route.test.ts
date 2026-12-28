@@ -8,6 +8,8 @@ const h = vi.hoisted(() => ({
   dispatchInboundToAiReply: vi.fn(),
   dispatchWebhookEvent: vi.fn(),
   applyMessageStatus: vi.fn(),
+  applyInboundOptOut: vi.fn(),
+  applyMarketingPreference: vi.fn(),
   state: {
     // Result the message upsert's .select() resolves to. A genuine insert
     // returns the row; a replayed delivery conflicts and returns [].
@@ -305,6 +307,11 @@ vi.mock('@/lib/webhooks/deliver', () => ({
 vi.mock('@/lib/whatsapp/message-status-sync', () => ({
   applyMessageStatus: h.applyMessageStatus,
 }))
+vi.mock('@/lib/whatsapp/opt-out-inbound', () => ({
+  applyInboundOptOut: h.applyInboundOptOut,
+  applyMarketingPreference: h.applyMarketingPreference,
+  MARKETING_REFUSED_CODE: 131050,
+}))
 
 import { POST } from './route'
 import { getMediaUrl, downloadMedia } from '@/lib/whatsapp/meta-api'
@@ -367,27 +374,18 @@ async function runWebhook(
   return res
 }
 
-/** A message-status webhook (sent / delivered / read / failed). */
-async function runStatusWebhook(status: Record<string, unknown>) {
+async function runChange(field: string, value: Record<string, unknown>) {
   const body = {
-    entry: [
-      {
-        changes: [
-          {
-            field: 'messages',
-            value: {
-              metadata: { phone_number_id: 'pn-1' },
-              statuses: [status],
-            },
-          },
-        ],
-      },
-    ],
+    entry: [{ changes: [{ field, value: { metadata: { phone_number_id: 'pn-1' }, ...value } }] }],
   }
   const res = await POST(signedPost(JSON.stringify(body)))
   for (const cb of h.state.afterCallbacks) await cb()
   return res
 }
+
+/** A message-status webhook (sent / delivered / read / failed). */
+const runStatusWebhook = (status: Record<string, unknown>) =>
+  runChange('messages', { statuses: [status] })
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -432,6 +430,7 @@ beforeEach(() => {
   h.dispatchInboundToAiReply.mockResolvedValue(undefined)
   h.dispatchWebhookEvent.mockResolvedValue(undefined)
   h.applyMessageStatus.mockResolvedValue([])
+  h.applyInboundOptOut.mockResolvedValue(false)
   h.runAutomationsForTrigger.mockImplementation(() => {
     h.state.automationStarted++
     return new Promise<void>((resolve) => {
@@ -1425,5 +1424,116 @@ describe('inbound webhook: first_inbound_message fires once', () => {
     h.state.messageUpsertResult = []
     await runWebhook()
     expect(h.state.firstInboundClaims).toBe(0)
+  })
+})
+
+describe('inbound webhook: a contact who asks us to stop', () => {
+  const RECEIVED_AT = new Date(1700000000 * 1000).toISOString()
+
+  it('is looked for in every message, with what tells an order from a tap', async () => {
+    await runWebhook()
+    expect(h.applyInboundOptOut).toHaveBeenLastCalledWith(expect.anything(), {
+      accountId: 'acc-1',
+      userId: 'user-1',
+      conversationId: 'conv-1',
+      contact: expect.objectContaining({ id: 'contact-1' }),
+      text: 'hello',
+      isTap: false,
+      receivedAt: RECEIVED_AT,
+    })
+
+    await runWebhook({
+      id: 'wamid.BTN2',
+      from: '15551230000',
+      timestamp: '1700000000',
+      type: 'button',
+      button: { text: 'Stop', payload: 'STOP' },
+    })
+    expect(h.applyInboundOptOut).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ text: 'Stop', isTap: true }),
+    )
+  })
+
+  it('gets no bot, though automations and integrations still hear of it', async () => {
+    h.applyInboundOptOut.mockResolvedValue(true)
+    await runWebhook()
+
+    expect(h.dispatchInboundToFlows).not.toHaveBeenCalled()
+    expect(h.resumeAwaitingReply).not.toHaveBeenCalled()
+    expect(h.dispatchInboundToAiReply).not.toHaveBeenCalled()
+    expect(h.runAutomationsForTrigger).toHaveBeenCalledWith(
+      expect.objectContaining({ triggerType: 'keyword_match' }),
+    )
+    expect(h.dispatchWebhookEvent).toHaveBeenCalledWith(
+      expect.anything(),
+      'acc-1',
+      'message.received',
+      expect.anything(),
+    )
+  })
+
+  it('is not asked twice about a replayed delivery', async () => {
+    h.state.messageUpsertResult = []
+    await runWebhook()
+    expect(h.applyInboundOptOut).not.toHaveBeenCalled()
+  })
+})
+
+describe('webhook: marketing turned off in WhatsApp itself', () => {
+  const choice = (over: Record<string, unknown> = {}) => ({
+    wa_id: '15551230000',
+    user_id: 'US.1',
+    category: 'marketing_messages',
+    value: 'stop',
+    timestamp: 1700000100,
+    ...over,
+  })
+  const AT = new Date(1700000100 * 1000).toISOString()
+
+  it('is recorded, and so is a change of mind', async () => {
+    await runChange('user_preferences', {
+      contacts: [{ wa_id: '15551230000' }],
+      user_preferences: [choice(), choice({ value: 'resume' })],
+    })
+    expect(h.applyMarketingPreference.mock.calls.map(([, args]) => args)).toEqual([
+      { accountId: 'acc-1', phone: '15551230000', waUserId: 'US.1', wanted: false, at: AT },
+      { accountId: 'acc-1', phone: '15551230000', waUserId: 'US.1', wanted: true, at: AT },
+    ])
+    expect(h.state.upsertCalls).toHaveLength(0)
+  })
+
+  it('leaves other preferences alone', async () => {
+    await runChange('user_preferences', {
+      user_preferences: [choice({ category: 'something_new' }), choice({ value: 'maybe' })],
+    })
+    expect(h.applyMarketingPreference).not.toHaveBeenCalled()
+  })
+
+  it('is also learnt from the message Meta refused to deliver', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const failed = (code: number) =>
+      runStatusWebhook({
+        id: 'wamid.OUT1',
+        status: 'failed',
+        timestamp: '1700000100',
+        recipient_id: '15551230000',
+        errors: [{ code, title: 'Not delivered' }],
+      })
+    try {
+      await failed(131049)
+      expect(h.applyMarketingPreference).not.toHaveBeenCalled()
+      await failed(131050)
+    } finally {
+      warn.mockRestore()
+    }
+    expect(h.applyMarketingPreference).toHaveBeenCalledTimes(1)
+    expect(h.applyMarketingPreference).toHaveBeenCalledWith(expect.anything(), {
+      accountId: 'acc-1',
+      phone: '15551230000',
+      wanted: false,
+      at: AT,
+    })
+    expect(h.applyMessageStatus).toHaveBeenCalled()
   })
 })

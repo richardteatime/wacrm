@@ -2477,7 +2477,10 @@
     "emptyDesc": "Você verá um alerta aqui quando alguém atribuir uma conversa a você ou chegar um novo lead.",
     "unread": "Não lidas",
     "leadQualifiedTitle": "Lead qualificado: agora é com você",
-    "leadNeedsHumanTitle": "Um lead precisa de uma pessoa"
+    "leadNeedsHumanTitle": "Um lead precisa de uma pessoa",
+    "wroteAgainTitle": "Voltou a escrever depois de pedir para parar: nenhum bot vai responder",
+    "dailyLimitTitle": "Limite diário de mensagens automáticas atingido",
+    "dailyLimitBody": "Os restantes saem amanhã. Você pode mudar o limite em Configurações."
   },
   "Agents": {
     "title": "Agentes de IA",
@@ -2755,7 +2758,10 @@
       "notConfigured": "WhatsApp não configurado para esta conta",
       "dbInsertFailed": "enviado à Meta, mas a gravação no banco de dados falhou: {message}",
       "conversationLookupFailed": "falha ao buscar a conversa: {message}",
-      "conversationNotFound": "conversa não encontrada nesta conta"
+      "conversationNotFound": "conversa não encontrada nesta conta",
+      "optedOut": "não enviado: este contato pediu para não receber mensagens",
+      "dailyLimit": "não enviado: o limite de mensagens automáticas de hoje foi atingido",
+      "outsideHours": "em espera até o horário de envio"
     },
     "engine": {
       "needsContact": "{step} precisa de um contato",
@@ -3217,6 +3223,10 @@
     "leadQualifiedTitle": "Lead qualificado",
     "leadQualifiedBody": "Abra o wacrm para continuar a conversa.",
     "leadNeedsHumanTitle": "Um lead precisa de uma pessoa",
-    "leadNeedsHumanBody": "Abra o wacrm para responder."
+    "leadNeedsHumanBody": "Abra o wacrm para responder.",
+    "wroteAgainTitle": "Voltou a escrever depois de pedir para parar",
+    "wroteAgainBody": "As respostas automáticas continuam desligadas. Abra o wacrm para responder.",
+    "dailyLimitTitle": "Limite diário atingido",
+    "dailyLimitBody": "Os modelos automáticos voltam a sair amanhã."
   }
 }

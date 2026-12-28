@@ -97,6 +97,14 @@ describe('buildPushPayload', () => {
     expect(payload.title).toBe('New lead received')
     expect(payload.body).toBe('Open wacrm to see the new lead.')
   })
+
+  it('has something to say for every kind of alert', () => {
+    const kinds = ['lead_received', 'lead_qualified', 'lead_needs_human', 'opted_out_wrote_again', 'daily_limit_reached'] as const
+    const payloads = kinds.map(buildPushPayload)
+    // A missing translation comes back as its key.
+    for (const { title, body } of payloads) expect(`${title} ${body}`).not.toMatch(/Push\.|[a-z][A-Z]/)
+    expect(new Set(payloads.map((p) => p.tag)).size).toBe(kinds.length)
+  })
 })
 
 describe('sendPushToUsers', () => {

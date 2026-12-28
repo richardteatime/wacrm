@@ -215,11 +215,13 @@ interface CapturedWrites {
 function sendPathDb(
   templateRows: unknown[],
   captured: CapturedWrites,
-  contact: Record<string, unknown> = { id: 'ct-1', phone: '+15551234567' }
+  contact: Record<string, unknown> = { id: 'ct-1', phone: '+15551234567' },
+  lastInboundAt: string | null = null
 ): SupabaseClient {
   const conversation = {
     id: 'cv-1',
     contact,
+    last_inbound_at: lastInboundAt,
   };
   const config = {
     id: 'cfg-1',
@@ -562,5 +564,61 @@ describe('sendMessageToConversation — the AI lead agent steps aside', () => {
         senderId: 'user-42',
       })
     ).toEqual([]);
+  });
+});
+
+describe('sendMessageToConversation — a contact who asked us to stop', () => {
+  const STOPPED = '2026-12-28T10:00:00.000Z';
+  const text = { conversationId: 'cv-1', messageType: 'text', contentText: 'Ciao' };
+  const template = {
+    conversationId: 'cv-1',
+    messageType: 'template',
+    templateName: 'order_update',
+    templateParams: ['1', '2'],
+  };
+  const send = (
+    params: SendMessageParams,
+    { via = 'message', lastInboundAt = STOPPED, category = 'Marketing' } = {}
+  ) =>
+    sendMessageToConversation(
+      sendPathDb(
+        [{ ...TEMPLATE_ROW, category }],
+        {},
+        {
+          id: 'ct-1',
+          phone: '+15551234567',
+          opted_out_at: STOPPED,
+          opted_out_via: via,
+        },
+        lastInboundAt
+      ),
+      'acct-1',
+      params
+    );
+  const refused = { code: 'opted_out', status: 403 };
+
+  it('is not written to by hand or through the public API', async () => {
+    const { sendTextMessage } = await import('@/lib/whatsapp/meta-api');
+    vi.mocked(sendTextMessage).mockClear();
+    await expect(send({ ...text, senderId: 'user-42' })).rejects.toMatchObject(refused);
+    await expect(send(text)).rejects.toMatchObject(refused);
+    expect(sendTextMessage).not.toHaveBeenCalled();
+  });
+
+  it('can be answered after writing again, though not with a template', async () => {
+    const lastInboundAt = '2026-12-28T10:05:00.000Z';
+    await expect(send(text, { lastInboundAt })).resolves.toMatchObject({
+      messageId: 'msg-1',
+    });
+    await expect(
+      send(template, { lastInboundAt, category: 'Utility' })
+    ).rejects.toMatchObject(refused);
+  });
+
+  it('only in WhatsApp gets anything but marketing', async () => {
+    const via = 'whatsapp';
+    await expect(send(text, { via })).resolves.toBeDefined();
+    await expect(send(template, { via, category: 'Utility' })).resolves.toBeDefined();
+    await expect(send(template, { via })).rejects.toMatchObject(refused);
   });
 });

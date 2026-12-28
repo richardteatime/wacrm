@@ -46,6 +46,10 @@ function cappedPostgrest(tables: Record<string, Row[]>) {
           filters.push((row) => row[col] !== value);
           return builder;
         },
+        not(col: string, _operator: string, value: unknown) {
+          filters.push((row) => (row[col] ?? null) !== value);
+          return builder;
+        },
         like(col: string, pattern: string) {
           const prefix = pattern.replace(/%$/, '');
           filters.push((row) => String(row[col] ?? '').startsWith(prefix));
@@ -395,6 +399,32 @@ describe('resolveAudienceContacts', () => {
     expect(result.map((c) => c.id)).toEqual([all[1].id, all[2].id]);
   });
 
+  it('leaves out whoever opted out, whatever the audience', async () => {
+    const all = contacts(4);
+    all[1].opted_out_at = '2026-12-28T10:00:00Z';
+    const { db } = cappedPostgrest({
+      contacts: all,
+      contact_tags: tagRows(all, 'tag', 't'),
+    });
+    const kept = [all[0].id, all[2].id, all[3].id];
+    const csv = [{ phone: '+1' }, { phone: '+2' }];
+    const audiences: AudienceConfig[] = [
+      { type: 'all' },
+      { type: 'tags', tagIds: ['tag'] },
+      { type: 'csv', csvContacts: csv },
+    ];
+    for (const audience of audiences) {
+      const result = await resolveAudienceContacts(
+        db,
+        audience,
+        async () => all as unknown as Contact[],
+      );
+      expect(result.map((c) => c.id)).toEqual(kept);
+    }
+    expect(await countAudience(db, { type: 'all' })).toBe(3);
+    expect(await countAudience(db, { type: 'tags', tagIds: ['tag'] })).toBe(3);
+  });
+
   it('returns nothing for an empty tag selection', async () => {
     const { db, requests } = cappedPostgrest({ contacts: contacts(5) });
     expect(
@@ -424,7 +454,9 @@ describe('countAudience', () => {
   it('counts "all" with a head request', async () => {
     const { db, requests } = cappedPostgrest({ contacts: contacts(2812) });
     expect(await countAudience(db, { type: 'all' })).toBe(2812);
-    expect(requests).toEqual([{ table: 'contacts', inValues: 0, head: true }]);
+    expect(requests[0]).toEqual({ table: 'contacts', inValues: 0, head: true });
+    // The other one only reads who opted out.
+    expect(requests).toHaveLength(2);
   });
 
   it('subtracts a large exclude list from "all"', async () => {

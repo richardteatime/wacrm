@@ -1,9 +1,12 @@
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { FakeLeadDb } from '@/lib/leads/testing/fake-lead-db';
 import {
   createBroadcast,
+  deliverBroadcast,
   finalizeBroadcastStatus,
   BroadcastError,
+  type BroadcastPlan,
 } from './broadcast-core';
 
 // Contact resolution and token decryption are exercised elsewhere — stub
@@ -14,6 +17,8 @@ vi.mock('@/lib/whatsapp/encryption', () => ({
 vi.mock('@/lib/api/v1/contacts', () => ({
   findOrCreateContact: vi.fn(async () => ({ id: 'c1' })),
 }));
+const sendTemplateMessage = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/whatsapp/meta-api', () => ({ sendTemplateMessage }));
 
 // These assertions all fire in the pure validation prologue, before
 // any Supabase call — a bare stub is enough.
@@ -291,5 +296,74 @@ describe('finalizeBroadcastStatus', () => {
       'b-1',
     );
     expect(writes.update?.status).toBe('sent');
+  });
+});
+
+describe('deliverBroadcast — a contact who asked us to stop', () => {
+  function campaign(category: string | null = 'Marketing') {
+    const database = new FakeLeadDb({ accountId: 'acc', ownerId: 'owner' });
+    database.tables.broadcasts = [{ id: 'b-1', status: 'sending' }];
+    const planned = ['393331', '393332', '393333'].map((phone, i) => {
+      database.rawInsert('broadcast_recipients', {
+        id: `r-${i}`,
+        broadcast_id: 'b-1',
+        status: 'pending',
+        contact: { opted_out_at: null, opted_out_via: null },
+      });
+      return { recipientRowId: `r-${i}`, phone, params: [] };
+    });
+    const plan = {
+      broadcastId: 'b-1',
+      accountId: 'acc',
+      templateName: 'promo',
+      templateLanguage: 'it',
+      phoneNumberId: 'pn-1',
+      accessToken: 'token',
+      templateRow: category ? { category } : null,
+      planned,
+      rejected: 0,
+    } as unknown as BroadcastPlan;
+    const stop = (i: number, via: string) =>
+      Object.assign(database.tables.broadcast_recipients[i].contact as object, {
+        opted_out_at: '2026-12-28T10:00:00Z',
+        opted_out_via: via,
+      });
+    const deliver = async () => {
+      await deliverBroadcast(database as unknown as SupabaseClient, plan);
+      return database.tables.broadcast_recipients.map((r) => r.status);
+    };
+    return { database, stop, deliver };
+  }
+
+  beforeEach(() => {
+    sendTemplateMessage.mockReset();
+    sendTemplateMessage.mockResolvedValue({ messageId: 'wamid.1' });
+  });
+
+  it('is skipped, even when the STOP comes in half way', async () => {
+    const { database, stop, deliver } = campaign();
+    sendTemplateMessage.mockImplementationOnce(async () => {
+      stop(1, 'message');
+      return { messageId: 'wamid.1' };
+    });
+
+    expect(await deliver()).toEqual(['sent', 'failed', 'sent']);
+    expect(sendTemplateMessage).toHaveBeenCalledTimes(2);
+    expect(database.tables.broadcast_recipients[1].error_message).toMatch(
+      /asked not to be written to/
+    );
+    expect(database.tables.broadcasts[0].status).toBe('sent');
+  });
+
+  it('only in WhatsApp misses marketing, or what may be marketing', async () => {
+    for (const [category, first] of [
+      ['Utility', 'sent'],
+      ['Marketing', 'failed'],
+      [null, 'failed'],
+    ] as const) {
+      const { stop, deliver } = campaign(category);
+      stop(0, 'whatsapp');
+      expect(await deliver()).toEqual([first, 'sent', 'sent']);
+    }
   });
 });

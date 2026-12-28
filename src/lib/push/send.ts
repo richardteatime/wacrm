@@ -21,7 +21,12 @@ export const PUSH_SEND_TIMEOUT_MS = 5_000
 /** How long the push service may hold an undelivered alert (seconds). */
 export const PUSH_TTL_SECONDS = 60 * 60
 
-export type PushKind = 'lead_received' | 'lead_qualified' | 'lead_needs_human'
+export type PushKind =
+  | 'lead_received'
+  | 'lead_qualified'
+  | 'lead_needs_human'
+  | 'opted_out_wrote_again'
+  | 'daily_limit_reached'
 
 export interface PushPayload {
   title: string
@@ -50,6 +55,18 @@ const KIND_COPY: Record<PushKind, { titleKey: string; bodyKey: string; url: stri
     bodyKey: 'leadNeedsHumanBody',
     url: '/notifications',
     tag: 'wacrm-lead-needs-human',
+  },
+  opted_out_wrote_again: {
+    titleKey: 'wroteAgainTitle',
+    bodyKey: 'wroteAgainBody',
+    url: '/notifications',
+    tag: 'wacrm-opted-out-wrote-again',
+  },
+  daily_limit_reached: {
+    titleKey: 'dailyLimitTitle',
+    bodyKey: 'dailyLimitBody',
+    url: '/notifications',
+    tag: 'wacrm-daily-limit',
   },
 }
 

@@ -1,6 +1,7 @@
 import type { AccountRole } from "@/lib/auth/roles";
 import type { InteractiveMessagePayload } from "@/lib/whatsapp/interactive";
 import type { ContactReferralSource } from "@/lib/contacts/referral-source";
+import type { OptOutVia } from "@/lib/whatsapp/opt-out";
 
 export type {
   InteractiveMessagePayload,
@@ -122,6 +123,10 @@ export interface Contact {
   avatar_url?: string;
   referral_source?: ContactReferralSource | null;
   referral_received_at?: string | null;
+  /** Set when they asked not to be written to (migration 079): the time of
+   *  that request, and how we know. See `lib/whatsapp/opt-out`. */
+  opted_out_at?: string | null;
+  opted_out_via?: OptOutVia | null;
   created_at: string;
   updated_at: string;
   /** Hydrated by queries that embed `contact_tags(tags(*))` (e.g. the
@@ -208,7 +213,9 @@ export type NotificationType =
   | 'conversation_assigned'
   | 'lead_received'
   | 'lead_qualified'
-  | 'lead_needs_human';
+  | 'lead_needs_human'
+  | 'opted_out_wrote_again'
+  | 'daily_limit_reached';
 
 export interface Notification {
   id: string;

@@ -115,19 +115,6 @@ type SendInput =
 async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: string }> {
   const db = supabaseAdmin()
 
-  const recipient = await resolveEngineRecipient(db, input)
-
-  const { data: config, error: configErr } = await db
-    .from('whatsapp_config')
-    .select('*')
-    .eq('account_id', input.accountId)
-    .single()
-  if (configErr || !config) {
-    throw new Error(t('send.notConfigured'))
-  }
-
-  const accessToken = decrypt(config.access_token)
-
   // Local template row. A missing row is fine: the send still goes
   // out, we just can't reconstruct the text the customer saw.
   const templateRow =
@@ -141,6 +128,22 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
           )
         ).row
       : null
+
+  const recipient = await resolveEngineRecipient(db, {
+    ...input,
+    ...(input.kind === 'template' && { template: templateRow ?? {} }),
+  })
+
+  const { data: config, error: configErr } = await db
+    .from('whatsapp_config')
+    .select('*')
+    .eq('account_id', input.accountId)
+    .single()
+  if (configErr || !config) {
+    throw new Error(t('send.notConfigured'))
+  }
+
+  const accessToken = decrypt(config.access_token)
 
   const attempt = async (phone: string): Promise<string> => {
     if (input.kind === 'template') {

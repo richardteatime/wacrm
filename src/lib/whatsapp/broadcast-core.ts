@@ -26,6 +26,12 @@ import {
   isRecipientNotAllowedError,
 } from '@/lib/whatsapp/phone-utils';
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
+import {
+  OPT_OUT_COLUMNS,
+  OptedOutError,
+  refusesTemplate,
+  type OptOut,
+} from '@/lib/whatsapp/opt-out';
 import type { MessageTemplate } from '@/types';
 import { findOrCreateContact } from '@/lib/api/v1/contacts';
 
@@ -258,6 +264,9 @@ export async function createBroadcast(
  * Best-effort per recipient — one failure never aborts the rest.
  * Designed to run inside `after()`.
  *
+ * Whether a recipient still wants our messages is read right before each
+ * send: a long broadcast is exactly what makes people write STOP.
+ *
  * The per-status count columns on `broadcasts` are owned by the DB
  * aggregate trigger (migrations 003/005): each recipient-row update
  * below advances them automatically, and later Meta delivery/read
@@ -270,9 +279,9 @@ export async function deliverBroadcast(
   plan: BroadcastPlan
 ): Promise<void> {
   for (const recipient of plan.planned) {
-    const variants = phoneVariants(recipient.phone);
     let sentMessageId: string | null = null;
-    let lastError: string | null = null;
+    let lastError = await refusal(db, plan, recipient);
+    const variants = lastError ? [] : phoneVariants(recipient.phone);
 
     for (const variant of variants) {
       try {
@@ -319,6 +328,25 @@ export async function deliverBroadcast(
   }
 
   await finalizeBroadcastStatus(db, plan.broadcastId);
+}
+
+/** Why this recipient gets nothing, or null when they can be written to. */
+async function refusal(
+  db: SupabaseClient,
+  plan: BroadcastPlan,
+  recipient: PlannedRecipient
+): Promise<string | null> {
+  const { data, error } = await db
+    .from('broadcast_recipients')
+    .select(`contact:contacts(${OPT_OUT_COLUMNS})`)
+    .eq('id', recipient.recipientRowId)
+    .maybeSingle();
+  if (error) return error.message;
+  // Supabase renders an embedded to-one join as an object or a 1-array.
+  const contact = [data?.contact ?? []].flat()[0] as OptOut | undefined;
+  return refusesTemplate(contact, plan.templateRow?.category)
+    ? new OptedOutError().message
+    : null;
 }
 
 /**

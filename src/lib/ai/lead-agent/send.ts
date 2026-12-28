@@ -60,8 +60,8 @@ function sendFailure(err: unknown): SendFailure {
 
 /**
  * Send the agent's reply and record it. Throws `LeadSendError` once Meta is
- * involved; anything thrown earlier (no recipient, no credentials) means
- * nothing was sent.
+ * involved; anything thrown earlier (no recipient, no credentials, a STOP)
+ * means nothing was sent.
  */
 export async function sendLeadReply(
   db: SupabaseClient,
@@ -70,6 +70,8 @@ export async function sendLeadReply(
     conversationId: string;
     contactId: string;
     text: string;
+    /** See `resolveEngineRecipient`. */
+    goodbye?: boolean;
   }
 ): Promise<void> {
   const { accountId, conversationId, text } = args;

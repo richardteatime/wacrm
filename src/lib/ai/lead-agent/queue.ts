@@ -4,6 +4,12 @@ import { getT } from '@/lib/i18n/translate';
 import { notifyLeadOutcome } from '@/lib/notifications/lead-outcome';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { MetaApiError, sendTypingIndicator } from '@/lib/whatsapp/meta-api';
+import {
+  isSilenced,
+  OPT_OUT_COLUMNS,
+  OptedOutError,
+  type OptOut,
+} from '@/lib/whatsapp/opt-out';
 import { supabaseAdmin } from '../admin-client';
 import { loadAiConfig } from '../config';
 import { handOffConversation } from '../handoff';
@@ -125,6 +131,7 @@ async function decide(db: SupabaseClient, job: TurnJob): Next {
     !config?.autoReplyEnabled ||
     !config.leadAgent ||
     !conversation?.contact_id ||
+    askedToStop(conversation, job) ||
     isHandedOver(conversation) ||
     (await inActiveFlow(db, accountId, conversation.contact_id))
   ) {
@@ -249,7 +256,9 @@ async function send(db: SupabaseClient, job: TurnJob): Next {
   }
 
   const conversation = await loadConversation(db, job.conversation_id);
-  if (!conversation?.contact_id) return end(db, job, 'cancelled');
+  if (!conversation?.contact_id || askedToStop(conversation, job)) {
+    return end(db, job, 'cancelled');
+  }
   // After a final outcome the agent is off and a person may be assigned
   // already: only something they wrote makes the closing message pointless.
   const superseded =
@@ -261,6 +270,7 @@ async function send(db: SupabaseClient, job: TurnJob): Next {
       conversationId: job.conversation_id,
       contactId: conversation.contact_id,
       text,
+      goodbye: job.outcome === 'opted_out',
     });
     job.interrupted = true;
   }
@@ -310,7 +320,9 @@ async function closeTurn(db: SupabaseClient, job: TurnJob): Next {
 // ------------------------------------------------------------
 async function effects(db: SupabaseClient, job: TurnJob): Next {
   const conversation = await loadConversation(db, job.conversation_id);
-  if (!conversation?.contact_id) return end(db, job, 'cancelled');
+  if (!conversation?.contact_id || askedToStop(conversation, job)) {
+    return end(db, job, 'cancelled');
+  }
   const lead = {
     accountId: job.account_id,
     conversationId: job.conversation_id,
@@ -344,6 +356,8 @@ async function effects(db: SupabaseClient, job: TurnJob): Next {
 // When a phase fails
 // ------------------------------------------------------------
 async function recover(db: SupabaseClient, job: TurnJob, err: unknown): Next {
+  // The STOP came in while the reply was on its way out.
+  if (err instanceof OptedOutError) return end(db, job, 'cancelled');
   const code = errorCode(err);
   console.error(
     `[lead agent] ${job.phase} failed (attempt ${job.attempts}, ${code}):`,
@@ -372,7 +386,9 @@ async function giveUp(
   failure: LeadSendError['failure']
 ): Next {
   const conversation = await loadConversation(db, job.conversation_id);
-  if (!conversation) return end(db, job, 'cancelled');
+  if (!conversation || askedToStop(conversation, job)) {
+    return end(db, job, 'cancelled');
+  }
 
   const t = getT('Handoff');
   const problem =
@@ -456,6 +472,7 @@ interface ConversationRow {
   ai_autoreply_disabled: boolean;
   ai_reply_count: number;
   ai_handoff_summary: string | null;
+  contact: OptOut | null;
 }
 
 async function loadConversation(
@@ -465,12 +482,20 @@ async function loadConversation(
   const { data, error } = await db
     .from('conversations')
     .select(
-      'contact_id, assigned_agent_id, ai_autoreply_disabled, ai_reply_count, ai_handoff_summary'
+      `contact_id, assigned_agent_id, ai_autoreply_disabled, ai_reply_count, ai_handoff_summary, contact:contacts(${OPT_OUT_COLUMNS})`
     )
     .eq('id', conversationId)
     .maybeSingle();
   if (error) throw error;
-  return data as ConversationRow | null;
+  return data as unknown as ConversationRow | null;
+}
+
+/**
+ * They wrote STOP since: the turn ends there, whatever it was up to. Except
+ * the one that understood it, which still says goodbye.
+ */
+function askedToStop(conversation: ConversationRow, job: TurnJob): boolean {
+  return isSilenced(conversation.contact) && job.outcome !== 'opted_out';
 }
 
 /** A person owns the chat, or the agent was switched off there. */

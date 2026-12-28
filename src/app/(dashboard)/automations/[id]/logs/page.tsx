@@ -6,11 +6,12 @@ import {
   ArrowLeft,
   Check,
   Loader2,
+  Minus,
   X,
   ChevronDown,
   ChevronRight,
 } from "lucide-react"
-import { useTranslations } from "next-intl"
+import { useLocale, useTranslations } from "next-intl"
 
 import { createClient } from "@/lib/supabase/client"
 import type {
@@ -186,22 +187,35 @@ function StatusBadge({ status, t }: { status: AutomationLog["status"], t: Return
   )
 }
 
+const STEP_ICON = {
+  success: { Icon: Check, className: "bg-primary/20 text-primary" },
+  skipped: { Icon: Minus, className: "bg-muted text-muted-foreground" },
+  failed: { Icon: X, className: "bg-red-500/20 text-red-400" },
+}
+
+/** When a held step tries again, written for whoever is reading. */
+const ISO_TIMES = /\d{4}-\d\d-\d\dT[\d:.]+Z/g
+
 function StepRow({ result }: { result: AutomationLogStepResult }) {
-  const ok = result.status === "success"
+  const locale = useLocale()
+  const { Icon, className } = STEP_ICON[result.status] ?? STEP_ICON.failed
+  const detail = result.detail?.replace(ISO_TIMES, (iso) =>
+    new Date(iso).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }),
+  )
   return (
     <li className="flex items-start gap-2 text-xs">
       <span
         className={cn(
           "mt-0.5 flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full",
-          ok ? "bg-primary/20 text-primary" : "bg-red-500/20 text-red-400",
+          className,
         )}
         aria-hidden
       >
-        {ok ? <Check className="h-3 w-3" /> : <X className="h-3 w-3" />}
+        <Icon className="h-3 w-3" />
       </span>
       <span className="text-muted-foreground">{result.step_type}</span>
-      {result.detail && (
-        <span className="truncate text-muted-foreground">— {result.detail}</span>
+      {detail && (
+        <span className="truncate text-muted-foreground" title={detail}>— {detail}</span>
       )}
     </li>
   )

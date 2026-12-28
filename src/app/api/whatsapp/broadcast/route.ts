@@ -5,6 +5,14 @@ import { decrypt } from '@/lib/whatsapp/encryption'
 import type { SendTimeParams } from '@/lib/whatsapp/template-send-builder'
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body'
 import {
+  OPT_OUT_COLUMNS,
+  OptedOutError,
+  refusesTemplate,
+  type OptOut,
+} from '@/lib/whatsapp/opt-out'
+import { normalizeKey } from '@/lib/contacts/dedupe'
+import { fetchAllInChunks } from '@/lib/supabase/paged-query'
+import {
   sanitizePhoneForMeta,
   isValidE164,
   phoneVariants,
@@ -163,6 +171,27 @@ export async function POST(request: Request) {
     }
     const templateRow = resolvedTemplate.row
 
+    // Read for every batch, not once per campaign: a broadcast is exactly
+    // what makes people write STOP.
+    const optedOut = await fetchAllInChunks<
+      OptOut & { phone_normalized: string },
+      string
+    >(recipients.map((r) => normalizeKey(r.phone ?? '')), (slice, from, to) =>
+      supabase
+        .from('contacts')
+        .select(`phone_normalized, ${OPT_OUT_COLUMNS}`)
+        .eq('account_id', accountId)
+        .in('phone_normalized', slice)
+        .not('opted_out_at', 'is', null)
+        .order('id')
+        .range(from, to),
+    )
+    const refusing = new Set(
+      optedOut
+        .filter((contact) => refusesTemplate(contact, templateRow?.category))
+        .map((contact) => contact.phone_normalized),
+    )
+
     const results: BroadcastResult[] = []
     let sentCount = 0
     let failedCount = 0
@@ -175,6 +204,16 @@ export async function POST(request: Request) {
           phone: recipient.phone,
           status: 'failed',
           error: t('broadcast.invalidPhoneFormat'),
+        })
+        failedCount++
+        continue
+      }
+
+      if (refusing.has(normalizeKey(recipient.phone))) {
+        results.push({
+          phone: recipient.phone,
+          status: 'failed',
+          error: new OptedOutError().message,
         })
         failedCount++
         continue

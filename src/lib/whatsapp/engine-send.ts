@@ -8,6 +8,13 @@ import {
   type WaSendTarget,
 } from '@/lib/whatsapp/wa-identity';
 import { assertConversationInAccount } from '@/lib/whatsapp/conversation-scope';
+import {
+  isSilenced,
+  OPT_OUT_COLUMNS,
+  OptedOutError,
+  refusesTemplate,
+} from '@/lib/whatsapp/opt-out';
+import { assertUnderDailyLimit } from '@/lib/whatsapp/sending-rules';
 import { getT } from '@/lib/i18n/translate';
 
 const t = getT('LibErrors');
@@ -27,22 +34,37 @@ export interface EngineRecipient {
 
 /**
  * Account-scoped contact + conversation check, then the delivery target.
+ * Every automatic message starts here, so this is also where it is refused:
+ * throws `OptedOutError` when the contact asked not to be written to, and
+ * `NotYetError` when today's templates are used up.
  */
 export async function resolveEngineRecipient(
   db: SupabaseClient,
-  args: { accountId: string; conversationId: string; contactId: string }
+  args: {
+    accountId: string;
+    conversationId: string;
+    contactId: string;
+    /** For a template: its local row, or `{}` when there is none. */
+    template?: { category?: string | null };
+    /** The answer to a STOP is the one message that still goes out. */
+    goodbye?: boolean;
+  }
 ): Promise<EngineRecipient> {
   // Service-role client bypasses RLS: scope by account_id (migration 017)
   // so nobody can send to another tenant's contact.
   const { data: contact, error: contactErr } = await db
     .from('contacts')
-    .select('id, phone, wa_user_id')
+    .select(`id, phone, wa_user_id, ${OPT_OUT_COLUMNS}`)
     .eq('id', args.contactId)
     .eq('account_id', args.accountId)
     .maybeSingle();
   if (contactErr || !contact) {
     throw new Error(t('send.contactNotFound'));
   }
+  const refused = args.template
+    ? refusesTemplate(contact, args.template.category)
+    : isSilenced(contact);
+  if (refused && !args.goodbye) throw new OptedOutError();
 
   // Same for the conversation (GHSA-m4fx-g6pr-hrw8).
   await assertConversationInAccount(db, args.conversationId, args.accountId);
@@ -54,6 +76,7 @@ export async function resolveEngineRecipient(
       t('send.noWhatsAppAddress', { phone: contact.phone || t('send.none') })
     );
   }
+  if (args.template) await assertUnderDailyLimit(db, args.accountId);
   return { contact, sendTarget };
 }
 

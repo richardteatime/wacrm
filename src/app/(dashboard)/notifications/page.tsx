@@ -9,7 +9,9 @@ import type { Notification } from "@/types";
 import {
   BadgeCheck,
   Bell,
+  BellRing,
   CheckCheck,
+  Gauge,
   Hand,
   Loader2,
   Megaphone,
@@ -32,6 +34,8 @@ const TYPE_ICON: Record<Notification["type"], typeof Bell> = {
   lead_received: Megaphone,
   lead_qualified: BadgeCheck,
   lead_needs_human: Hand,
+  opted_out_wrote_again: BellRing,
+  daily_limit_reached: Gauge,
 };
 
 export default function NotificationsPage() {

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeLeadDb } from '@/lib/leads/testing/fake-lead-db';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
+import { OptedOutError } from '@/lib/whatsapp/opt-out';
 import { AiError, type AiConfig } from '../types';
 import type { LeadDecision } from './decision';
 import { LeadSendError } from './send';
@@ -159,6 +160,14 @@ beforeEach(() => {
   };
 });
 
+/** The contact writes STOP, or has written it. */
+function optOut() {
+  conversation().contact = {
+    opted_out_at: '2026-01-01T09:58:00.000Z',
+    opted_out_via: 'message',
+  };
+}
+
 /** Run the queue as if every pending wait had already passed. */
 async function runLater() {
   job().run_at = new Date(0).toISOString();
@@ -206,6 +215,7 @@ describe('a turn that goes well', () => {
       conversationId: CONVERSATION,
       contactId: 'ct',
       text: 'Hai già un sito?',
+      goodbye: false,
     });
     expect(job()).toMatchObject({
       status: 'done',
@@ -663,4 +673,65 @@ it('leaves the job to be claimed again when the database itself fails', async ()
   });
   await expect(runDueLeadTurns()).resolves.toBe(1);
   expect(job().status).toBe('running');
+});
+
+describe('a lead who asks us to stop', () => {
+  it('is not answered', async () => {
+    optOut();
+    await runDueLeadTurns();
+    expect(h.decideLeadTurn).not.toHaveBeenCalled();
+    expect(job().status).toBe('cancelled');
+  });
+
+  it('does not get the reply that was being written', async () => {
+    h.decideLeadTurn.mockImplementation(async () => {
+      optOut();
+      return decision({ outcome: 'qualified' });
+    });
+    await runDueLeadTurns();
+    expect(h.sendLeadReply).not.toHaveBeenCalled();
+    expect(h.applyLeadOutcome).not.toHaveBeenCalled();
+    expect(h.notifyLeadOutcome).not.toHaveBeenCalled();
+    expect(job()).toMatchObject({ status: 'cancelled', reply: null });
+  });
+
+  it('is left alone when the STOP lands in the middle of sending', async () => {
+    h.sendLeadReply.mockRejectedValue(new OptedOutError());
+    await runDueLeadTurns();
+    expect(job()).toMatchObject({ status: 'cancelled', last_error: null });
+    expect(conversation().ai_autoreply_disabled).toBe(false);
+    expect(h.notifyLeadOutcome).not.toHaveBeenCalled();
+  });
+
+  it('is not passed on to a colleague afterwards', async () => {
+    h.decideLeadTurn.mockResolvedValue(decision({ outcome: 'qualified' }));
+    h.sendLeadReply.mockImplementation(async () => optOut());
+    await runDueLeadTurns();
+    expect(h.sendLeadReply).toHaveBeenCalledTimes(1);
+    expect(h.applyLeadOutcome).not.toHaveBeenCalled();
+    expect(h.notifyLeadOutcome).not.toHaveBeenCalled();
+    expect(job().status).toBe('cancelled');
+  });
+
+  it('still gets the goodbye of the turn that understood it', async () => {
+    // As the trigger on ai_lead_states does, inside the commit.
+    const commit = db.functions.commit_ai_lead_turn;
+    db.functions.commit_ai_lead_turn = (args) => {
+      optOut();
+      return commit(args);
+    };
+    h.decideLeadTurn.mockResolvedValue(
+      decision({ outcome: 'opted_out', reply: 'Va bene, buona giornata.' })
+    );
+    await runDueLeadTurns();
+    expect(h.sendLeadReply).toHaveBeenCalledWith(
+      db,
+      expect.objectContaining({
+        text: 'Va bene, buona giornata.',
+        goodbye: true,
+      })
+    );
+    expect(h.applyLeadOutcome).toHaveBeenCalledTimes(1);
+    expect(job()).toMatchObject({ status: 'done', phase: 'effects' });
+  });
 });

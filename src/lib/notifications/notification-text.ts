@@ -14,6 +14,9 @@ export function notificationHref(
       ? `/contacts/${encodeURIComponent(notification.contact_id)}`
       : '/lead-ads';
   }
+  if (notification.type === 'daily_limit_reached') {
+    return '/settings?tab=sending';
+  }
   return notification.conversation_id ? `/inbox?c=${notification.conversation_id}` : null;
 }
 
@@ -32,6 +35,12 @@ export function notificationText(
   }
   if (notification.type === 'lead_needs_human') {
     return { title: t('leadNeedsHumanTitle'), body: notification.body };
+  }
+  if (notification.type === 'opted_out_wrote_again') {
+    return { title: t('wroteAgainTitle'), body: notification.body };
+  }
+  if (notification.type === 'daily_limit_reached') {
+    return { title: t('dailyLimitTitle'), body: t('dailyLimitBody') };
   }
   if (notification.type !== 'conversation_assigned') {
     return { title: notification.title, body: notification.body };

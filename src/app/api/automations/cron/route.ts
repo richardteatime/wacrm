@@ -70,6 +70,9 @@ export async function GET(request: Request) {
       branch: (row.branch as 'yes' | 'no' | null) ?? null,
       next_step_position: row.next_step_position as number,
       parked_step_id: (row.parked_step_id as string | null) ?? null,
+      repeat_step: row.repeat_step === true,
+      created_at: row.created_at as string,
+      run_at: row.run_at as string,
       context: (row.context as AutomationContext) ?? {},
     })
     processed++

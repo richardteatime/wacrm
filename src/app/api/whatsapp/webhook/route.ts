@@ -37,6 +37,11 @@ import {
   isTemplateWebhookField,
 } from '@/lib/whatsapp/template-webhook'
 import { applyMessageStatus } from '@/lib/whatsapp/message-status-sync'
+import {
+  applyInboundOptOut,
+  applyMarketingPreference,
+  MARKETING_REFUSED_CODE,
+} from '@/lib/whatsapp/opt-out-inbound'
 
 // The `after()` callback in POST runs within this route's max duration.
 // Inbound processing can fan out to per-media Meta verification calls, so
@@ -157,6 +162,17 @@ interface WhatsAppWebhookEntry {
          * explanation. See #535.
          */
         errors?: MetaError[]
+      }>
+      /**
+       * On `field: 'user_preferences'`: someone turned our marketing off or
+       * on again in WhatsApp itself.
+       */
+      user_preferences?: Array<{
+        wa_id?: string
+        user_id?: string
+        category?: string
+        value?: string
+        timestamp?: string | number
       }>
     }
     field: string
@@ -366,6 +382,24 @@ async function processWebhook(
         }
       }
 
+      if (value.user_preferences) {
+        const accountId = await resolveAccountForPhoneNumber(
+          value.metadata?.phone_number_id,
+          signer
+        )
+        for (const choice of value.user_preferences) {
+          if (!accountId || choice.category !== 'marketing_messages') continue
+          if (choice.value !== 'stop' && choice.value !== 'resume') continue
+          await applyMarketingPreference(supabaseAdmin(), {
+            accountId,
+            phone: choice.wa_id,
+            waUserId: choice.user_id,
+            wanted: choice.value === 'resume',
+            at: metaTimestampToIso(String(choice.timestamp)) ?? undefined,
+          })
+        }
+      }
+
       // Handle incoming messages
       if (!value.messages || !value.contacts) continue
 
@@ -470,6 +504,15 @@ async function handleStatusUpdate(
   }
 
   if (!accountId) return
+
+  if (failure?.code === MARKETING_REFUSED_CODE) {
+    await applyMarketingPreference(supabaseAdmin(), {
+      accountId,
+      phone: status.recipient_id,
+      wanted: false,
+      at: metaTimestampToIso(status.timestamp) ?? undefined,
+    })
+  }
 
   const advancedMessages = await applyMessageStatus(supabaseAdmin(), accountId, {
     wamid: status.id,
@@ -833,6 +876,20 @@ async function processMessage(
   // trigger installed in migration 003).
   await flagBroadcastReplyIfAny(accountId, contactRecord.id)
 
+  const inboundText = contentText ?? message.text?.body ?? ''
+
+  // One STOP for everything. No bot answers it, nor anything they write
+  // afterwards; automations still run, for the steps that send nothing.
+  const optedOut = await applyInboundOptOut(supabaseAdmin(), {
+    accountId,
+    userId: configOwnerUserId,
+    conversationId: conversation.id,
+    contact: contactRecord,
+    text: inboundText,
+    isTap: Boolean(interactiveReplyId),
+    receivedAt,
+  })
+
   // ============================================================
   // Flow runner dispatch.
   //
@@ -852,7 +909,7 @@ async function processMessage(
   // no active flows take the runner's early-exit "no_match" path
   // basically for free (one indexed SELECT for the active run).
   // ============================================================
-  const flowResult = await dispatchInboundToFlows({
+  const flowResult = optedOut ? { consumed: false } : await dispatchInboundToFlows({
     accountId,
     userId: configOwnerUserId,
     contactId: contactRecord.id,
@@ -867,7 +924,7 @@ async function processMessage(
           }
         : {
             kind: 'text',
-            text: contentText ?? message.text?.body ?? '',
+            text: inboundText,
             meta_message_id: message.id,
           },
     isFirstInboundMessage,
@@ -879,7 +936,6 @@ async function processMessage(
   // message all exist before any step — including send_message — runs.
   // Fire-and-forget: a slow or failing automation must not block the
   // webhook's 200 OK response to Meta.
-  const inboundText = contentText ?? message.text?.body ?? ''
 
   // An automation parked at a "wait for reply" Send Buttons / Send List
   // step takes this message as its reply — a tap or typed text — and
@@ -889,7 +945,7 @@ async function processMessage(
   // BEFORE the trigger dispatch so the message that parks a run can
   // never also resume it. Flows still win: only checked if no flow
   // consumed the message. Never throws.
-  const automationConsumed = flowConsumed
+  const automationConsumed = flowConsumed || optedOut
     ? false
     : await resumeAwaitingReply({
         accountId,
@@ -957,7 +1013,7 @@ async function processMessage(
   // enabled it. Awaited inside `after()` (same reason as the webhook
   // dispatch below); `dispatchInboundToAiReply` owns its eligibility gates
   // + try/catch and never throws.
-  if (!contentConsumed) {
+  if (!contentConsumed && !optedOut) {
     await dispatchInboundToAiReply({
       accountId,
       conversationId: conversation.id,

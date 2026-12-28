@@ -1,4 +1,4 @@
--- Behaviour of the lead agent's queue (migration 078), run by
+-- Behaviour of the lead agent (migrations 078 and 079), run by
 -- `.github/workflows/migrations.yml` against the freshly migrated
 -- database. Everything happens in one transaction and is rolled back, so
 -- now() stands still: due times are moved by hand.
@@ -209,6 +209,31 @@ BEGIN
       AND ai_handoff_summary = 'Opted out. not interested'
   ) THEN
     RAISE EXCEPTION 'an opted-out lead was not closed: %', v_text;
+  END IF;
+  -- The same STOP holds for everything else that writes to the contact.
+  IF NOT EXISTS (
+    SELECT 1 FROM contacts
+    WHERE id = 'c0000000-0000-4000-8000-000000000003'
+      AND opted_out_via = 'ai' AND opted_out_at = now()
+  ) THEN
+    RAISE EXCEPTION 'an opted-out lead can still be written to';
+  END IF;
+  -- It takes the place of WhatsApp's narrower refusal, not of a STOP.
+  UPDATE contacts SET opted_out_via = 'whatsapp' WHERE id = 'c0000000-0000-4000-8000-000000000003';
+  UPDATE ai_lead_states SET outcome = 'opted_out' WHERE conversation_id = v_conv;
+  IF (SELECT opted_out_via FROM contacts WHERE id = 'c0000000-0000-4000-8000-000000000003') <> 'ai' THEN
+    RAISE EXCEPTION 'the refusal of marketing hid a STOP';
+  END IF;
+  UPDATE contacts SET opted_out_via = 'message' WHERE id = 'c0000000-0000-4000-8000-000000000003';
+  UPDATE ai_lead_states SET outcome = 'opted_out' WHERE conversation_id = v_conv;
+  IF (SELECT opted_out_via FROM contacts WHERE id = 'c0000000-0000-4000-8000-000000000003') <> 'message' THEN
+    RAISE EXCEPTION 'the agent rewrote how a STOP was known';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM contacts
+    WHERE opted_out_at IS NOT NULL AND id <> 'c0000000-0000-4000-8000-000000000003'
+  ) THEN
+    RAISE EXCEPTION 'a STOP marked another contact';
   END IF;
 
   v_conv := 'd0000000-0000-4000-8000-000000000004';

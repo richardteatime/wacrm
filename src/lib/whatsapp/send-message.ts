@@ -43,6 +43,7 @@ import {
   isRecipientNotAllowedError,
 } from '@/lib/whatsapp/phone-utils';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
+import { mayBeAnswered, refusesTemplate } from '@/lib/whatsapp/opt-out';
 import { applyPendingMessageStatuses } from '@/lib/whatsapp/message-status-sync';
 import type { MessageTemplate } from '@/types';
 import {
@@ -51,6 +52,7 @@ import {
   templateContentText,
   templateHeaderMediaUrl,
 } from '@/lib/whatsapp/template-body';
+import { getT } from '@/lib/i18n/translate';
 
 export const MEDIA_KINDS = ['image', 'video', 'document', 'audio'] as const;
 export const VALID_MESSAGE_TYPES = [
@@ -343,6 +345,20 @@ export async function sendMessageToConversation(
     }
     templateRow = resolved.row;
     sendLanguage = resolved.language;
+  }
+
+  // Someone who asked us to stop gets no template at all, and an answer
+  // only to what they wrote afterwards.
+  const allowed =
+    messageType === 'template'
+      ? !refusesTemplate(contact, templateRow?.category)
+      : mayBeAnswered(contact, conversation.last_inbound_at);
+  if (!allowed) {
+    throw new SendMessageError(
+      'opted_out',
+      getT('LibErrors')('send.optedOut'),
+      403
+    );
   }
 
   const attempt = async (phone: string): Promise<string> => {

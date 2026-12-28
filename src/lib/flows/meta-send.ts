@@ -51,6 +51,8 @@ interface EngineSendTargetArgs {
   accountId: string
   conversationId: string
   contactId: string
+  /** See `resolveEngineRecipient`. */
+  goodbye?: boolean
 }
 
 /** Resolve recipient → load credentials → send with phone variants → persist. */
@@ -105,6 +107,8 @@ interface SendTextEngineArgs {
    *  badges it as an AI reply. Only the auto-reply bot sets this;
    *  deterministic Flow/automation sends leave it false. */
   aiGenerated?: boolean
+  /** The answer to a STOP, sent although the contact opted out. */
+  goodbye?: boolean
 }
 
 /**

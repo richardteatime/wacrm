@@ -172,15 +172,20 @@ vi.mock("./admin-client", () => {
   };
 });
 
-const conversations = vi.hoisted(() => ({
+const rules = vi.hoisted(() => ({
+  assertWithinHours: vi.fn(),
   findOrCreateConversationRow: vi.fn(),
   dispatchWebhookEvent: vi.fn(),
 }));
+vi.mock("@/lib/whatsapp/sending-rules", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  assertWithinHours: rules.assertWithinHours,
+}));
 vi.mock("@/lib/whatsapp/resolve-conversation", () => ({
-  findOrCreateConversationRow: conversations.findOrCreateConversationRow,
+  findOrCreateConversationRow: rules.findOrCreateConversationRow,
 }));
 vi.mock("@/lib/webhooks/deliver", () => ({
-  dispatchWebhookEvent: conversations.dispatchWebhookEvent,
+  dispatchWebhookEvent: rules.dispatchWebhookEvent,
 }));
 
 vi.mock("./meta-send", () => ({
@@ -204,6 +209,8 @@ import {
   engineSendTemplate,
   engineSendText,
 } from "./meta-send";
+import { OptedOutError } from "@/lib/whatsapp/opt-out";
+import { NotYetError } from "@/lib/whatsapp/sending-rules";
 import type { Automation, KeywordMatchTriggerConfig } from "@/types";
 
 const ACCOUNT = "acct-1";
@@ -622,13 +629,13 @@ describe("send_template — a contact who has never written", () => {
   beforeEach(() => {
     h.state.owned = { id: "c1", name: "Marco Bianchi" } as { id: string };
     h.state.automations = [automation];
-    conversations.findOrCreateConversationRow.mockResolvedValue({ id: "conv-new", created: true });
+    rules.findOrCreateConversationRow.mockResolvedValue({ id: "conv-new", created: true });
   });
 
   it("opens the conversation and fills in the variables", async () => {
     h.state.steps = [welcome({ "1": "{{ contact.first_name }}", "2": "domani" })];
     await tagAdded();
-    expect(conversations.findOrCreateConversationRow).toHaveBeenCalledWith(
+    expect(rules.findOrCreateConversationRow).toHaveBeenCalledWith(
       expect.anything(),
       ACCOUNT,
       "c1",
@@ -642,7 +649,7 @@ describe("send_template — a contact who has never written", () => {
         params: ["Marco", "domani"],
       }),
     );
-    expect(conversations.dispatchWebhookEvent).toHaveBeenCalledWith(
+    expect(rules.dispatchWebhookEvent).toHaveBeenCalledWith(
       expect.anything(),
       ACCOUNT,
       "conversation.created",
@@ -654,7 +661,7 @@ describe("send_template — a contact who has never written", () => {
     h.state.ownedConversation = { id: "conv-1" };
     h.state.steps = [welcome()];
     await tagAdded();
-    expect(conversations.findOrCreateConversationRow).not.toHaveBeenCalled();
+    expect(rules.findOrCreateConversationRow).not.toHaveBeenCalled();
     expect(engineSendTemplate).toHaveBeenCalledWith(
       expect.objectContaining({ conversationId: "conv-1", params: [] }),
     );
@@ -1137,6 +1144,9 @@ describe("wait_for_reply", () => {
         branch: (row.branch as "yes" | "no" | null) ?? null,
         next_step_position: row.next_step_position as number,
         parked_step_id: (row.parked_step_id as string | null) ?? null,
+        repeat_step: row.repeat_step === true,
+        created_at: row.created_at as string,
+        run_at: row.run_at as string,
         context: (row.context as Record<string, unknown>) ?? {},
       });
     }
@@ -1322,6 +1332,196 @@ describe("wait_for_reply", () => {
       const late = new Date(claimTime.getTime() + STALLED_CLAIM_MS + 1000);
       expect(await requeueStalledExecutions(late)).toBe(1);
       expect(h.state.pending[0]).toMatchObject({ status: "pending", claimed_at: null });
+    });
+
+    describe("messages that may not go out", () => {
+      const lastSteps = () =>
+        h.state.logUpdates
+          .filter((u) => "steps_executed" in u)
+          .at(-1)?.steps_executed as { step_id: string; status: string; detail: string }[];
+      const morning = new Date("2026-12-29T07:30:00Z");
+      const days = (amount: number) => ({ amount, unit: "days" });
+
+      /** What the run needs to be resumed after `amount` days of waiting. */
+      async function resumeAfterDays(index = 0) {
+        const row = h.state.pending[index];
+        row.created_at = new Date(Date.parse(row.run_at as string) - 86_400_000).toISOString();
+        await resumeDue(index);
+      }
+
+      it("skips the sends to someone who opted out, and runs the other steps", async () => {
+        h.state.steps = [
+          step("hello", "send_message", 0, say("hello")),
+          step("name", "update_contact_field", 1, { field: "company", value: "Acme" }),
+          step("bye", "send_message", 2, say("bye")),
+        ];
+        vi.mocked(engineSendText).mockRejectedValue(new OptedOutError());
+
+        await trigger("STOP");
+
+        expect(h.state.updateCalls).toHaveLength(1);
+        expect(lastSteps().map((r) => [r.step_id, r.status])).toEqual([
+          ["hello", "skipped"],
+          ["name", "success"],
+          ["bye", "skipped"],
+        ]);
+        expect(h.state.logUpdates.at(-1)).toMatchObject({ status: "success" });
+        vi.mocked(engineSendText).mockResolvedValue({ whatsapp_message_id: "m1" });
+      });
+
+      it("ends a run that was going to wait for their answer", async () => {
+        h.state.steps = userMenu();
+        vi.mocked(engineSendInteractive).mockRejectedValueOnce(new OptedOutError());
+
+        await trigger("Hii");
+
+        expect(h.state.pending).toHaveLength(0);
+        expect(engineSendText).not.toHaveBeenCalled();
+        expect(h.state.logUpdates.at(-1)).toMatchObject({
+          status: "partial",
+          error_message: "not sent: this contact asked not to be written to",
+        });
+      });
+
+      it("holds a message at its own step when today's limit is reached", async () => {
+        h.state.steps = [
+          step("first", "send_template", 0, { template_name: "promo" }),
+          step("after", "send_message", 1, say("after")),
+        ];
+        vi.mocked(engineSendTemplate).mockRejectedValueOnce(new NotYetError("limit", morning));
+
+        await trigger("Hii");
+
+        expect(engineSendText).not.toHaveBeenCalled();
+        expect(h.state.pending[0]).toMatchObject({
+          status: "pending",
+          parked_step_id: "first",
+          repeat_step: true,
+          next_step_position: 0,
+          run_at: morning.toISOString(),
+        });
+        expect(lastSteps()).toEqual([
+          expect.objectContaining({
+            status: "skipped",
+            detail: "limit; next try 2026-12-29T07:30:00.000Z",
+          }),
+        ]);
+
+        await resumeDue();
+
+        expect(engineSendTemplate).toHaveBeenCalledTimes(2);
+        expect(sentTexts()).toEqual(["after"]);
+        expect(h.state.logUpdates.at(-1)).toMatchObject({ status: "success" });
+      });
+
+      it("holds a message in a branch, then finishes the branch and what follows it", async () => {
+        h.state.steps = [
+          step("cond", "condition", 0, contains("Hii")),
+          step("in", "send_template", 0, { template_name: "promo" }, { id: "cond", branch: "yes" }),
+          step("in2", "send_message", 1, say("in the branch"), { id: "cond", branch: "yes" }),
+          step("out", "send_message", 1, say("after the branch")),
+        ];
+        vi.mocked(engineSendTemplate).mockRejectedValueOnce(new NotYetError("limit", morning));
+
+        await trigger("Hii");
+        expect(engineSendText).not.toHaveBeenCalled();
+        await resumeDue();
+
+        expect(engineSendTemplate).toHaveBeenCalledTimes(2);
+        expect(sentTexts()).toEqual(["in the branch", "after the branch"]);
+      });
+
+      it("fails the step when it cannot be held", async () => {
+        h.state.steps = [step("first", "send_template", 0, { template_name: "promo" })];
+        h.state.pendingInsertError = { message: "db down" };
+        vi.mocked(engineSendTemplate).mockRejectedValueOnce(new NotYetError("limit", morning));
+
+        await trigger("Hii");
+
+        expect(h.state.logUpdates.at(-1)).toMatchObject({
+          status: "failed",
+          error_message: "could not schedule the wait: db down",
+        });
+      });
+
+      it("keeps to the hours only after a long wait", async () => {
+        h.state.steps = [
+          step("now", "send_message", 0, say("now")),
+          step("wait", "wait", 1, days(2)),
+          step("tag", "update_contact_field", 2, { field: "company", value: "Acme" }),
+          step("later", "send_message", 3, say("later")),
+        ];
+
+        await trigger("Hii");
+        expect(sentTexts()).toEqual(["now"]);
+        expect(rules.assertWithinHours).not.toHaveBeenCalled();
+
+        rules.assertWithinHours.mockRejectedValueOnce(new NotYetError("held", morning));
+        await resumeAfterDays();
+
+        // What sends nothing runs on time; the message waits for the morning.
+        expect(h.state.updateCalls).toHaveLength(1);
+        expect(sentTexts()).toEqual(["now"]);
+        expect(rules.assertWithinHours).toHaveBeenCalledTimes(1);
+        expect(h.state.pending[1]).toMatchObject({
+          parked_step_id: "later",
+          repeat_step: true,
+          run_at: morning.toISOString(),
+        });
+
+        // Held for less than an hour, it is still a late message.
+        h.state.pending[1].created_at = new Date(morning.getTime() - 60_000).toISOString();
+        await resumeDue(1);
+        expect(rules.assertWithinHours).toHaveBeenCalledTimes(2);
+        expect(sentTexts()).toEqual(["now", "later"]);
+      });
+
+      it("does not look at the hours after a short wait", async () => {
+        h.state.steps = [
+          step("wait", "wait", 0, { amount: 10, unit: "minutes" }),
+          step("later", "send_message", 1, say("later")),
+        ];
+        await trigger("Hii");
+        await resumeDue();
+        expect(rules.assertWithinHours).not.toHaveBeenCalled();
+        expect(sentTexts()).toEqual(["later"]);
+      });
+
+      it("forgets the long wait once the contact answers", async () => {
+        h.state.steps = [
+          step("wait", "wait", 0, days(2)),
+          step("btn", "send_buttons", 1, buttons(true)),
+          step("thanks", "send_message", 2, say("thanks")),
+        ];
+        await trigger("Hii");
+        await resumeAfterDays();
+        expect(rules.assertWithinHours).toHaveBeenCalledTimes(1);
+
+        await reply("Website", "web");
+        expect(sentTexts()).toEqual(["thanks"]);
+        expect(rules.assertWithinHours).toHaveBeenCalledTimes(1);
+      });
+
+      it("counts the wait in the automations a late step starts", async () => {
+        h.state.automations = [
+          menuAutomation(),
+          menuAutomation({
+            id: "a2",
+            trigger_type: "tag_added",
+            trigger_config: { tag_id: "t1" },
+          }),
+        ];
+        h.state.steps = [
+          step("wait", "wait", 0, days(2)),
+          step("tag", "add_tag", 1, { tag_id: "t1" }),
+          { ...step("chained", "send_message", 0, say("chained")), automation_id: "a2" },
+        ];
+        await trigger("Hii");
+        rules.assertWithinHours.mockRejectedValue(new NotYetError("held", morning));
+        await resumeAfterDays();
+        expect(sentTexts()).toEqual([]);
+        rules.assertWithinHours.mockReset();
+      });
     });
 
     it("never requeues a reply run claimed by the webhook", async () => {

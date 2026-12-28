@@ -26,7 +26,9 @@ import { validateInteractivePayload } from '@/lib/whatsapp/interactive'
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf'
 import { isBlockedDestinationError, pinnedFetch } from '@/lib/webhooks/pinned-fetch'
 import { getT } from '@/lib/i18n/translate'
+import { OptedOutError } from '@/lib/whatsapp/opt-out'
 import { findOrCreateConversationRow } from '@/lib/whatsapp/resolve-conversation'
+import { assertWithinHours, NotYetError } from '@/lib/whatsapp/sending-rules'
 import { fillTemplateVariables } from '@/lib/whatsapp/template-variables'
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
 import { isWithinTimeWindow } from './time-of-day'
@@ -51,6 +53,9 @@ export interface AutomationContext {
   agent_id?: string
   /** Button / list-row id the customer tapped, for interactive_reply. */
   interactive_reply_id?: string
+  /** The run has waited so long that nobody is in front of the chat any
+   *  more: its messages keep to the account's sending hours. */
+  delayed?: boolean
 }
 
 export interface DispatchInput {
@@ -172,6 +177,9 @@ export async function resumePendingExecution(pending: {
   branch: 'yes' | 'no' | null
   next_step_position: number
   parked_step_id?: string | null
+  repeat_step?: boolean
+  created_at?: string
+  run_at?: string
   context: AutomationContext
 }): Promise<void> {
   const db = supabaseAdmin()
@@ -203,7 +211,10 @@ export async function resumePendingExecution(pending: {
     await runResumed({
       automation: automation as Automation,
       contactId: pending.contact_id,
-      context: pending.context ?? {},
+      context: {
+        ...(pending.context ?? {}),
+        ...(waitedLong(pending) && { delayed: true }),
+      },
       ...resumePoint,
       logId: pending.log_id,
       triggerEvent: 'resumed_wait',
@@ -213,6 +224,14 @@ export async function resumePendingExecution(pending: {
     console.error('[automations] resume failed:', err)
     await markPending(pending.id, 'failed')
   }
+}
+
+/** Shorter waits are part of a conversation that is still going on. */
+const LIVE_WAIT_MS = 60 * 60 * 1000
+
+function waitedLong(pending: { created_at?: string; run_at?: string }): boolean {
+  if (!pending.created_at || !pending.run_at) return false
+  return Date.parse(pending.run_at) - Date.parse(pending.created_at) > LIVE_WAIT_MS
 }
 
 /** How long a `wait_for_reply` step waits: WhatsApp's 24h service window. */
@@ -304,6 +323,8 @@ export async function resumeAwaitingReply(input: AwaitingReplyInput): Promise<bo
         message_text: input.context.message_text ?? '',
         conversation_id: input.context.conversation_id,
         interactive_reply_id: input.context.interactive_reply_id,
+        // They are here now, however long it took.
+        delayed: undefined,
       },
       ...resumePoint,
       logId: pending.log_id,
@@ -357,13 +378,17 @@ interface PendingRow {
   branch: 'yes' | 'no' | null
   next_step_position: number
   parked_step_id?: string | null
+  repeat_step?: boolean
   context: AutomationContext | null
 }
 
 type ResumePoint = Pick<ExecuteArgs, 'parentStepId' | 'branch' | 'startPosition'>
 
 async function resolveResumePoint(
-  pending: Pick<PendingRow, 'parent_step_id' | 'branch' | 'next_step_position' | 'parked_step_id'>,
+  pending: Pick<
+    PendingRow,
+    'parent_step_id' | 'branch' | 'next_step_position' | 'parked_step_id' | 'repeat_step'
+  >,
   automationId: string,
 ): Promise<ResumePoint | null> {
   if (pending.parked_step_id) {
@@ -379,7 +404,7 @@ async function resolveResumePoint(
     return {
       parentStepId: step.parent_step_id ?? null,
       branch: step.parent_step_id ? (step.branch ?? 'yes') : null,
-      startPosition: step.position + 1,
+      startPosition: pending.repeat_step ? step.position : step.position + 1,
     }
   }
   if (pending.branch !== null && pending.parent_step_id === null) return null
@@ -586,6 +611,9 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
         continue
       }
 
+      if (args.context.delayed && SEND_STEPS.has(step.step_type)) {
+        await assertWithinHours(db, args.automation.account_id)
+      }
       const detail = await runStep(step, args)
       if (waitsForReply(step)) {
         await parkForReply(step, args)
@@ -604,7 +632,29 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
         detail,
       })
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
+      let msg = err instanceof Error ? err.message : String(err)
+      const skip = (detail: string) =>
+        results.push({
+          step_id: step.id,
+          step_type: step.step_type,
+          status: 'skipped',
+          detail,
+        })
+      if (err instanceof OptedOutError) {
+        // Not a failure. The steps that send nothing still run, unless this
+        // one was a question: its answer will never come.
+        skip(msg)
+        if (waitsForReply(step)) return suspend(args, results, msg)
+        continue
+      }
+      if (err instanceof NotYetError) {
+        const holdErr = await parkForWait(step, args, err.until, true)
+        if (!holdErr) {
+          skip(`${msg}; next try ${err.until.toISOString()}`)
+          return suspend(args, results, null)
+        }
+        msg = tErr('scheduleWaitFailed', { message: holdErr.message })
+      }
       results.push({
         step_id: step.id,
         step_type: step.step_type,
@@ -685,10 +735,19 @@ async function runResumed(args: ExecuteArgs): Promise<void> {
 
 const UNIQUE_VIOLATION = '23505'
 
+const SEND_STEPS: ReadonlySet<string> = new Set([
+  'send_message',
+  'send_buttons',
+  'send_list',
+  'send_template',
+])
+
+/** `repeat`: go on at this step, which could not run yet, not after it. */
 async function parkForWait(
   step: AutomationStep,
   args: ExecuteArgs,
   runAt: Date,
+  repeat = false,
 ): Promise<{ message: string } | null> {
   const db = supabaseAdmin()
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -717,8 +776,9 @@ async function parkForWait(
       log_id: args.logId,
       parent_step_id: args.parentStepId,
       branch: args.branch,
-      next_step_position: step.position + 1,
+      next_step_position: repeat ? step.position : step.position + 1,
       parked_step_id: step.id,
+      repeat_step: repeat,
       context: args.context,
       run_at: runAt.toISOString(),
       status: 'pending',

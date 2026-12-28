@@ -67,6 +67,8 @@ export class FakeLeadDb {
       ai_lead_states: [],
       ai_turn_jobs: [],
       ai_knowledge_documents: [],
+      message_templates: [],
+      broadcast_recipients: [],
     };
   }
 
@@ -123,7 +125,14 @@ export class FakeLeadDb {
       }
     }
     if (table === 'notifications') {
-      const types = ['conversation_assigned', 'lead_received', 'lead_qualified', 'lead_needs_human'];
+      const types = [
+        'conversation_assigned',
+        'lead_received',
+        'lead_qualified',
+        'lead_needs_human',
+        'opted_out_wrote_again',
+        'daily_limit_reached',
+      ];
       if (!types.includes(String(row.type))) {
         return { code: '23514', message: 'notification type not allowed' };
       }
@@ -133,6 +142,11 @@ export class FakeLeadDb {
     }
     return null;
   }
+}
+
+/** A column, or one of an embedded row: `broadcasts.account_id`. */
+function cell(row: Row, column: string): unknown {
+  return column.split('.').reduce<unknown>((value, key) => (value as Row | null)?.[key], row) ?? null;
 }
 
 function matchesIlike(value: unknown, pattern: string): boolean {
@@ -172,15 +186,43 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
     return this;
   }
   eq(column: string, value: unknown) {
-    this.filters.push((r) => r[column] === value);
+    this.filters.push((r) => cell(r, column) === value);
+    return this;
+  }
+  neq(column: string, value: unknown) {
+    this.filters.push((r) => cell(r, column) !== null && cell(r, column) !== value);
     return this;
   }
   is(column: string, value: null) {
-    this.filters.push((r) => (r[column] ?? null) === value);
+    this.filters.push((r) => cell(r, column) === value);
+    return this;
+  }
+  not(column: string, _operator: 'is', value: null) {
+    this.filters.push((r) => cell(r, column) !== value);
+    return this;
+  }
+  /** `column.is.null`, `column.eq.value` and `column.neq.value`, comma separated. */
+  or(conditions: string) {
+    const tests = conditions.split(',').map((condition) => {
+      const [column, operator, ...rest] = condition.split('.');
+      const value = rest.join('.');
+      return (r: Row) => {
+        const actual = cell(r, column);
+        if (operator === 'is') return actual === null;
+        if (operator === 'eq') return actual === value;
+        if (operator === 'neq') return actual !== null && actual !== value;
+        throw new Error(`unexpected operator ${operator}`);
+      };
+    });
+    this.filters.push((r) => tests.some((test) => test(r)));
     return this;
   }
   gte(column: string, value: string) {
     this.filters.push((r) => String(r[column]) >= value);
+    return this;
+  }
+  lt(column: string, value: string) {
+    this.filters.push((r) => cell(r, column) !== null && String(cell(r, column)) < value);
     return this;
   }
   in(column: string, values: unknown[]) {

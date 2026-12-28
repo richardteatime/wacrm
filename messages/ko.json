@@ -2477,7 +2477,10 @@
     "emptyDesc": "누군가 대화를 배정하거나 새 리드가 도착하면 여기에 알림이 표시됩니다.",
     "unread": "읽지 않음",
     "leadQualifiedTitle": "적합한 리드: 이제 담당자 차례입니다",
-    "leadNeedsHumanTitle": "담당자가 필요한 리드가 있습니다"
+    "leadNeedsHumanTitle": "담당자가 필요한 리드가 있습니다",
+    "wroteAgainTitle": "수신 거부 후 다시 메시지를 보냈습니다: 봇은 답변하지 않습니다",
+    "dailyLimitTitle": "자동 메시지 일일 한도에 도달했습니다",
+    "dailyLimitBody": "남은 메시지는 내일 전송됩니다. 한도는 설정에서 변경할 수 있습니다."
   },
   "Agents": {
     "title": "AI 에이전트",
@@ -2755,7 +2758,10 @@
       "notConfigured": "이 계정에 WhatsApp이 설정되어 있지 않습니다",
       "dbInsertFailed": "Meta로 전송되었지만 DB 저장에 실패했습니다: {message}",
       "conversationLookupFailed": "대화 조회에 실패했습니다: {message}",
-      "conversationNotFound": "이 계정에서 대화를 찾을 수 없습니다"
+      "conversationNotFound": "이 계정에서 대화를 찾을 수 없습니다",
+      "optedOut": "전송되지 않음: 이 연락처가 메시지 수신을 거부했습니다",
+      "dailyLimit": "전송되지 않음: 오늘의 자동 메시지 한도에 도달했습니다",
+      "outsideHours": "발송 시간까지 대기 중"
     },
     "engine": {
       "needsContact": "{step}에는 연락처가 필요합니다",
@@ -3217,6 +3223,10 @@
     "leadQualifiedTitle": "적합한 리드",
     "leadQualifiedBody": "wacrm을 열어 대화를 이어가세요.",
     "leadNeedsHumanTitle": "담당자가 필요한 리드",
-    "leadNeedsHumanBody": "wacrm을 열어 답변하세요."
+    "leadNeedsHumanBody": "wacrm을 열어 답변하세요.",
+    "wroteAgainTitle": "수신 거부 후 다시 메시지를 보냈습니다",
+    "wroteAgainBody": "자동 응답은 꺼진 상태입니다. wacrm을 열어 답변하세요.",
+    "dailyLimitTitle": "일일 한도 도달",
+    "dailyLimitBody": "자동 템플릿은 내일 다시 전송됩니다."
   }
 }
