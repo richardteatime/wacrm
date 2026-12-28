@@ -398,15 +398,15 @@
       "expired": "Tempo scaduto",
       "xhRemaining": "Ancora {hours} h",
       "xmRemaining": "Ancora {minutes} min",
-      "noCustomerMessages": "Il cliente non ha ancora scritto"
+      "noCustomerMessages": "Non ha ancora scritto"
     },
     "composer": {
       "draftHint": "Tocca ✨ per preparare una risposta con l’AI. Potrai modificarla prima di inviarla.",
-      "sessionExpiredHint": "Sono passate 24 ore. Per riscrivere serve un modello.",
+      "sessionExpiredHint": "Il cliente non ha scritto nelle ultime 24 ore: serve un modello.",
       "templates": "Modelli",
       "readOnlyPlaceholder": "Sola lettura: chi è osservatore può leggere ma non rispondere",
-      "sessionExpiredPlaceholder": "24 ore passate: usa un modello",
-      "typeMessagePlaceholder": "Scrivi… (Maiusc+Invio: a capo)",
+      "sessionExpiredPlaceholder": "Serve un modello",
+      "typeMessagePlaceholder": "Scrivi un messaggio",
       "readOnlyTitle": "Sola lettura: con il tuo ruolo non puoi inviare messaggi",
       "recording": "Registrazione… {current} / {max}",
       "cancel": "Annulla",
