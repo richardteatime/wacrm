@@ -1,9 +1,14 @@
 import type { Metadata, Viewport } from "next";
-import { NextIntlClientProvider } from 'next-intl';
-import { getLocale, getMessages, getTranslations } from 'next-intl/server';
+import {
+  getLocale,
+  getMessages,
+  getTimeZone,
+  getTranslations,
+} from 'next-intl/server';
 import { Inter } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
+import { IntlProvider } from "@/i18n/intl-provider";
 import { ThemeProvider } from "@/hooks/use-theme";
 import { ThemedToaster } from "@/components/themed-toaster";
 import { ServiceWorkerRegister } from "@/components/pwa/service-worker-register";
@@ -102,6 +107,7 @@ export default async function RootLayout({
 }>) {
   const locale = await getLocale();
   const messages = await getMessages();
+  const timeZone = await getTimeZone();
 
   return (
     <html
@@ -126,13 +132,13 @@ export default async function RootLayout({
         />
       </head>
       <body className="min-h-full bg-background text-foreground font-sans">
-        <NextIntlClientProvider messages={messages} locale={locale}>
+        <IntlProvider messages={messages} locale={locale} timeZone={timeZone}>
           <ThemeProvider>
             {children}
             <ThemedToaster />
             <ServiceWorkerRegister />
           </ThemeProvider>
-        </NextIntlClientProvider>
+        </IntlProvider>
       </body>
     </html>
   );
