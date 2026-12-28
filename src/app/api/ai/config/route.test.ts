@@ -222,6 +222,16 @@ describe('POST /api/ai/config voice notes', () => {
     ])
   })
 
+  it('tries again when the key that transcribes changes or goes away', async () => {
+    Object.assign(h.stored!, { transcription_model: 'whisper', embeddings_api_key: 'enc-openai' })
+    await post({ ...compatible, embeddings_api_key: 'new-openai' })
+    expect(h.transcribe.mock.lastCall![0]).toMatchObject({ embeddingsApiKey: 'new-openai' })
+    // Without it the provider itself has to.
+    await post({ ...compatible, embeddings_api_key: null })
+    expect(h.transcribe.mock.lastCall![0]).toMatchObject({ embeddingsApiKey: null })
+    expect(h.transcribe).toHaveBeenCalledTimes(2)
+  })
+
   it('leaves a model that works alone', async () => {
     h.stored!.transcription_model = 'whisper'
     await post({ ...compatible, transcription_model: 'whisper' })

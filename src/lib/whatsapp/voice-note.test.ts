@@ -62,6 +62,11 @@ afterEach(() => vi.useRealTimers());
 describe('transcribeVoiceNote', () => {
   it('writes what they said on the message and in the chat list', async () => {
     await expect(listen()).resolves.toBe('Vorrei un sito.');
+    expect(h.downloadMedia).toHaveBeenCalledWith({
+      downloadUrl: 'https://m',
+      accessToken: 'token',
+      maxBytes: 25, // as much as the service takes
+    });
     expect(h.transcribe).toHaveBeenCalledWith(config, {
       data: Buffer.from('ogg'),
       mimeType: 'audio/ogg',
@@ -172,6 +177,12 @@ describe('recoverVoiceNotes', () => {
     expect(h.dispatchInboundToAiReply).toHaveBeenCalledTimes(1);
   });
 
+  it('answers it once when two runs find it together', async () => {
+    const runs = await Promise.all([recover(), recover()]);
+    expect(runs.sort()).toEqual([0, 1]);
+    expect(h.dispatchInboundToAiReply).toHaveBeenCalledTimes(1);
+  });
+
   it.each<[string, () => void]>([
     ['transcribed', () => (message('voice').content_text = 'Ciao')],
     ['tried in vain', () => (message('voice').content_text = '')],
@@ -181,6 +192,10 @@ describe('recoverVoiceNotes', () => {
     [
       'never to be transcribed',
       () => (db.tables.ai_configs[0].transcription_model = null),
+    ],
+    [
+      'of an account that turned its AI off',
+      () => (db.tables.ai_configs[0].is_active = false),
     ],
     [
       'of an account that does not transcribe',
