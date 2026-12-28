@@ -35,6 +35,11 @@ const CONTACT_PANEL_STORAGE_KEY = "wacrm:inbox:contact-panel-open";
 // the wrapper's breakpoint so the two can't quietly drift apart.
 const CONTACT_PANEL_MEDIA_QUERY = "(min-width: 64rem)";
 
+// The width (Tailwind's `xl`) at which the list, the thread and the contact
+// panel fit side by side. Below it the thread would be left with as little as
+// 184px, so the panel takes the list's place instead of a third column.
+const THREE_COLUMNS_MEDIA_QUERY = "(min-width: 80rem)";
+
 // `useSearchParams` (the `?c=<id>` deep link below) requires a Suspense
 // boundary or the production build bails to CSR and errors out. Thin
 // wrapper supplies it; the inner component holds all the inbox state.
@@ -100,16 +105,36 @@ function InboxPageInner() {
    * reconciles after mount, for the same hydration reason as the flag above.
    */
   const [panelFits, setPanelFits] = useState(true);
+  const [threeColumnsFit, setThreeColumnsFit] = useState(true);
   useEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia) return;
-    const mq = window.matchMedia(CONTACT_PANEL_MEDIA_QUERY);
-    const apply = () => setPanelFits(mq.matches);
+    const panel = window.matchMedia(CONTACT_PANEL_MEDIA_QUERY);
+    const columns = window.matchMedia(THREE_COLUMNS_MEDIA_QUERY);
+    const apply = () => {
+      setPanelFits(panel.matches);
+      setThreeColumnsFit(columns.matches);
+    };
     apply();
-    mq.addEventListener?.("change", apply);
-    return () => mq.removeEventListener?.("change", apply);
+    panel.addEventListener?.("change", apply);
+    columns.addEventListener?.("change", apply);
+    return () => {
+      panel.removeEventListener?.("change", apply);
+      columns.removeEventListener?.("change", apply);
+    };
   }, []);
 
+  /**
+   * Between `lg` and `xl` the panel opens only when asked for, in the list's
+   * place. Not remembered: the stored choice above is for windows with room
+   * for all three columns.
+   */
+  const [panelReplacesList, setPanelReplacesList] = useState(false);
+
   const handleToggleContactPanel = useCallback(() => {
+    if (!threeColumnsFit) {
+      setPanelReplacesList((prev) => !prev);
+      return;
+    }
     setContactPanelOpen((prev) => {
       const next = !prev;
       try {
@@ -119,7 +144,7 @@ function InboxPageInner() {
       }
       return next;
     });
-  }, []);
+  }, [threeColumnsFit]);
 
   // Fire the deep-link auto-select exactly once per URL — subsequent
   // list refreshes (realtime, manual refetch) must not snap the user
@@ -650,6 +675,8 @@ function InboxPageInner() {
   // it back to the list. On lg+ both panes render side-by-side as
   // before, unchanged.
   const hasActiveConv = !!activeConversation;
+  const listGivesWay = !threeColumnsFit && panelReplacesList && hasActiveConv;
+  const panelOpen = threeColumnsFit ? contactPanelOpen : listGivesWay;
 
   return (
     <div className="-m-4 flex h-[calc(100vh-3.5rem)] flex-col overflow-hidden sm:-m-6">
@@ -667,11 +694,16 @@ function InboxPageInner() {
       <div className="flex flex-1 overflow-hidden">
         {/* Left panel: Conversation list.
             Hidden on mobile when a conversation is selected so the
-            thread can occupy the full width. Always visible on lg+. */}
+            thread can occupy the full width. Always visible on lg+,
+            except while the contact panel has its place (below xl). */}
         <div
           className={cn(
             "flex h-full min-w-0 flex-1 lg:flex-none",
-            hasActiveConv ? "hidden lg:flex" : "flex",
+            !hasActiveConv
+              ? "flex"
+              : listGivesWay
+                ? "hidden"
+                : "hidden lg:flex",
           )}
         >
           <ConversationList
@@ -715,7 +747,7 @@ function InboxPageInner() {
             onBack={handleCloseConversation}
             resyncToken={resyncToken}
             onRefresh={handleManualRefresh}
-            contactPanelOpen={contactPanelOpen}
+            contactPanelOpen={panelOpen}
             onToggleContactPanel={handleToggleContactPanel}
           />
         </div>
@@ -724,7 +756,7 @@ function InboxPageInner() {
             agent hasn't collapsed it via the thread-header toggle (#258).
             Below `lg` it isn't rendered at all (`panelFits`), so the
             toggle — which is itself desktop-only — never affects it. */}
-        {contactPanelOpen && panelFits && (
+        {panelOpen && panelFits && (
           <div className="hidden lg:block">
             <ContactSidebar
               contact={activeContact}
