@@ -93,7 +93,8 @@ duplicate and no outbound message or automation run was created.
 - Clone `vendiora_qualifica` from the flow gallery, replace
   `{{booking_link}}`, and activate the flow.
 - STOP ends timed follow-ups by itself. In an automation with wait steps,
-  guard the ones after a wait with a condition on the `lead:booked` tag;
+  guard the ones after a wait with a condition on the tag of a booked call
+  (`lead:booked`, or `Chiamata fissata` when the app runs in Italian);
   the follow-ups of the AI agent already stop on a booked call and on a
   closed deal.
 - Test with synthetic leads and mocked or test-number Meta sends first.

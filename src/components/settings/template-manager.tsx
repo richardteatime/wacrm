@@ -87,7 +87,7 @@ interface TemplateFormData {
 // Meta's code for the language the app is written in: a new template is most
 // likely in that one, and Meta turns down a text that is in another language.
 const DEFAULT_LANGUAGE =
-  { es: 'es', pt: 'pt_BR', ko: 'ko' }[
+  { it: 'it', es: 'es', pt: 'pt_BR', ko: 'ko' }[
     process.env.NEXT_PUBLIC_APP_LOCALE ?? ''
   ] ?? 'en_US';
 
