@@ -4,10 +4,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Loader2, Sparkles, CheckCircle2, Trash2, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
+import { createClient } from '@/lib/supabase/client';
 import { canEditSettings } from '@/lib/auth/roles';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import {
@@ -38,6 +40,12 @@ const MASKED_KEY = '••••••••••••••••';
 // Radix Select can't use an empty-string item value, so the "leave
 // unassigned" choice gets a sentinel that maps to null in the payload.
 const HANDOFF_QUEUE = '__queue__';
+const NO_STAGE = '__none__';
+
+type ReplyMode = 'answer' | 'qualify';
+
+/** A conversation takes more messages than an answer. */
+const QUALIFY_MAX_REPLIES = 12;
 
 const PROVIDER_LABEL: Record<Exclude<AiProvider, 'openai_compatible'>, string> = {
   openai: 'OpenAI',
@@ -75,9 +83,15 @@ export function AiConfig() {
   const [isActive, setIsActive] = useState(false);
   const [autoReplyEnabled, setAutoReplyEnabled] = useState(false);
   const [maxPerConversation, setMaxPerConversation] = useState(3);
+  const maxByModeRef = useRef<Partial<Record<ReplyMode, number>>>({});
   // Empty string = leave unassigned (shared queue).
   const [handoffAgentId, setHandoffAgentId] = useState('');
   const [members, setMembers] = useState<AccountMember[]>([]);
+  const [replyMode, setReplyMode] = useState<ReplyMode>('answer');
+  const [criteria, setCriteria] = useState('');
+  // Empty string = don't create deals.
+  const [qualifiedStageId, setQualifiedStageId] = useState('');
+  const [stages, setStages] = useState<{ id: string; label: string }[]>([]);
 
   // Guard keyed on the account (not a bare boolean) so an in-place
   // account switch — ownership transfer, multi-account membership —
@@ -103,7 +117,11 @@ export function AiConfig() {
         setIsActive(data.is_active);
         setAutoReplyEnabled(data.auto_reply_enabled);
         setMaxPerConversation(data.auto_reply_max_per_conversation ?? 3);
+        maxByModeRef.current = {};
         setHandoffAgentId(data.handoff_agent_id ?? '');
+        setReplyMode(data.auto_reply_mode ?? 'answer');
+        setCriteria(data.qualify_criteria ?? '');
+        setQualifiedStageId(data.qualified_stage_id ?? '');
         setHasStoredKey(Boolean(data.has_key));
         setApiKey(data.has_key ? MASKED_KEY : '');
         setKeyEdited(false);
@@ -126,7 +144,22 @@ export function AiConfig() {
     // older deployment without the endpoint the picker just shows the
     // queue option.
     void fetchAccountMembers().then(setMembers);
+    void fetchStages(accountId).then(setStages);
   }, [accountId, fetchConfig]);
+
+  // Qualifying takes more messages than answering, so each mode keeps its
+  // own cap while the form is open.
+  const handleModeChange = (next: ReplyMode) => {
+    if (next === replyMode) return;
+    maxByModeRef.current[replyMode] = maxPerConversation;
+    setReplyMode(next);
+    setMaxPerConversation(
+      maxByModeRef.current[next] ??
+        (next === 'qualify'
+          ? Math.max(maxPerConversation, QUALIFY_MAX_REPLIES)
+          : maxPerConversation),
+    );
+  };
 
   // Swap the model default when the provider changes, unless the user
   // typed a custom model.
@@ -157,6 +190,9 @@ export function AiConfig() {
     auto_reply_enabled: autoReplyEnabled,
     auto_reply_max_per_conversation: maxPerConversation,
     handoff_agent_id: handoffAgentId || null,
+    auto_reply_mode: replyMode,
+    qualify_criteria: criteria.trim() || null,
+    qualified_stage_id: qualifiedStageId || null,
   });
 
   const handleTest = async () => {
@@ -193,6 +229,10 @@ export function AiConfig() {
     }
     if (!configured && !keyEdited) {
       toast.error(t('missingApiKey'));
+      return;
+    }
+    if (replyMode === 'qualify' && !systemPrompt.trim()) {
+      toast.error(t('missingBusinessContext'));
       return;
     }
     setSaving(true);
@@ -236,6 +276,9 @@ export function AiConfig() {
         setAutoReplyEnabled(false);
         setSystemPrompt('');
         setHandoffAgentId('');
+        setReplyMode('answer');
+        setCriteria('');
+        setQualifiedStageId('');
       } else {
         const data = await res.json();
         toast.error(data.error ?? t('removeFailed'));
@@ -468,11 +511,76 @@ export function AiConfig() {
               />
             </div>
 
+            <div className="space-y-2">
+              <Label id="ai-mode">{t('replyMode')}</Label>
+              <RadioGroup
+                aria-labelledby="ai-mode"
+                value={replyMode}
+                onValueChange={(v) => handleModeChange(v as ReplyMode)}
+                disabled={disabled || !autoReplyEnabled}
+                className="sm:grid-cols-2"
+              >
+                <ModeOption value="answer" title={t('modeAnswer')}>
+                  {t('modeAnswerDesc')}
+                </ModeOption>
+                <ModeOption value="qualify" title={t('modeQualify')}>
+                  {t('modeQualifyDesc')}
+                </ModeOption>
+              </RadioGroup>
+            </div>
+
+            {replyMode === 'qualify' && (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="ai-criteria">{t('qualifyCriteria')}</Label>
+                  <Textarea
+                    id="ai-criteria"
+                    value={criteria}
+                    onChange={(e) => setCriteria(e.target.value)}
+                    placeholder={t('qualifyCriteriaPlaceholder')}
+                    rows={3}
+                    disabled={disabled || !autoReplyEnabled}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="ai-stage">{t('qualifiedStage')}</Label>
+                  <p className="text-xs text-muted-foreground">
+                    {t('qualifiedStageDesc')}
+                  </p>
+                  <Select
+                    value={qualifiedStageId || NO_STAGE}
+                    onValueChange={(v) =>
+                      setQualifiedStageId(!v || v === NO_STAGE ? '' : v)
+                    }
+                    disabled={disabled || !autoReplyEnabled}
+                  >
+                    <SelectTrigger id="ai-stage">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NO_STAGE}>
+                        {t('qualifiedStageNone')}
+                      </SelectItem>
+                      {stages.map((stage) => (
+                        <SelectItem key={stage.id} value={stage.id}>
+                          {stage.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </>
+            )}
+
             <div className="flex items-center justify-between gap-4">
               <div>
                 <Label htmlFor="ai-max">{t('maxAutoReplies')}</Label>
                 <p className="text-xs text-muted-foreground">
-                  {t('maxAutoRepliesDesc')}
+                  {t(
+                    replyMode === 'qualify'
+                      ? 'maxAutoRepliesQualifyDesc'
+                      : 'maxAutoRepliesDesc',
+                  )}
                 </p>
               </div>
               <Input
@@ -557,5 +665,44 @@ export function AiConfig() {
         </div>
       </div>
     </div>
+  );
+}
+
+function ModeOption({
+  value,
+  title,
+  children,
+}: {
+  value: ReplyMode;
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <label className="flex cursor-pointer gap-3 rounded-md border border-border p-3 transition-colors has-data-checked:border-primary has-data-checked:bg-primary/5 has-data-disabled:cursor-not-allowed has-data-disabled:opacity-60">
+      <RadioGroupItem value={value} className="mt-0.5" />
+      <span>
+        <span className="block text-sm font-medium text-foreground">{title}</span>
+        <span className="block text-xs text-muted-foreground">{children}</span>
+      </span>
+    </label>
+  );
+}
+
+/** Every pipeline stage of the account, in pipeline order. Best effort. */
+async function fetchStages(
+  accountId: string,
+): Promise<{ id: string; label: string }[]> {
+  const { data } = await createClient()
+    .from('pipelines')
+    .select('name, pipeline_stages(id, name, position)')
+    .eq('account_id', accountId)
+    .order('name');
+  return (data ?? []).flatMap((pipeline) =>
+    [...pipeline.pipeline_stages]
+      .sort((a, b) => a.position - b.position)
+      .map((stage) => ({
+        id: stage.id as string,
+        label: `${pipeline.name} · ${stage.name}`,
+      })),
   );
 }

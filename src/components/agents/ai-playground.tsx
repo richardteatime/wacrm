@@ -5,14 +5,26 @@ import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { Bot, RotateCcw, Send, Loader2, UserCircle2, ArrowRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import type { LeadOutcome } from '@/lib/ai/lead-agent/decision';
 
 interface Turn {
   role: 'user' | 'assistant';
   content: string;
   /** assistant-only: the agent signalled a human handoff on this turn. */
   handoff?: boolean;
+  /** assistant-only, `qualify` mode: what the agent made of the lead. */
+  lead?: { outcome: LeadOutcome; reason: string; summary: string };
 }
+
+const OUTCOME_KEY: Record<LeadOutcome, string> = {
+  continue: 'outcomeContinue',
+  qualified: 'outcomeQualified',
+  not_qualified: 'outcomeNotQualified',
+  needs_human: 'outcomeNeedsHuman',
+  opted_out: 'outcomeOptedOut',
+};
 
 export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
   const t = useTranslations('Agents.playground');
@@ -63,6 +75,7 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
               ? data.reply
               : '',
           handoff: Boolean(data.handoff),
+          lead: data.lead,
         },
       ]);
     } catch {
@@ -80,6 +93,8 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
       void send();
     }
   };
+
+  const verdict = turns[turns.length - 1]?.lead;
 
   return (
     <div className="flex h-[60vh] min-h-[420px] flex-col rounded-xl border border-border bg-card">
@@ -162,6 +177,24 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
             )}
           </div>
         ))}
+
+        {verdict && (
+          <section
+            aria-label={t('verdict')}
+            className="ml-7 max-w-[80%] space-y-1.5 border-l-2 border-border pl-3 text-xs text-muted-foreground"
+          >
+            <p className="flex flex-wrap items-center gap-2">
+              {t('verdict')}
+              <Badge variant={verdict.outcome === 'qualified' ? 'default' : 'secondary'}>
+                {t(OUTCOME_KEY[verdict.outcome])}
+              </Badge>
+              {verdict.reason}
+            </p>
+            {verdict.summary && (
+              <p className="whitespace-pre-line text-foreground">{verdict.summary}</p>
+            )}
+          </section>
+        )}
 
         {sending && (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">

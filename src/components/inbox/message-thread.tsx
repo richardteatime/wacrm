@@ -573,6 +573,21 @@ export function MessageThread({
     el.scrollTop = el.scrollHeight;
   }, [messages]);
 
+  // Keep the last message in view when the area gets shorter: the AI
+  // banner loads after the messages, and carries the whole summary.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!conversationId || !el) return;
+    let height = el.clientHeight;
+    const observer = new ResizeObserver(() => {
+      const wasAtBottom = el.scrollHeight - el.scrollTop - height < 40;
+      height = el.clientHeight;
+      if (wasAtBottom) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [conversationId]);
+
   const handleSend = useCallback(
     async (text: string, replyToId?: string) => {
       if (!conversation) return;
