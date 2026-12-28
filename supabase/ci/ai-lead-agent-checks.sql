@@ -1,4 +1,4 @@
--- Behaviour of the lead agent (migrations 078 and 079), run by
+-- Behaviour of the lead agent (migrations 078, 079 and 083), run by
 -- `.github/workflows/migrations.yml` against the freshly migrated
 -- database. Everything happens in one transaction and is rolled back, so
 -- now() stands still: due times are moved by hand.
@@ -30,6 +30,44 @@ BEGIN
   INSERT INTO messages (conversation_id, sender_type, content_text)
   SELECT ('d0000000-0000-4000-8000-00000000000' || n)::uuid, 'customer', 'hello'
   FROM generate_series(1, 5) n;
+END;
+$$;
+
+-- Voice notes sent together are read in the order they came in, also when the
+-- last one is the first to be transcribed.
+DO $$
+DECLARE
+  v_conv UUID := 'd0000000-0000-4000-8000-000000000006';
+  v_said TEXT;
+BEGIN
+  INSERT INTO contacts (id, user_id, account_id, phone)
+  VALUES ('c0000000-0000-4000-8000-000000000006', 'a0000000-0000-4000-8000-000000000001',
+          current_setting('ci.account_a')::uuid, '15550000006');
+  INSERT INTO conversations (id, user_id, account_id, contact_id)
+  VALUES (v_conv, 'a0000000-0000-4000-8000-000000000001', current_setting('ci.account_a')::uuid,
+          'c0000000-0000-4000-8000-000000000006');
+  FOR n IN 1..3 LOOP
+    INSERT INTO messages (conversation_id, sender_type, content_type, message_id, created_at)
+    VALUES (v_conv, 'customer', 'audio', 'together-' || n, '2026-01-05 10:00:05+00');
+  END LOOP;
+  INSERT INTO messages (conversation_id, sender_type, content_type, message_id, created_at)
+  VALUES (v_conv, 'customer', 'audio', 'together-4', '2026-01-05 10:00:06+00');
+  FOR n IN REVERSE 4..1 LOOP
+    UPDATE messages SET content_text = n::text
+    WHERE conversation_id = v_conv AND message_id = 'together-' || n;
+  END LOOP;
+
+  SELECT string_agg(content_text, ' ' ORDER BY created_at) INTO v_said
+  FROM messages WHERE conversation_id = v_conv;
+  IF v_said <> '1 2 3 4' THEN
+    RAISE EXCEPTION 'voice notes sent together are out of order: %', v_said;
+  END IF;
+  IF (SELECT count(DISTINCT created_at) FROM messages WHERE conversation_id = v_conv) <> 4 THEN
+    RAISE EXCEPTION 'two messages have the same time';
+  END IF;
+  IF (SELECT max(created_at) FROM messages WHERE conversation_id = v_conv) <> '2026-01-05 10:00:06+00' THEN
+    RAISE EXCEPTION 'a message of the next second was moved';
+  END IF;
 END;
 $$;
 

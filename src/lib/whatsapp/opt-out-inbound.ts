@@ -8,6 +8,7 @@ import {
   isMarketing,
   isSilenced,
   liftOptOut,
+  mayBeAnswered,
   optOutRequest,
   recordOptOut,
   type OptOut,
@@ -25,7 +26,7 @@ export interface InboundMessage {
   text: string | null;
   /** A tap says what the business wrote on the button. */
   isTap: boolean;
-  /** Meta's timestamp, ISO. */
+  /** The time of the message in the chat, ISO. */
   receivedAt: string;
 }
 
@@ -45,7 +46,7 @@ export async function applyInboundOptOut(
   }
   if (!isSilenced(contact)) return false;
   const since = contact.opted_out_at as string;
-  if (Date.parse(receivedAt) > Date.parse(since)) {
+  if (mayBeAnswered(contact, receivedAt)) {
     await notifyWroteAgain(db, {
       accountId,
       conversationId,

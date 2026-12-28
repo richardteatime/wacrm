@@ -43,15 +43,20 @@ export function refusesTemplate(
   return isSilenced(contact) || isMarketing(category);
 }
 
-/** Someone who writes again can be answered: by a person, not by a bot. */
+/**
+ * Someone who writes again can be answered: by a person, not by a bot.
+ * WhatsApp counts in whole seconds, and messages of the same one can reach
+ * us in any order. There, the STOP is the last word.
+ */
 export function mayBeAnswered(
   contact: OptOut | null | undefined,
   lastInboundAt: string | null | undefined
 ): boolean {
   if (!isSilenced(contact)) return true;
+  const second = (at: string) => Math.floor(Date.parse(at) / 1000);
   return (
     Boolean(lastInboundAt) &&
-    Date.parse(lastInboundAt!) > Date.parse(contact!.opted_out_at!)
+    second(lastInboundAt!) > second(contact!.opted_out_at!)
   );
 }
 

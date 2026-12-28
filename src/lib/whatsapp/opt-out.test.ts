@@ -236,6 +236,12 @@ describe('what a mark allows', () => {
     expect(mayBeAnswered(stop, '2026-12-28T10:00:00+00:00')).toBe(false);
     expect(mayBeAnswered(stop, '2026-12-28T10:00:01+00:00')).toBe(true);
   });
+
+  it('gives the STOP the last word within its second', () => {
+    expect(mayBeAnswered(stop, '2026-12-28T10:00:00.002+00:00')).toBe(false);
+    const later = { ...stop, opted_out_at: '2026-12-28T10:00:00.900+00:00' };
+    expect(mayBeAnswered(later, '2026-12-28T10:00:01+00:00')).toBe(true);
+  });
 });
 
 describe('the mark', () => {

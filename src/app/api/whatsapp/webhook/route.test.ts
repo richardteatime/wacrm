@@ -13,8 +13,9 @@ const h = vi.hoisted(() => ({
   transcribeVoiceNote: vi.fn(),
   state: {
     // Result the message upsert's .select() resolves to. A genuine insert
-    // returns the row; a replayed delivery conflicts and returns [].
-    messageUpsertResult: [{ id: 'msg-1' }] as { id: string }[],
+    // returns the row, with the time the database gave it; a replayed
+    // delivery conflicts and returns [].
+    messageUpsertResult: [] as { id: string; created_at: string }[],
     firstInboundUnclaimed: true,
     firstInboundClaims: 0,
     /** Conversations asked to re-open, if closed at that moment (#409). */
@@ -228,7 +229,7 @@ vi.mock('@supabase/supabase-js', () => ({
                 }),
               }),
             }),
-            // Idempotent insert: upsert(...).select('id')
+            // Idempotent insert: upsert(...).select('id, created_at')
             upsert: (row: Record<string, unknown>, options: unknown) => {
               h.state.upsertCalls.push({ row, options })
               return {
@@ -391,9 +392,12 @@ async function runChange(field: string, value: Record<string, unknown>) {
 const runStatusWebhook = (status: Record<string, unknown>) =>
   runChange('messages', { statuses: [status] })
 
+/** Not the second WhatsApp gave: something of that second was there before. */
+const STORED_AT = '2023-11-14T22:13:20.301+00:00'
+
 beforeEach(() => {
   vi.clearAllMocks()
-  h.state.messageUpsertResult = [{ id: 'msg-1' }]
+  h.state.messageUpsertResult = [{ id: 'msg-1', created_at: STORED_AT }]
   h.state.firstInboundUnclaimed = true
   h.state.firstInboundClaims = 0
   h.state.reopenRequests = 0
@@ -1486,8 +1490,6 @@ describe('inbound webhook: first_inbound_message fires once', () => {
 })
 
 describe('inbound webhook: a contact who asks us to stop', () => {
-  const RECEIVED_AT = new Date(1700000000 * 1000).toISOString()
-
   it('is looked for in every message, with what tells an order from a tap', async () => {
     await runWebhook()
     expect(h.applyInboundOptOut).toHaveBeenLastCalledWith(expect.anything(), {
@@ -1497,7 +1499,7 @@ describe('inbound webhook: a contact who asks us to stop', () => {
       contact: expect.objectContaining({ id: 'contact-1' }),
       text: 'hello',
       isTap: false,
-      receivedAt: RECEIVED_AT,
+      receivedAt: STORED_AT,
     })
 
     await runWebhook({

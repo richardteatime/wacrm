@@ -782,7 +782,7 @@ async function processMessage(
         ? 'interactive' // template quick-reply tap (issue #478)
         : 'text'        // reaction, unknown → text fallback
 
-  const receivedAt = new Date(parseInt(message.timestamp) * 1000).toISOString()
+  const sentAt = new Date(parseInt(message.timestamp) * 1000).toISOString()
 
   // Idempotent insert. Meta retries webhook deliveries (a slow ack, a
   // transient 5xx), and each retry replays the exact same message.id. The
@@ -808,7 +808,7 @@ async function processMessage(
         media_type: mediaType,
         message_id: message.id,
         status: 'delivered',
-        created_at: receivedAt,
+        created_at: sentAt,
         reply_to_message_id: replyToInternalId,
         // Only populated for content_type='interactive'. Migration 010 added
         // the column; null for every other content_type so existing inserts
@@ -825,7 +825,7 @@ async function processMessage(
       },
       { onConflict: 'conversation_id,message_id', ignoreDuplicates: true }
     )
-    .select('id')
+    .select('id, created_at')
 
   if (msgError) {
     console.error('Error inserting message:', msgError)
@@ -843,6 +843,10 @@ async function processMessage(
     )
     return
   }
+
+  // Not `sentAt`: the database puts messages of the same second in order
+  // (migration 083), and a STOP is compared with what came after it.
+  const receivedAt: string = insertedRows[0].created_at
 
   const isFirstInboundMessage = await claimFirstInboundMessage(
     supabaseAdmin(),
