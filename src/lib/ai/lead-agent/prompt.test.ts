@@ -84,6 +84,18 @@ describe('buildLeadSystemPrompt', () => {
     );
   });
 
+  it('ends with what was wrong with an answer already thrown away', () => {
+    const prompt = buildLeadSystemPrompt(INPUT);
+    const again = buildLeadSystemPrompt({
+      ...INPUT,
+      corrections: ["Manca l'email.", 'Non era utilizzabile.'],
+    });
+    expect(again.startsWith(prompt)).toBe(true);
+    expect(again.slice(prompt.length)).toMatch(
+      /CORREZIONE\n.+\n- Manca l'email\.\n- Non era utilizzabile\.$/
+    );
+  });
+
   it('keeps form data on one quoted line, where it cannot pass for instructions', () => {
     const prompt = buildLeadSystemPrompt({
       ...INPUT,

@@ -42,8 +42,8 @@ function rowText(row: TranscriptRow): string {
       row.media_type === 'image/webp'
         ? '[sticker]'
         : MEDIA_LABEL[row.content_type];
-    // Our own markers carry authority in the prompt: a lead cannot use them.
-    const safe = body.replace(/\[\s*(sistema|operatore umano)\s*\]/gi, '($1)');
+    // Only we may say that a person of the company wrote something.
+    const safe = body.replace(/\[\s*(operatore umano)\s*\]/gi, '($1)');
     return [label, safe].filter(Boolean).join(' ');
   }
   if (body) return body;
@@ -71,16 +71,17 @@ export function toTranscript(rows: TranscriptRow[]): ChatMessage[] {
 /**
  * Providers want a transcript that starts and ends on the user. Ours often
  * starts with the welcome template, and can end with an automatic message.
+ * What fills the gaps gives no orders: the model takes none from the chat.
  */
 export function framed(messages: ChatMessage[]): ChatMessage[] {
   const out = [...messages];
   if (out[0]?.role !== 'user') {
-    out.unshift({ role: 'user', content: '[SISTEMA] Inizio della chat.' });
+    out.unshift({ role: 'user', content: '(inizio della chat)' });
   }
   if (out[out.length - 1].role !== 'user') {
     out.push({
       role: 'user',
-      content: "[SISTEMA] Rispondi all'ultimo messaggio della persona.",
+      content: '(la persona aspetta una risposta al suo ultimo messaggio)',
     });
   }
   return out;

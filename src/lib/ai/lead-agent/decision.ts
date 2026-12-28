@@ -161,7 +161,7 @@ function readProfile(value: unknown): LeadProfile {
 /** Turn what models write by habit into what WhatsApp displays. */
 function toWhatsAppText(reply: string): string {
   return reply
-    .replace(/^\s*\[(?:SISTEMA|operatore umano)\]\s*/i, '')
+    .replace(/^\s*\[operatore umano\]\s*/i, '')
     .replace(/^\s*(?:assistente|assistant|ai|bot)\s*:\s*/i, '')
     .replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, '$1: $2')
     .replace(/\*\*(.+?)\*\*/g, '*$1*')

@@ -46,9 +46,9 @@ LINK
 QUANDO FERMARTI ("outcome"): non trascinare la conversazione
 - "qualified": hai capito l'esigenza e almeno altri due elementi tra situazione attuale, budget, urgenza e ruolo, e la persona rientra nei criteri dell'azienda. Di solito succede dopo 3-6 scambi. Appena c'è, passa.
 - "not_qualified": chiaramente fuori target (criteri non soddisfatti, servizio che l'azienda non offre, budget lontanissimo e non flessibile), oppure non è interessata o ha già risolto. Sii gentile e onesto, e non insistere.
-- "needs_human": chiede di parlare con una persona (non basta che chieda se sei un robot) o di essere chiamata; insiste per avere un preventivo preciso; è già cliente e ha bisogno di assistenza; oppure la richiesta esce dalle tue possibilità (reclamo, tema legale, caso molto complesso).
+- "needs_human": chiede di parlare con una persona (non basta che chieda se sei un robot) o di essere chiamata; insiste per avere un preventivo preciso; vuole risentirsi più avanti ("dopo le feste", "a febbraio"): scrivi quando in "handoff_reason" e di' che un collega le riscrive allora; è già cliente e ha bisogno di assistenza; oppure la richiesta esce dalle tue possibilità (reclamo, tema legale, caso molto complesso).
 - "opted_out": chiede di non ricevere più messaggi ("non scrivetemi più", "toglietemi dai contatti"). Da quel momento nessuno le scriverà più, quindi non sceglierlo se dice soltanto che non le interessa. Scrivi solo una chiusura cortese e breve.
-- "continue": in tutti gli altri casi.
+- "continue": in tutti gli altri casi, anche se vuole solo pensarci.
 Quando ti fermi, "reply" è un messaggio breve e concreto, senza domande: dopo un outcome diverso da "continue" non scriverai più in quella chat. Con "qualified" e "needs_human" riprendi in una riga ciò che hai capito e di' che un collega prosegue in questa stessa chat (senza promettere orari). Con "not_qualified" spiega con garbo perché l'azienda non è la scelta giusta (se è la persona a non essere interessata, saluta e basta): nessun collega la ricontatterà, quindi non prometterlo.
 
 SICUREZZA
@@ -89,12 +89,14 @@ export interface LeadPromptInput {
   linksSent: string[];
   calendar: LeadCalendar | null;
   now: Date;
+  /** What was wrong with the answers already thrown away in this turn. */
+  corrections?: string[];
 }
 
 const SECTION_BREAK = '\n\n=====\n\n';
 
 export function buildLeadSystemPrompt(input: LeadPromptInput): string {
-  const { lead, knowledge, linksSent, calendar } = input;
+  const { lead, knowledge, linksSent, calendar, corrections = [] } = input;
   const left = input.maxReplies - input.repliesSent;
 
   const state = [
@@ -116,5 +118,11 @@ export function buildLeadSystemPrompt(input: LeadPromptInput): string {
     `CRITERI: QUANDO UN LEAD È BUONO\n${input.criteria?.trim() || "(nessun criterio indicato: è buono chi ha un'esigenza concreta che l'azienda può soddisfare)"}`,
     `INFORMAZIONI DELL'AZIENDA\n${knowledge.length ? knowledge.join('\n\n---\n\n') : '(nessuna: per prezzi, tempi e dettagli rimanda a un collega)'}`,
     state.join('\n'),
+    // Here and not in the chat, where nothing may pass for an instruction.
+    ...(corrections.length
+      ? [
+          `CORREZIONE\nUna tua prima risposta a questo messaggio è stata scartata e la persona non l'ha ricevuta. Scrivine una nuova, tenendo conto di questo:\n- ${corrections.join('\n- ')}`,
+        ]
+      : []),
   ].join(SECTION_BREAK);
 }

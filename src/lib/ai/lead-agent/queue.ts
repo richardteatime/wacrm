@@ -56,6 +56,9 @@ interface TurnJob {
 /** The job to carry on with, or null when there is nothing more to do now. */
 type Next = Promise<TurnJob | null>;
 
+/** What the model read is no longer the whole chat. */
+class ChatMovedOnError extends Error {}
+
 export async function enqueueLeadTurn(
   db: SupabaseClient,
   args: { accountId: string; conversationId: string }
@@ -156,13 +159,7 @@ async function decide(db: SupabaseClient, job: TurnJob): Next {
   // Counted before the messages are read. One arriving in between then makes
   // this turn stale, which costs a call; the other way round it would be
   // taken for answered.
-  const { count, error: countErr } = await db
-    .from('messages')
-    .select('id', { count: 'exact', head: true })
-    .eq('conversation_id', conversationId)
-    .eq('sender_type', 'customer');
-  if (countErr) throw countErr;
-  const seenInbound = count ?? 0;
+  const seenInbound = await countInbound(db, conversationId);
 
   const [transcript, lead, state] = await Promise.all([
     loadTranscript(db, conversationId),
@@ -191,7 +188,20 @@ async function decide(db: SupabaseClient, job: TurnJob): Next {
     profile: (state.data?.profile ?? {}) as LeadProfile,
     repliesSent: conversation.ai_reply_count,
     calendar,
-    book: (from, call) => bookCall(db, from, { accountId, contactId, ...call }),
+    book: async (from, call) => {
+      // The model took its time, and a booking cannot be thrown away like an
+      // answer nobody has read.
+      const latest = await loadConversation(db, conversationId);
+      if (
+        !latest ||
+        askedToStop(latest, job) ||
+        isHandedOver(latest) ||
+        (await countInbound(db, conversationId)) > seenInbound
+      ) {
+        throw new ChatMovedOnError();
+      }
+      return bookCall(db, from, { accountId, contactId, ...call });
+    },
     onUsage: (usage) => void logUsage(db, job, config, usage),
   });
   const { email } = decision.profile;
@@ -219,7 +229,14 @@ async function decide(db: SupabaseClient, job: TurnJob): Next {
   if (commitErr) throw commitErr;
   // Anything else (a newer message, a person stepping in) already settled
   // the job in the database.
-  if (verdict !== 'send') return null;
+  if (verdict !== 'send') {
+    // Booked a moment before the agent was stopped: nobody else will say so.
+    if (verdict === 'stopped' && decision.call && !calendar?.appointment) {
+      const call = { accountId, contactId, start: decision.call };
+      await announceCall(db, 'appointment_booked', call);
+    }
+    return null;
+  }
   return {
     ...job,
     phase: 'send',
@@ -379,6 +396,10 @@ async function effects(db: SupabaseClient, job: TurnJob): Next {
 async function recover(db: SupabaseClient, job: TurnJob, err: unknown): Next {
   // The STOP came in while the reply was on its way out.
   if (err instanceof OptedOutError) return end(db, job, 'cancelled');
+  // From the start again, where a STOP or a person ends it.
+  if (err instanceof ChatMovedOnError) {
+    return requeue(db, { ...job, attempts: job.attempts - 1 }, 0, 'stale');
+  }
   const code = errorCode(err);
   console.error(
     `[lead agent] ${job.phase} failed (attempt ${job.attempts}, ${code}):`,
@@ -525,6 +546,19 @@ function isHandedOver(conversation: ConversationRow): boolean {
     conversation.ai_autoreply_disabled ||
     conversation.assigned_agent_id !== null
   );
+}
+
+async function countInbound(
+  db: SupabaseClient,
+  conversationId: string
+): Promise<number> {
+  const { count, error } = await db
+    .from('messages')
+    .select('id', { count: 'exact', head: true })
+    .eq('conversation_id', conversationId)
+    .eq('sender_type', 'customer');
+  if (error) throw error;
+  return count ?? 0;
 }
 
 async function inActiveFlow(

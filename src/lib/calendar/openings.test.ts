@@ -3,6 +3,7 @@ import {
   callTime,
   dayName,
   localStamp,
+  namesTime,
   pickTwo,
   sayTwoTimes,
 } from './openings';
@@ -13,6 +14,30 @@ const NOW = new Date('2026-12-28T09:10:00.000Z');
 /** Rome is an hour ahead of UTC in winter. */
 const rome = (day: number, time: string) =>
   new Date(`2026-12-${day}T${time}:00+01:00`).toISOString();
+
+describe('namesTime', () => {
+  it.each([
+    ['ti aspettiamo domani alle 12:30.', '12:30'],
+    ['12.30 va benissimo', '12:30'],
+    ['alle 9:00', '09:00'],
+    ['alle ore 09:00', '09:00'],
+    ['Fissata domani alle 15.', '15:00'],
+    ['alle ore 9, ciao', '09:00'],
+  ])('finds the time in «%s»', (text, time) => {
+    expect(namesTime(text, `2026-12-29 ${time}`)).toBe(true);
+  });
+
+  it.each([
+    ['ti scrive un collega', '12:30'],
+    ['alle 12:00', '12:30'],
+    ['alle 15:30', '15:00'],
+    ['un sito da 1500 euro in 15 giorni', '15:00'],
+    ['alle 19:00', '09:00'],
+    ['alle 9:005', '09:00'],
+  ])('does not find it in «%s»', (text, time) => {
+    expect(namesTime(text, `2026-12-29 ${time}`)).toBe(false);
+  });
+});
 
 describe('pickTwo', () => {
   it('offers the first lunch break and the first evening', () => {

@@ -87,6 +87,18 @@ export function localStamp(start: string | Date, timeZone: string): string {
   return `${zonedDayKey(at, timeZone)} ${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
 }
 
+/** Does a text name the time of this local stamp? "12:30", "12.30", "alle 9". */
+export function namesTime(text: string, stamp: string): boolean {
+  const [hour, minutes] = stamp.slice(11).split(':');
+  const h = `0?${Number(hour)}`;
+  const onTheHour =
+    minutes === '00' ? `|\\balle (?:ore )?${h}(?![:.]?\\d)` : '';
+  return new RegExp(
+    `(?<!\\d[:.]?)${h}[:.]${minutes}(?!\\d)${onTheHour}`,
+    'i'
+  ).test(text);
+}
+
 /** "Tue, Dec 29, 12:30 PM", for the people who work in the CRM. */
 export function callTime(start: string, timeZone: string): string {
   return new Date(start).toLocaleString(appLocale(), {

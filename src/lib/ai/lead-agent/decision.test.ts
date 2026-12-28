@@ -124,7 +124,7 @@ describe('parseLeadDecision', () => {
     );
   });
 
-  it('never lets the model pose as the system or as a colleague', () => {
+  it('never lets the model pose as a colleague', () => {
     expect(
       parseLeadDecision(raw({ reply: '[operatore umano] Ciao' })).reply
     ).toBe('Ciao');

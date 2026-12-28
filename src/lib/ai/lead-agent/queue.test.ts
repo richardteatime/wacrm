@@ -333,6 +333,91 @@ describe('a call booked in the chat', () => {
     ]);
   });
 
+  /** The model wants to book, but `meanwhile` something happened. */
+  function bookAfter(meanwhile: () => void) {
+    fetchMock.mockImplementation(async () =>
+      Response.json({ data: { day: [{ start }] } })
+    );
+    h.decideLeadTurn.mockImplementationOnce(async (input: LeadTurnInput) => {
+      meanwhile();
+      const call = { start, name: 'Marco', email: 'marco@acme.it' };
+      await input.book(input.calendar!, call);
+      return decision({ outcome: 'qualified', call: start });
+    });
+  }
+
+  it.each<[string, () => void]>([
+    ['they wrote STOP', optOut],
+    [
+      'a person took the chat',
+      () => (conversation().assigned_agent_id = 'sara'),
+    ],
+  ])('is not booked if %s meanwhile', async (_name, meanwhile) => {
+    bookAfter(meanwhile);
+    await runDueLeadTurns();
+    expect(job().status).toBe('cancelled');
+    expect(db.tables.appointments ?? []).toEqual([]);
+    expect(h.sendLeadReply).not.toHaveBeenCalled();
+  });
+
+  it('is not booked if they wrote something else: that is read first', async () => {
+    bookAfter(() =>
+      db.rawInsert('messages', {
+        conversation_id: CONVERSATION,
+        sender_type: 'customer',
+        content_type: 'text',
+        content_text: 'anzi no, meglio alle 18',
+        error_code: null,
+        created_at: '2026-01-01T10:01:00.000Z',
+      })
+    );
+    let attempts: unknown;
+    h.decideLeadTurn.mockImplementation(async () => {
+      attempts = job().attempts;
+      return decision();
+    });
+    await runDueLeadTurns();
+    expect(attempts).toBe(1); // nothing had failed
+    expect(db.tables.appointments ?? []).toEqual([]);
+    expect(h.decideLeadTurn).toHaveBeenCalledTimes(2);
+    expect(h.decideLeadTurn.mock.calls[1][0].messages.at(-1)).toMatchObject({
+      content: 'anzi no, meglio alle 18',
+    });
+    expect(h.sendLeadReply).toHaveBeenCalledTimes(1);
+  });
+
+  describe('when the agent was stopped right after', () => {
+    beforeEach(() => {
+      db.functions.commit_ai_lead_turn = () => {
+        job().status = 'cancelled';
+        return 'stopped';
+      };
+      h.decideLeadTurn.mockResolvedValue(
+        decision({ outcome: 'qualified', call: start })
+      );
+      fetchMock.mockImplementation(async () => Response.json({ data: {} }));
+    });
+
+    it('is announced all the same', async () => {
+      await runDueLeadTurns();
+      expect(h.sendLeadReply).not.toHaveBeenCalled();
+      expect(db.tables.notifications).toMatchObject([
+        { user_id: 'owner', type: 'appointment_booked' },
+      ]);
+    });
+
+    it('is not announced twice, if it dates from an earlier turn', async () => {
+      db.rawInsert('appointments', {
+        contact_id: 'ct',
+        starts_at: start,
+        status: 'booked',
+      });
+      await runDueLeadTurns();
+      expect(h.decideLeadTurn).toHaveBeenCalledTimes(1);
+      expect(db.tables.notifications ?? []).toEqual([]);
+    });
+  });
+
   it('is remembered by the next turn, which offers no other', async () => {
     db.rawInsert('appointments', {
       contact_id: 'ct',

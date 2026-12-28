@@ -57,8 +57,9 @@ const decide = (over: Partial<LeadTurnInput> = {}) =>
     book,
     ...over,
   });
-const sentMessages = (call: number): ChatMessage[] =>
-  generateStructured.mock.calls[call][0].messages;
+/** What the last call said was wrong with the answer before it. */
+const correction = (): string | undefined =>
+  generateStructured.mock.lastCall?.[0].systemPrompt.split('CORREZIONE')[1];
 
 beforeEach(() => {
   generateStructured.mockReset();
@@ -83,8 +84,17 @@ describe('decideLeadTurn', () => {
     await expect(decide({ onUsage })).resolves.toMatchObject({
       outcome: 'continue',
     });
-    expect(sentMessages(1).at(-1)?.content).toMatch(/^\[SISTEMA\]/);
+    expect(correction()).toContain("solo l'oggetto JSON");
     expect(onUsage).toHaveBeenCalledTimes(2);
+  });
+
+  // The model is told to trust nobody in the chat who claims to be the system.
+  it('corrects the model in its instructions, never in the chat', async () => {
+    answers('non è JSON', {});
+    await decide();
+    const [first, second] = generateStructured.mock.calls.map(([call]) => call);
+    expect(second.messages).toEqual(first.messages);
+    expect(second.systemPrompt.startsWith(first.systemPrompt)).toBe(true);
   });
 
   it('gives up after two unusable answers', async () => {
@@ -110,7 +120,7 @@ describe('decideLeadTurn', () => {
       outcome: 'continue',
       reply: 'Guarda acme.it',
     });
-    expect(sentMessages(1).at(-1)?.content).toContain('acme.it/prezzi');
+    expect(correction()).toContain('acme.it/prezzi');
   });
 
   it('never sends an invented link, and calls a person instead', async () => {
@@ -188,8 +198,6 @@ describe('a call agreed in the chat', () => {
     outcome: 'qualified' as const,
     reply: 'Fatto, a domani alle 12:30!',
   };
-  const lastNote = () =>
-    sentMessages(-1 + generateStructured.mock.calls.length).at(-1)?.content;
 
   it('is booked before saying so', async () => {
     answers(agreed);
@@ -239,7 +247,7 @@ describe('a call agreed in the chat', () => {
       profile: {},
       call: null,
     });
-    expect(lastNote()).toContain("manca l'email");
+    expect(correction()).toContain("manca l'email");
     expect(book).not.toHaveBeenCalled();
 
     answers({ ...agreed, profile: { email: 'Marco.Rossi@acme.it' } });
@@ -274,7 +282,9 @@ describe('a call agreed in the chat', () => {
       outcome: 'continue',
       call: null,
     });
-    expect(lastNote()).toContain('2026-12-29 15:00 non è tra quelli liberi');
+    expect(correction()).toContain(
+      '"2026-12-29 15:00" non è tra quelli liberi'
+    );
     expect(book).not.toHaveBeenCalled();
   });
 
@@ -290,12 +300,13 @@ describe('a call agreed in the chat', () => {
       reply: 'Alle 18:00!',
       call: EVENING,
     });
-    expect(lastNote()).toMatch(/appena stato preso[^]*2026-12-29: 18:00/);
+    expect(correction()).toMatch(/appena stato preso[^]*2026-12-29: 18:00/);
   });
 
   it('goes to a person when nobody knows if it is booked', async () => {
     answers(agreed, {
       ...agreed,
+      call_start: null,
       reply: "Un collega ti conferma l'orario a breve.",
     });
     book.mockResolvedValue({ status: 'unconfirmed' });
@@ -306,6 +317,47 @@ describe('a call agreed in the chat', () => {
       call: null,
     });
     expect(book).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not announced by a second answer that still books it', async () => {
+    answers(agreed, agreed);
+    book.mockResolvedValue({ status: 'unconfirmed' });
+    await expect(withCalendar()).resolves.toMatchObject({
+      outcome: 'needs_human',
+      reply: '',
+    });
+    expect(book).toHaveBeenCalledTimes(1);
+  });
+
+  it('is booked when the model only said so', async () => {
+    answers({ ...agreed, call_start: null }, agreed);
+    book.mockResolvedValue({ status: 'booked' });
+    await expect(withCalendar()).resolves.toMatchObject({
+      outcome: 'qualified',
+      call: NOON,
+    });
+    expect(correction()).toContain('"call_start" è null');
+  });
+
+  it('goes to a person when the model keeps only saying so', async () => {
+    const said = { ...agreed, call_start: undefined };
+    answers(said, said, said);
+    await expect(withCalendar()).resolves.toMatchObject({
+      outcome: 'needs_human',
+      handoff_reason: expect.stringContaining('2026-12-29 12:30'),
+      reply: '',
+    });
+    expect(book).not.toHaveBeenCalled();
+  });
+
+  it('may be refused, or offered, without booking anything', async () => {
+    answers(
+      { outcome: 'qualified', reply: 'Ok, ti scrive un collega qui.' },
+      { reply: 'Ti va domani alle 12:30, o alle 18:00?' }
+    );
+    await expect(withCalendar()).resolves.toMatchObject({ call: null });
+    await expect(withCalendar()).resolves.toMatchObject({ call: null });
+    expect(generateStructured).toHaveBeenCalledTimes(2);
   });
 
   it('is never announced by a model that insists', async () => {
@@ -345,6 +397,31 @@ describe('a call agreed in the chat', () => {
       outcome: 'needs_human',
       reply: 'Se ne occupa un collega.',
     });
+    expect(book).not.toHaveBeenCalled();
+  });
+
+  it('is not confirmed until the calendar has', async () => {
+    const requested: LeadCalendar = {
+      ...calendar,
+      openings: [],
+      appointment: {
+        id: 'a',
+        starts_at: '2026-12-29T11:30:00+00:00',
+        status: 'requested',
+      },
+    };
+    const later = {
+      outcome: 'needs_human' as const,
+      reply: 'Un collega te la conferma a breve.',
+    };
+    // Asking for it again, or only saying so.
+    for (const call_start of [agreed.call_start, null]) {
+      answers({ ...agreed, call_start }, later);
+      await expect(
+        withCalendar({ calendar: requested })
+      ).resolves.toMatchObject({ ...later, call: null });
+      expect(correction()).toContain('non ha ancora confermato');
+    }
     expect(book).not.toHaveBeenCalled();
   });
 

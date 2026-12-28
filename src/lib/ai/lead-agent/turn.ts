@@ -1,5 +1,5 @@
 import type { CallResult } from '@/lib/calendar/appointments';
-import { localStamp } from '@/lib/calendar/openings';
+import { localStamp, namesTime } from '@/lib/calendar/openings';
 import { getT } from '@/lib/i18n/translate';
 import { generateStructured } from '../generate';
 import {
@@ -19,7 +19,11 @@ import {
   type LeadProfile,
 } from './decision';
 import { extractLinks, findUnknownLinks, withoutUnknownLinks } from './links';
-import { buildLeadSystemPrompt, type LeadFacts } from './prompt';
+import {
+  buildLeadSystemPrompt,
+  type LeadFacts,
+  type LeadPromptInput,
+} from './prompt';
 import { framed } from './transcript';
 
 /** A decision takes a few hundred tokens; the rest is room to think. */
@@ -66,7 +70,7 @@ export async function decideLeadTurn(input: LeadTurnInput): Promise<LeadTurn> {
   const criteria = config.leadAgent?.criteria ?? null;
   const maxReplies = config.autoReplyMaxPerConversation;
   const sentByUs = messages.filter((m) => m.role === 'assistant');
-  const systemPrompt = buildLeadSystemPrompt({
+  const instructions: LeadPromptInput = {
     businessContext: config.systemPrompt,
     criteria,
     knowledge: knowledge.excerpts,
@@ -81,7 +85,7 @@ export async function decideLeadTurn(input: LeadTurnInput): Promise<LeadTurn> {
     ],
     calendar,
     now: new Date(),
-  });
+  };
   const linkSources = [
     config.systemPrompt ?? '',
     criteria ?? '',
@@ -97,21 +101,15 @@ export async function decideLeadTurn(input: LeadTurnInput): Promise<LeadTurn> {
     .toLowerCase();
   const t = getT('Handoff');
 
-  /** An answer we can act on, to the chat so far and to `note`. */
+  /** An answer we can act on. `note` says what was wrong with the last one. */
   const ask = async (note: string | null = null): Promise<LeadDecision> => {
     let correction: string | null = null;
     for (let call = 1; ; call++) {
-      const notes = [note, correction].filter((n) => n !== null);
+      const corrections = [note, correction].filter((n) => n !== null);
       const { text, usage } = await generateStructured({
         config,
-        systemPrompt,
-        messages: framed([
-          ...messages,
-          ...notes.map((n) => ({
-            role: 'user' as const,
-            content: `[SISTEMA] ${n}`,
-          })),
-        ]),
+        systemPrompt: buildLeadSystemPrompt({ ...instructions, corrections }),
+        messages: framed(messages),
         schema: calendar
           ? LEAD_DECISION_SCHEMA_WITH_CALL
           : LEAD_DECISION_SCHEMA,
@@ -126,7 +124,7 @@ export async function decideLeadTurn(input: LeadTurnInput): Promise<LeadTurn> {
         const fixable = err instanceof AiError && err.code === 'bad_decision';
         if (!fixable || call === MAX_MODEL_CALLS) throw err;
         correction =
-          "La tua risposta non era utilizzabile. Rispondi di nuovo, solo con l'oggetto JSON richiesto.";
+          "Non era utilizzabile: scrivi solo l'oggetto JSON richiesto.";
         continue;
       }
 
@@ -139,7 +137,7 @@ export async function decideLeadTurn(input: LeadTurnInput): Promise<LeadTurn> {
       const unknown = findUnknownLinks(decision.reply, linkSources);
       if (unknown.length === 0) return decision;
       if (call < MAX_MODEL_CALLS) {
-        correction = `Nella tua risposta c'erano link o indirizzi che l'azienda non ha: ${unknown.join(', ')}. Rispondi di nuovo senza. Se la persona ha chiesto proprio quello, di' che glielo manda un collega e scegli "needs_human".`;
+        correction = `C'erano link o indirizzi che l'azienda non ha: ${unknown.join(', ')}. Scrivila senza. Se la persona ha chiesto proprio quello, di' che glielo manda un collega e scegli "needs_human".`;
         continue;
       }
       // Still inventing: send the rest, and let a person give the real one.
@@ -179,19 +177,27 @@ async function settleCall(
   const stamp = (start: string) =>
     calendar ? localStamp(start, calendar.timeZone) : '';
   const existing = calendar?.appointment;
+  const booked = existing?.status === 'booked' ? existing.starts_at : null;
   let openings = calendar?.openings ?? [];
   let answer = await ask();
   for (let corrections = 0; ; corrections++) {
-    const { call_start: wanted, ...decision } = answer;
+    const { call_start, ...decision } = answer;
+    // Some say goodbye until a time that they forget to ask for.
+    const named =
+      decision.outcome === 'qualified' && !booked
+        ? [...openings, ...(existing ? [existing.starts_at] : [])]
+            .map(stamp)
+            .find((time) => namesTime(decision.reply, time))
+        : undefined;
+    const wanted = call_start ?? named;
     if (
       !calendar ||
       !wanted ||
       decision.outcome === 'not_qualified' ||
       decision.outcome === 'opted_out' ||
-      (existing && wanted === stamp(existing.starts_at))
+      (booked && wanted === stamp(booked))
     ) {
-      const call = existing?.status === 'booked' ? existing.starts_at : null;
-      return { ...decision, call };
+      return { ...decision, call: booked };
     }
 
     const notBooked = {
@@ -208,12 +214,16 @@ async function settleCall(
     const email = known.email ?? lead.email;
     const start = openings.find((opening) => stamp(opening) === wanted);
     let problem: string;
-    if (existing) {
-      problem = `Questa persona ha già una chiamata e tu non puoi spostarla. Rispondi di nuovo: di' che se ne occupa un collega, con "call_start" null e "outcome" "needs_human".`;
+    if (booked) {
+      problem = `Questa persona ha già una chiamata e tu non puoi spostarla: di' che se ne occupa un collega, con "call_start" null e "outcome" "needs_human".`;
+    } else if (existing) {
+      problem = `Il calendario non ha ancora confermato la chiamata che ha chiesto. Non dire che è fissata: di' che un collega la conferma a breve, con "call_start" null e "outcome" "needs_human".`;
+    } else if (!call_start) {
+      problem = `La risposta dice un orario ma "call_start" è null, quindi non è fissato niente. Se la persona ha scelto quell'orario, scrivilo in "call_start"; altrimenti toglilo dalla risposta.`;
     } else if (!start) {
-      problem = `L'orario ${wanted} non è tra quelli liberi, quindi la chiamata non è fissata. Rispondi di nuovo: proponi un orario dell'elenco, o il link per prenotare se è vuoto, con "call_start" null e "outcome" "continue".`;
+      problem = `L'orario ${JSON.stringify(wanted)} non è tra quelli liberi, quindi la chiamata non è fissata: proponi un orario dell'elenco, o il link per prenotare se è vuoto, con "call_start" null e "outcome" "continue".`;
     } else if (!email) {
-      problem = `Per fissare la chiamata manca l'email. Rispondi di nuovo: chiedila, dicendo che serve per l'invito, con "call_start" null e "outcome" "continue".`;
+      problem = `Per fissare la chiamata manca l'email, quindi non è fissata: chiedila, dicendo che serve per l'invito, con "call_start" null e "outcome" "continue".`;
     } else {
       const name = known.name ?? lead.name;
       const result = await book(calendar, { start, name, email });
@@ -223,13 +233,18 @@ async function settleCall(
         return { ...decision, outcome, call: start };
       }
       if (result.status === 'unconfirmed') {
-        const { reply, summary } = await ask(
-          `Il calendario non ha confermato l'orario ${wanted}. Rispondi di nuovo senza dire che la chiamata è fissata: di' che un collega conferma l'orario a breve, con "call_start" null e "outcome" "needs_human".`
+        const { call_start, reply, summary } = await ask(
+          `Il calendario non ha confermato l'orario ${wanted}. Non dire che la chiamata è fissata: di' che un collega conferma l'orario a breve, con "call_start" null e "outcome" "needs_human".`
         );
-        return { ...decision, ...notBooked, reply, summary };
+        return {
+          ...decision,
+          ...notBooked,
+          reply: call_start ? '' : reply,
+          summary,
+        };
       }
       openings = result.openings;
-      problem = `L'orario ${wanted} è appena stato preso, quindi la chiamata non è fissata. Orari liberi adesso:\n${listOpenings(openings, calendar.timeZone) || 'nessuno'}\nRispondi di nuovo: scusati e proponi due di questi, con "call_start" null e "outcome" "continue".`;
+      problem = `L'orario ${wanted} è appena stato preso, quindi la chiamata non è fissata. Orari liberi adesso:\n${listOpenings(openings, calendar.timeZone) || 'nessuno'}\nScusati e proponi due di questi, con "call_start" null e "outcome" "continue".`;
     }
     answer = await ask(problem);
   }
