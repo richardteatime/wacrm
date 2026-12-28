@@ -50,7 +50,11 @@ export async function parseFollowUpSteps(
         t('ai.followUpHours', { n, min, max: maxHours })
       );
     }
-    steps.push({ hours, ...(await parseTemplate(db, accountId, n, item)) });
+    const message = await parseTemplate(db, accountId, n, item);
+    if (steps.some((step) => step.template === message.template)) {
+      throw new FollowUpStepError(t('ai.followUpRepeated', { n }));
+    }
+    steps.push({ hours, ...message });
   }
   return steps;
 }

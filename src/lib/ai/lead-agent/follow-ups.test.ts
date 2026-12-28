@@ -45,10 +45,10 @@ beforeEach(() => {
     if (!conversation_id) return [];
     db.tables.ai_lead_states.push({
       conversation_id,
-      followups_sent: 2,
+      followups_sent: ['ciao', 'ci_sei'],
       next_followup_at: '2027-01-11T22:00:00.000Z',
     });
-    return [{ conversation_id, contact_id: 'ct', step_index: 1, step }];
+    return [{ conversation_id, contact_id: 'ct', step, sent_before: ['ciao'] }];
   };
   return () => {
     vi.useRealTimers();
@@ -65,7 +65,9 @@ describe('sendDueFollowUps', () => {
       conversationId: 'a1',
       contactId: 'ct',
     });
-    expect(state('a1')).toMatchObject({ followups_sent: 2 });
+    expect(state('a1')).toMatchObject({
+      followups_sent: ['ciao', 'ci_sei'],
+    });
     await expect(run()).resolves.toBe(0);
   });
 
@@ -93,7 +95,9 @@ describe('sendDueFollowUps', () => {
   ])('goes on after %s, without a second try', async (_name, error) => {
     h.sendLeadTemplate.mockRejectedValueOnce(error);
     await expect(run()).resolves.toBe(3);
-    expect(state('a1')).toMatchObject({ followups_sent: 2 });
+    expect(state('a1')).toMatchObject({
+      followups_sent: ['ciao', 'ci_sei'],
+    });
   });
 
   it.each([
@@ -104,7 +108,7 @@ describe('sendDueFollowUps', () => {
     h.sendLeadTemplate.mockRejectedValueOnce(error);
     await expect(run()).resolves.toBe(1);
     expect(state('a1')).toMatchObject({
-      followups_sent: 1,
+      followups_sent: ['ciao'],
       next_followup_at: '2027-01-11T11:00:00.000Z',
     });
     expect(due).toEqual({ a: ['a2'], b: [] });
@@ -115,7 +119,7 @@ describe('sendDueFollowUps', () => {
     h.sendLeadTemplate.mockRejectedValueOnce(new NotYetError('x', tomorrow));
     await run();
     expect(state('a1')).toMatchObject({
-      followups_sent: 1,
+      followups_sent: ['ciao'],
       next_followup_at: tomorrow.toISOString(),
     });
     expect(console.error).not.toHaveBeenCalled();

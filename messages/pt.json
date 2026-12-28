@@ -3127,7 +3127,8 @@
       "followUpHours": "Lembrete {n}: as horas devem ser um número inteiro de {min} a {max}.",
       "followUpTemplate": "Lembrete {n}: escolha um modelo.",
       "followUpVariable": "Lembrete {n}: escreva o que vai em {variable}.",
-      "followUpProblem": "Lembrete {n}: este modelo não pode ser enviado automaticamente. {message}"
+      "followUpProblem": "Lembrete {n}: este modelo não pode ser enviado automaticamente. {message}",
+      "followUpRepeated": "Lembrete {n}: outro já usa este modelo. Ninguém recebe o mesmo duas vezes."
     },
     "automations": {
       "copyName": "{name} (Cópia)",

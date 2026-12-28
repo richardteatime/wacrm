@@ -69,6 +69,7 @@ describe('parseFollowUpSteps', () => {
     ['text for the hours', [step({ hours: '48' })], 'from 12 to 720'],
     ['months of silence', [step({ hours: 721 })], 'from 12 to 720'],
     ['two at once', [step(), step({ hours: 50 })], 'from 60 to 720'],
+    ['the same twice', [step(), step({ hours: 72 })], 'already used'],
     ['no template', [step({ template: '' })], 'choose a template'],
     ['an unknown language', [step({ language: 'it_IT' })], 'choose a template'],
     ['a template of others', [step({ template: 'theirs' })], 'choose'],

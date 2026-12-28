@@ -3127,7 +3127,8 @@
       "followUpHours": "Follow-up {n}: the hours must be a whole number from {min} to {max}.",
       "followUpTemplate": "Follow-up {n}: choose a template.",
       "followUpVariable": "Follow-up {n}: write what goes in {variable}.",
-      "followUpProblem": "Follow-up {n}: this template cannot be sent automatically. {message}"
+      "followUpProblem": "Follow-up {n}: this template cannot be sent automatically. {message}",
+      "followUpRepeated": "Follow-up {n}: this template is already used by another one. Nobody gets the same one twice."
     },
     "automations": {
       "copyName": "{name} (Copy)",

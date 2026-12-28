@@ -3127,7 +3127,8 @@
       "followUpHours": "Recordatorio {n}: las horas deben ser un número entero de {min} a {max}.",
       "followUpTemplate": "Recordatorio {n}: elige una plantilla.",
       "followUpVariable": "Recordatorio {n}: escribe qué va en {variable}.",
-      "followUpProblem": "Recordatorio {n}: esta plantilla no se puede enviar automáticamente. {message}"
+      "followUpProblem": "Recordatorio {n}: esta plantilla no se puede enviar automáticamente. {message}",
+      "followUpRepeated": "Recordatorio {n}: otro ya usa esta plantilla. Nadie recibe la misma dos veces."
     },
     "automations": {
       "copyName": "{name} (Copia)",

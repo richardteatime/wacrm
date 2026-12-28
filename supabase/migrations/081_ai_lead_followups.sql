@@ -15,8 +15,9 @@ ALTER TABLE ai_configs
   CHECK (jsonb_typeof(followup_steps) = 'array' AND jsonb_array_length(followup_steps) <= 5);
 
 ALTER TABLE ai_lead_states
-  -- Steps used so far. A lead never gets the same one twice.
-  ADD COLUMN IF NOT EXISTS followups_sent integer NOT NULL DEFAULT 0,
+  -- Templates used so far: by name, as the steps may change meanwhile. A
+  -- lead never gets the same one twice.
+  ADD COLUMN IF NOT EXISTS followups_sent text[] NOT NULL DEFAULT '{}',
   -- Nothing before this time: half a day after the last one, or when one
   -- that could not leave may be tried again.
   ADD COLUMN IF NOT EXISTS next_followup_at timestamptz;
@@ -28,15 +29,16 @@ CREATE OR REPLACE FUNCTION public.claim_ai_followup(p_account_id uuid)
 RETURNS TABLE (
   conversation_id uuid,
   contact_id      uuid,
-  step_index      integer,
-  step            jsonb
+  step            jsonb,
+  -- `followups_sent` without this one, to give it back.
+  sent_before     text[]
 )
 LANGUAGE sql
 SECURITY DEFINER
 SET search_path = public
 AS $$
   WITH due AS (
-    SELECT c.id, c.contact_id, next.index, next.step
+    SELECT c.id, c.contact_id, next.step, sent.templates
     FROM ai_configs cfg
     JOIN conversations c ON c.account_id = cfg.account_id
     JOIN contacts ct ON ct.id = c.contact_id
@@ -49,12 +51,18 @@ AS $$
         AND i.created_at > now() - interval '35 days'
     ) form
     CROSS JOIN LATERAL (
-      SELECT CASE WHEN form.at > s.next_followup_at THEN 0
-             ELSE COALESCE(s.followups_sent, 0) END AS index
+      SELECT CASE WHEN form.at > s.next_followup_at THEN '{}'
+             ELSE COALESCE(s.followups_sent, '{}') END AS templates
+    ) sent
+    -- The one after the last they got.
+    CROSS JOIN LATERAL (
+      SELECT COALESCE(max(e.nth), 0)::integer AS steps
+      FROM jsonb_array_elements(cfg.followup_steps) WITH ORDINALITY AS e(step, nth)
+      WHERE e.step ->> 'template' = ANY (sent.templates)
     ) used
     CROSS JOIN LATERAL (
-      SELECT used.index, cfg.followup_steps -> used.index AS step,
-             make_interval(hours => (cfg.followup_steps -> used.index ->> 'hours')::integer) AS wait
+      SELECT cfg.followup_steps -> used.steps AS step,
+             make_interval(hours => (cfg.followup_steps -> used.steps ->> 'hours')::integer) AS wait
     ) next
     -- The first thing we wrote after the last thing they did. A form is
     -- recorded after the automations it starts, so the welcome comes first.
@@ -76,6 +84,13 @@ AS $$
       -- everybody who has been silent for months.
       AND c.last_message_at > now() - next.wait - interval '2 days'
       AND silence.since + next.wait BETWEEN now() - interval '2 days' AND now()
+      -- A person wrote to them. With the agent on, that alone pauses it; this
+      -- is for the chats people were answering before.
+      AND NOT EXISTS (
+        SELECT 1 FROM messages m
+        WHERE m.conversation_id = c.id AND m.sender_type = 'agent' AND m.sender_id IS NOT NULL
+          AND m.content_type <> 'template' AND m.status <> 'failed' AND m.created_at >= silence.since
+      )
       AND NOT EXISTS (
         SELECT 1 FROM appointments a
         WHERE a.contact_id = c.contact_id AND a.status <> 'cancelled' AND a.starts_at > silence.since
@@ -99,7 +114,8 @@ AS $$
   ),
   claimed AS (
     INSERT INTO ai_lead_states AS s (conversation_id, account_id, followups_sent, next_followup_at)
-    SELECT due.id, p_account_id, due.index + 1, now() + interval '12 hours' FROM due
+    SELECT due.id, p_account_id, due.templates || (due.step ->> 'template'), now() + interval '12 hours'
+    FROM due
     ON CONFLICT (conversation_id) DO UPDATE
       SET followups_sent = EXCLUDED.followups_sent,
           next_followup_at = EXCLUDED.next_followup_at,
@@ -108,7 +124,7 @@ AS $$
       WHERE s.next_followup_at IS NULL OR s.next_followup_at <= now()
     RETURNING s.conversation_id
   )
-  SELECT due.id, due.contact_id, due.index, due.step
+  SELECT due.id, due.contact_id, due.step, due.templates
   FROM due JOIN claimed ON claimed.conversation_id = due.id;
 $$;
 

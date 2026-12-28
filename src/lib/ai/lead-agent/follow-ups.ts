@@ -18,9 +18,9 @@ const RETRY_DELAY_MS = 60 * 60_000;
 interface DueFollowUp {
   conversation_id: string;
   contact_id: string;
-  /** Which one it is, from 0. */
-  step_index: number;
   step: FollowUpStep;
+  /** Templates they had got already. */
+  sent_before: string[];
 }
 
 /**
@@ -92,7 +92,7 @@ async function sendNext(
     const { error: giveBackErr } = await db
       .from('ai_lead_states')
       .update({
-        followups_sent: due.step_index,
+        followups_sent: due.sent_before,
         next_followup_at: until.toISOString(),
       })
       .eq('conversation_id', due.conversation_id);
