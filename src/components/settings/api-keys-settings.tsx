@@ -35,13 +35,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RequireRole } from '@/components/auth/require-role';
 import { useAuth } from '@/hooks/use-auth';
-import {
-  API_SCOPES,
-  SCOPE_DESCRIPTIONS,
-  type ApiScope,
-} from '@/lib/api-keys/scopes';
+import { API_SCOPES, type ApiScope } from '@/lib/api-keys/scopes';
 import { useTranslations } from 'next-intl';
 import { SettingsPanelHead } from './settings-panel-head';
+import { APP_DATE_LOCALE } from '@/lib/i18n/format-locale';
 
 interface ApiKey {
   id: string;
@@ -55,7 +52,7 @@ interface ApiKey {
 }
 
 function fmtDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, {
+  return new Date(iso).toLocaleDateString(APP_DATE_LOCALE, {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
@@ -439,7 +436,7 @@ function CreateKeyDialog({
                           {scope}
                         </span>
                         <span className="text-muted-foreground block text-xs">
-                          {SCOPE_DESCRIPTIONS[scope]}
+                          {t(`scopes.${scope}`)}
                         </span>
                       </span>
                     </label>

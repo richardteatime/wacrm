@@ -8,6 +8,7 @@ import {
   normalizeConversations,
 } from "@/lib/inbox/conversations";
 import { applyInboxFilter, type InboxFilter } from "@/lib/inbox/inbox-filters";
+import { messagePreview } from "@/lib/inbox/message-preview";
 import { cn } from "@/lib/utils";
 import type { Conversation, ConversationStatus, Tag } from "@/types";
 import { Search, ChevronDown, X, SquarePen } from "lucide-react";
@@ -48,6 +49,11 @@ const STATUS_COLORS: Record<ConversationStatus, string> = {
   closed: "bg-muted-foreground",
 };
 
+const STATUS_LABELS: Record<ConversationStatus, string> = {
+  open: "filterOpen",
+  pending: "filterPending",
+  closed: "filterClosed",
+};
 
 export function ConversationList({
   activeConversationId,
@@ -463,6 +469,7 @@ function ConversationItem({
   t,
 }: ConversationItemProps) {
   const dateLocale = getDateLocale(useLocale());
+  const tType = useTranslations("Settings.browserNotifications.labels");
   const contact = conversation.contact;
   const displayName = contact?.name || contact?.phone || t("unknown");
   const initials = displayName.charAt(0).toUpperCase();
@@ -509,7 +516,7 @@ function ConversationItem({
         </div>
         <div className="mt-0.5 flex items-center justify-between gap-2">
           <p className="truncate text-xs text-muted-foreground">
-            {conversation.last_message_text || t("noMessagesYet")}
+            {messagePreview(conversation.last_message_text, tType) || t("noMessagesYet")}
           </p>
           <div className="flex shrink-0 items-center gap-1.5">
             {conversation.unread_count > 0 && (
@@ -522,7 +529,7 @@ function ConversationItem({
                 "h-2 w-2 rounded-full",
                 STATUS_COLORS[conversation.status]
               )}
-              title={conversation.status}
+              title={t(STATUS_LABELS[conversation.status])}
             />
           </div>
         </div>

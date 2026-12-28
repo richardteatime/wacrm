@@ -78,6 +78,7 @@ import { InviteMemberDialog } from './invite-member-dialog';
 import { LeaveAccountCard } from './leave-account-card';
 import { SettingsPanelHead } from './settings-panel-head';
 import { ROLE_META } from './role-meta';
+import { APP_DATE_LOCALE } from '@/lib/i18n/format-locale';
 
 interface Member {
   user_id: string;
@@ -111,7 +112,7 @@ const EDITABLE_ROLES: { value: AccountRole }[] = [
 function fmtDate(iso: string): string {
   // Match the rest of the dashboard's locale-light formatting.
   const d = new Date(iso);
-  return d.toLocaleDateString(undefined, {
+  return d.toLocaleDateString(APP_DATE_LOCALE, {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
@@ -318,7 +319,7 @@ export function MembersTab() {
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <PresenceDot status="away" />
-                {counts.away} {t('away')}
+                {counts.away} {t('away', { count: counts.away })}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <PresenceDot status="offline" />

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isUniqueViolation } from '@/lib/contacts/dedupe';
+import { getT } from '@/lib/i18n/translate';
 import { alertAboutContact } from '@/lib/notifications/contact-alert';
 import { normalizePhone } from '@/lib/whatsapp/phone-utils';
 import { usableTimeZone } from '@/lib/whatsapp/sending-rules';
@@ -15,7 +16,7 @@ import { callTime, sayTwoTimes } from './openings';
 // The calls the CRM knows of (migration 080).
 
 /** On every contact with a call booked, for filters and automations. */
-export const BOOKED_TAG = 'lead:booked';
+export const BOOKED_TAG = getT('LeadTags')('booked');
 
 export interface AccountCalendar {
   page: BookingPage;

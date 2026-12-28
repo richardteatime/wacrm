@@ -21,7 +21,7 @@ import type {
 } from "@/types"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
-import { formatRelative } from "@/lib/automations/trigger-meta"
+import { formatRelative, isKnownTrigger } from "@/lib/automations/trigger-meta"
 
 export default function AutomationLogsPage({
   params,
@@ -32,6 +32,7 @@ export default function AutomationLogsPage({
   const router = useRouter()
   const t = useTranslations("Automations.logs")
   const tRelative = useTranslations("Automations.relative")
+  const tTrigger = useTranslations("Automations.builder.triggers")
 
   const [automation, setAutomation] = useState<Automation | null>(null)
   const [logs, setLogs] = useState<AutomationLog[] | null>(null)
@@ -134,7 +135,7 @@ export default function AutomationLogsPage({
                       {log.contact?.name ?? log.contact?.phone ?? t("unknownContact")}
                     </div>
                     <div className="truncate text-xs text-muted-foreground">
-                      {log.trigger_event} · {log.steps_executed?.length ?? 0}{" "}
+                      {isKnownTrigger(log.trigger_event) ? tTrigger(`${log.trigger_event}.label`) : log.trigger_event} · {log.steps_executed?.length ?? 0}{" "}
                       {log.steps_executed?.length === 1 ? t("step", { count: 1 }).replace("1 ", "") : t("stepPlural", { count: log.steps_executed?.length ?? 0 }).replace(/^[0-9]+ /, "")}
                     </div>
                   </div>
@@ -198,6 +199,7 @@ const ISO_TIMES = /\d{4}-\d\d-\d\dT[\d:.]+Z/g
 
 function StepRow({ result }: { result: AutomationLogStepResult }) {
   const locale = useLocale()
+  const tStep = useTranslations("Automations.builder.steps")
   const { Icon, className } = STEP_ICON[result.status] ?? STEP_ICON.failed
   const detail = result.detail?.replace(ISO_TIMES, (iso) =>
     new Date(iso).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }),
@@ -213,7 +215,9 @@ function StepRow({ result }: { result: AutomationLogStepResult }) {
       >
         <Icon className="h-3 w-3" />
       </span>
-      <span className="text-muted-foreground">{result.step_type}</span>
+      <span className="shrink-0 text-muted-foreground">
+        {tStep.has(result.step_type) ? tStep(result.step_type) : result.step_type}
+      </span>
       {detail && (
         <span className="truncate text-muted-foreground" title={detail}>— {detail}</span>
       )}

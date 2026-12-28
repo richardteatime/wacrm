@@ -52,6 +52,9 @@
     "pipelines": "Pipelines",
     "broadcasts": "Broadcasts",
     "automations": "Automations",
+    "flows": "Flows",
+    "aiAgents": "AI Agents",
+    "leadAds": "Lead Ads",
     "settings": "Settings",
     "openMenu": "Open menu",
     "openAccountMenu": "Open account menu",
@@ -453,6 +456,8 @@
       "buttonReply": "Button reply",
       "interactiveReply": "[Interactive reply]",
       "unsupported": "[Unsupported message type]",
+      "unsupportedType": "[Unsupported message type: {type}]",
+      "unsupportedTypeDetail": "[Unsupported message type: {type} — {detail}]",
       "aiBadge": "AI",
       "aiBadgeTitle": "Sent automatically by the AI assistant",
       "notDelivered": "Not delivered",
@@ -1214,7 +1219,28 @@
         "failed": "failed"
       },
       "back": "Back",
-      "backAria": "Back"
+      "backAria": "Back",
+      "details": {
+        "sent": "sent via Meta ({id})",
+        "interactiveSent": "interactive sent via Meta ({id})",
+        "templateSent": "template sent via Meta ({id})",
+        "tagPresent": "tag {tag} already present",
+        "tagAddedNoDispatch": "tag {tag} added; tag_added dispatch skipped at depth {depth}",
+        "tagAdded": "tag {tag} added and tag_added dispatched",
+        "tagRemoved": "tag {tag} removed",
+        "noAgent": "no agent resolved",
+        "assigned": "assigned to {agent}",
+        "fieldNotWritable": "field {field} not writable from automations",
+        "customFieldUpdated": "custom field updated",
+        "fieldUpdated": "{field} updated",
+        "dealCreated": "deal created",
+        "webhookSent": "webhook {status}",
+        "conversationClosed": "conversation closed",
+        "unknownStep": "unknown step: {step}",
+        "waiting": "waiting {amount} {unit}",
+        "branch": "branch={branch}",
+        "waitingForReply": "{detail}; waiting for reply"
+      }
     },
     "relative": {
       "never": "never",
@@ -1463,7 +1489,18 @@
       "statusTimedOut": "Timed out",
       "statusPaused": "Paused by agent",
       "statusCancelled": "Cancelled",
-      "statusFailed": "Failed"
+      "statusFailed": "Failed",
+      "events": {
+        "started": "started",
+        "node_entered": "node entered",
+        "message_sent": "message sent",
+        "reply_received": "reply received",
+        "fallback_fired": "fallback fired",
+        "handoff": "handoff",
+        "timeout": "timeout",
+        "error": "error",
+        "completed": "completed"
+      }
     },
     "builder": {
       "triggerTitle": "Trigger",
@@ -1603,6 +1640,22 @@
           "label": "End",
           "blurb": "Ends the flow"
         }
+      },
+      "branches": {
+        "true": "true",
+        "false": "false"
+      },
+      "canvas": {
+        "controls": "Diagram controls",
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out",
+        "fitView": "Fit view",
+        "miniMap": "Mini map",
+        "handle": "Connection point",
+        "edge": "Edge from {from} to {to}",
+        "nodeHelp": "Press enter or space to select a node. You can then use the arrow keys to move the node around. Press delete to remove it and escape to cancel.",
+        "edgeHelp": "Press enter or space to select an edge. You can then press delete to remove it or escape to cancel.",
+        "moved": "Moved selected node {direction, select, up {up} down {down} left {left} other {right}}. New position, x: {x}, y: {y}"
       }
     },
     "validation": {
@@ -1686,7 +1739,7 @@
       "inviteMember": "Invite member",
       "createMember": "Create member",
       "online": "online",
-      "away": "away",
+      "away": "{count, plural, other {away}}",
       "offline": "offline",
       "memberCount": "{count} {count, plural, =1 {member} other {members}}",
       "you": "You",
@@ -2209,7 +2262,7 @@
     },
     "apiKeys": {
       "title": "API keys",
-      "description": "Keys authenticate the public REST API (<apiCode>/api/v1</apiCode>) so you can build your own automations. Send them as <headerCode>Authorization: Bearer &lt;key&gt;</headerCode>.",
+      "description": "Keys authenticate the public REST API (<apiCode>/api/v1</apiCode>) so you can build your own automations. Send them as <headerCode>Authorization: Bearer '<'key'>'</headerCode>.",
       "newApiKey": "New API key",
       "noApiKeys": "No API keys yet.",
       "createOneHint": "Click <bold>New API key</bold> to create one.",
@@ -2243,7 +2296,16 @@
       "newKeyTitle": "New API key",
       "newKeyDesc": "Name it after the integration that will use it, and grant only the scopes it needs.",
       "done": "Done",
-      "networkError": "Could not reach the server"
+      "networkError": "Could not reach the server",
+      "scopes": {
+        "messages:send": "Send WhatsApp messages",
+        "messages:read": "Read messages and their delivery status",
+        "contacts:read": "List and read contacts",
+        "contacts:write": "Create and update contacts",
+        "conversations:read": "List and read conversations",
+        "broadcasts:send": "Launch broadcast campaigns",
+        "webhooks:manage": "Register and manage outbound event webhooks"
+      }
     },
     "deals": {
       "title": "Deals & currency",
@@ -2277,6 +2339,7 @@
       "description": "Bring your own OpenAI, Anthropic, or OpenAI-compatible API key. wacrm calls the provider directly with your key — no per-seat AI fees, and your data stays yours. This powers AI-drafted replies in the inbox, the auto-reply bot, and the Playground.",
       "adminOnlyConfig": "Only admins and owners can change the AI configuration.",
       "loadFailed": "Failed to load AI configuration",
+      "loading": "Loading…",
       "providerAndKey": "Provider & key",
       "encryptionNotice": "Your key is encrypted at rest (AES-256-GCM) and never shown again after saving.",
       "provider": "Provider",
@@ -3366,5 +3429,12 @@
         "two_times": "Two free times"
       }
     }
+  },
+  "LeadTags": {
+    "qualified": "lead:qualified",
+    "not_qualified": "lead:not-qualified",
+    "needs_human": "lead:needs-human",
+    "opted_out": "lead:opted-out",
+    "booked": "lead:booked"
   }
 }

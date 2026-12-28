@@ -1,4 +1,5 @@
 import type { MetadataRoute } from 'next'
+import { appLocale, getT } from '@/lib/i18n/translate'
 
 // Web app manifest — makes wacrm installable ("Add to Home Screen" /
 // "Install app") so Web Push works on phones, including iOS 16.4+ which
@@ -13,7 +14,8 @@ export default function manifest(): MetadataRoute.Manifest {
     id: '/',
     name: 'wacrm',
     short_name: 'wacrm',
-    description: 'CRM for WhatsApp leads, pipelines and automations.',
+    description: getT('Metadata')('description'),
+    lang: appLocale(),
     start_url: '/dashboard',
     scope: '/',
     display: 'standalone',

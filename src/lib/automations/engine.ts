@@ -36,6 +36,7 @@ import { isWithinTimeWindow } from './time-of-day'
 
 /** Step errors land in automation_logs and are shown on the logs page. */
 const tErr = getT('LibErrors.engine')
+const tLog = getT('Automations.logs.details')
 
 // ------------------------------------------------------------
 // Public API
@@ -577,7 +578,7 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
         step_id: step.id,
         step_type: step.step_type,
         status: 'success',
-        detail: `waiting ${cfg.amount} ${cfg.unit}`,
+        detail: tLog('waiting', { amount: cfg.amount, unit: cfg.unit }),
       })
       return suspend(args, results, errorMessage)
     }
@@ -590,7 +591,7 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
           step_id: step.id,
           step_type: 'condition',
           status: 'success',
-          detail: `branch=${taken ? 'yes' : 'no'}`,
+          detail: tLog('branch', { branch: taken ? 'yes' : 'no' }),
         })
         // Recurse into the chosen branch at position 0 (children use their
         // own ordering within the branch scope).
@@ -624,7 +625,7 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
           step_id: step.id,
           step_type: step.step_type,
           status: 'success',
-          detail: `${detail}; waiting for reply`,
+          detail: tLog('waitingForReply', { detail }),
         })
         return suspend(args, results, errorMessage)
       }
@@ -847,7 +848,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         contactId: args.contactId,
         text,
       })
-      return `sent via Meta (${whatsapp_message_id})`
+      return tLog('sent', { id: whatsapp_message_id })
     }
 
     case 'send_buttons':
@@ -867,7 +868,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         contactId: args.contactId,
         payload,
       })
-      return `interactive sent via Meta (${whatsapp_message_id})`
+      return tLog('interactiveSent', { id: whatsapp_message_id })
     }
 
     case 'send_template': {
@@ -893,7 +894,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         language: cfg.language,
         params,
       })
-      return `template sent via Meta (${whatsapp_message_id})`
+      return tLog('templateSent', { id: whatsapp_message_id })
     }
 
     case 'add_tag': {
@@ -904,7 +905,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         contactId: args.contactId,
         tagId: cfg.tag_id,
       })
-      if (!added) return `tag ${cfg.tag_id} already present`
+      if (!added) return tLog('tagPresent', { tag: cfg.tag_id })
 
       const depth = getTagChainDepth(args.context)
       if (depth >= MAX_TAG_CHAIN_DEPTH) {
@@ -914,7 +915,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
           tagId: cfg.tag_id,
           depth,
         })
-        return `tag ${cfg.tag_id} added; tag_added dispatch skipped at depth ${depth}`
+        return tLog('tagAddedNoDispatch', { tag: cfg.tag_id, depth })
       }
 
       await runAutomationsForTrigger({
@@ -930,7 +931,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
           },
         },
       })
-      return `tag ${cfg.tag_id} added and tag_added dispatched`
+      return tLog('tagAdded', { tag: cfg.tag_id })
     }
 
     case 'remove_tag': {
@@ -943,7 +944,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         .delete()
         .eq('contact_id', args.contactId)
         .eq('tag_id', cfg.tag_id)
-      return `tag ${cfg.tag_id} removed`
+      return tLog('tagRemoved', { tag: cfg.tag_id })
     }
 
     case 'assign_conversation': {
@@ -961,13 +962,13 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
           .limit(1)
         agentId = profiles?.[0]?.user_id
       }
-      if (!agentId) return 'no agent resolved'
+      if (!agentId) return tLog('noAgent')
       await db
         .from('conversations')
         .update({ assigned_agent_id: agentId })
         .eq('account_id', args.automation.account_id)
         .eq('contact_id', args.contactId)
-      return `assigned to ${agentId}`
+      return tLog('assigned', { agent: agentId })
     }
 
     case 'update_contact_field': {
@@ -982,7 +983,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
       if (cfg.field.startsWith('custom:')) {
         const customFieldId = cfg.field.slice('custom:'.length)
         if (!customFieldId) {
-          return `field ${cfg.field} not writable from automations`
+          return tLog('fieldNotWritable', { field: cfg.field })
         }
         // Defense in depth: the service-role client bypasses RLS, so confirm
         // the field definition belongs to this account before writing.
@@ -993,7 +994,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
           .eq('account_id', args.automation.account_id)
           .maybeSingle()
         if (!field) {
-          return `field ${cfg.field} not writable from automations`
+          return tLog('fieldNotWritable', { field: cfg.field })
         }
         // Upsert on the table's UNIQUE(contact_id, custom_field_id) so repeated
         // runs overwrite rather than duplicate. Tenancy is enforced above and,
@@ -1004,12 +1005,12 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
             { contact_id: args.contactId, custom_field_id: customFieldId, value },
             { onConflict: 'contact_id,custom_field_id' },
           )
-        return `custom field updated`
+        return tLog('customFieldUpdated')
       }
 
       const allowed = new Set(['name', 'email', 'company'])
       if (!allowed.has(cfg.field)) {
-        return `field ${cfg.field} not writable from automations`
+        return tLog('fieldNotWritable', { field: cfg.field })
       }
       // Defense in depth: scope the service-role write to the account so
       // a future caller that skips the entry-point ownership guard still
@@ -1019,7 +1020,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         .update({ [cfg.field]: value, updated_at: new Date().toISOString() })
         .eq('id', args.contactId)
         .eq('account_id', args.automation.account_id)
-      return `${cfg.field} updated`
+      return tLog('fieldUpdated', { field: cfg.field })
     }
 
     case 'create_deal': {
@@ -1047,7 +1048,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         currency: acct?.default_currency ?? 'USD',
         status: 'open',
       })
-      return 'deal created'
+      return tLog('dealCreated')
     }
 
     case 'send_webhook': {
@@ -1075,7 +1076,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         throw err
       })
       if (!res.ok) throw new Error(tErr('webhookStatus', { status: String(res.status) }))
-      return `webhook ${res.status}`
+      return tLog('webhookSent', { status: String(res.status) })
     }
 
     case 'close_conversation': {
@@ -1085,11 +1086,11 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         .update({ status: 'closed', updated_at: new Date().toISOString() })
         .eq('account_id', args.automation.account_id)
         .eq('contact_id', args.contactId)
-      return 'conversation closed'
+      return tLog('conversationClosed')
     }
 
     default:
-      return `unknown step: ${step.step_type}`
+      return tLog('unknownStep', { step: step.step_type })
   }
 }
 

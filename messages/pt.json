@@ -52,6 +52,9 @@
     "pipelines": "Pipelines",
     "broadcasts": "Disparos",
     "automations": "Automações",
+    "flows": "Fluxos",
+    "aiAgents": "Agentes de IA",
+    "leadAds": "Lead Ads",
     "settings": "Configurações",
     "openMenu": "Abrir menu",
     "openAccountMenu": "Abrir menu da conta",
@@ -453,6 +456,8 @@
       "buttonReply": "Resposta de botão",
       "interactiveReply": "[Resposta interativa]",
       "unsupported": "[Tipo de mensagem não suportado]",
+      "unsupportedType": "[Tipo de mensagem não compatível: {type}]",
+      "unsupportedTypeDetail": "[Tipo de mensagem não compatível: {type} — {detail}]",
       "aiBadge": "IA",
       "aiBadgeTitle": "Enviada automaticamente pelo assistente de IA",
       "notDelivered": "Não entregue",
@@ -1214,7 +1219,28 @@
         "failed": "falhou"
       },
       "back": "Voltar",
-      "backAria": "Voltar"
+      "backAria": "Voltar",
+      "details": {
+        "sent": "enviado pela Meta ({id})",
+        "interactiveSent": "interativo enviado pela Meta ({id})",
+        "templateSent": "modelo enviado pela Meta ({id})",
+        "tagPresent": "a tag {tag} já existia",
+        "tagAddedNoDispatch": "tag {tag} adicionada; tag_added não foi disparado no nível {depth}",
+        "tagAdded": "tag {tag} adicionada e tag_added disparado",
+        "tagRemoved": "tag {tag} removida",
+        "noAgent": "nenhum agente encontrado",
+        "assigned": "atribuída a {agent}",
+        "fieldNotWritable": "as automações não podem escrever no campo {field}",
+        "customFieldUpdated": "campo personalizado atualizado",
+        "fieldUpdated": "{field} atualizado",
+        "dealCreated": "negócio criado",
+        "webhookSent": "webhook {status}",
+        "conversationClosed": "conversa encerrada",
+        "unknownStep": "etapa desconhecida: {step}",
+        "waiting": "espera: {amount} {unit, select, minutes {min} hours {h} days {d} other {}}",
+        "branch": "{branch, select, yes {ramo “Sim”} other {ramo “Não”}}",
+        "waitingForReply": "{detail}; aguardando resposta"
+      }
     },
     "relative": {
       "never": "nunca",
@@ -1463,7 +1489,18 @@
       "statusTimedOut": "Tempo esgotado",
       "statusPaused": "Pausada pelo agente",
       "statusCancelled": "Cancelada",
-      "statusFailed": "Falhou"
+      "statusFailed": "Falhou",
+      "events": {
+        "started": "iniciado",
+        "node_entered": "entrou no nó",
+        "message_sent": "mensagem enviada",
+        "reply_received": "resposta recebida",
+        "fallback_fired": "resposta não prevista",
+        "handoff": "transferido para uma pessoa",
+        "timeout": "tempo esgotado",
+        "error": "erro",
+        "completed": "concluído"
+      }
     },
     "builder": {
       "triggerTitle": "Gatilho",
@@ -1603,6 +1640,22 @@
           "label": "Fim",
           "blurb": "Encerra o fluxo"
         }
+      },
+      "branches": {
+        "true": "verdadeiro",
+        "false": "falso"
+      },
+      "canvas": {
+        "controls": "Controles do diagrama",
+        "zoomIn": "Aproximar",
+        "zoomOut": "Afastar",
+        "fitView": "Ajustar à tela",
+        "miniMap": "Minimapa",
+        "handle": "Ponto de conexão",
+        "edge": "Conexão de {from} para {to}",
+        "nodeHelp": "Pressione Enter ou Espaço para selecionar um nó e mova-o com as setas. Delete o remove e Esc cancela.",
+        "edgeHelp": "Pressione Enter ou Espaço para selecionar uma conexão. Delete a remove e Esc cancela.",
+        "moved": "Nó movido {direction, select, up {para cima} down {para baixo} left {para a esquerda} other {para a direita}}. Nova posição, x: {x}, y: {y}"
       }
     },
     "validation": {
@@ -1686,7 +1739,7 @@
       "inviteMember": "Convidar membro",
       "createMember": "Criar membro",
       "online": "online",
-      "away": "ausente",
+      "away": "{count, plural, one {ausente} other {ausentes}}",
       "offline": "offline",
       "memberCount": "{count} {count, plural, =1 {membro} other {membros}}",
       "you": "Você",
@@ -2209,7 +2262,7 @@
     },
     "apiKeys": {
       "title": "Chaves de API",
-      "description": "As chaves autenticam a API REST pública (<apiCode>/api/v1</apiCode>) para que você crie suas próprias automações. Envie-as como <headerCode>Authorization: Bearer &lt;key&gt;</headerCode>.",
+      "description": "As chaves autenticam a API REST pública (<apiCode>/api/v1</apiCode>) para que você crie suas próprias automações. Envie-as como <headerCode>Authorization: Bearer '<'key'>'</headerCode>.",
       "newApiKey": "Nova chave de API",
       "noApiKeys": "Nenhuma chave de API ainda.",
       "createOneHint": "Clique em <bold>Nova chave de API</bold> para criar uma.",
@@ -2243,7 +2296,16 @@
       "newKeyTitle": "Nova chave de API",
       "newKeyDesc": "Nomeie-a conforme a integração que vai usá-la e conceda apenas os escopos necessários.",
       "done": "Concluído",
-      "networkError": "Não foi possível conectar ao servidor"
+      "networkError": "Não foi possível conectar ao servidor",
+      "scopes": {
+        "messages:send": "Enviar mensagens do WhatsApp",
+        "messages:read": "Ler mensagens e o status de entrega",
+        "contacts:read": "Listar e ler contatos",
+        "contacts:write": "Criar e atualizar contatos",
+        "conversations:read": "Listar e ler conversas",
+        "broadcasts:send": "Lançar disparos",
+        "webhooks:manage": "Registrar e gerenciar webhooks de eventos de saída"
+      }
     },
     "deals": {
       "title": "Negócios e moeda",
@@ -2277,6 +2339,7 @@
       "description": "Use sua própria chave da OpenAI, Anthropic ou de uma API compatível com OpenAI. O wacrm acessa o provedor diretamente com sua chave — sem cobrança de IA por usuário, e seus dados continuam sob seu controle. Essa configuração é usada nas respostas redigidas por IA na caixa de entrada, no bot de resposta automática e na Área de testes.",
       "adminOnlyConfig": "Somente administradores e proprietários podem alterar a configuração de IA.",
       "loadFailed": "Falha ao carregar a configuração de IA",
+      "loading": "Carregando…",
       "providerAndKey": "Provedor e chave",
       "encryptionNotice": "Sua chave é criptografada em repouso (AES-256-GCM) e nunca é exibida novamente depois de salva.",
       "provider": "Provedor",
@@ -3366,5 +3429,12 @@
         "two_times": "Dois horários livres"
       }
     }
+  },
+  "LeadTags": {
+    "qualified": "Lead qualificado",
+    "not_qualified": "Lead fora do perfil",
+    "needs_human": "Precisa de uma pessoa",
+    "opted_out": "Não quer mensagens",
+    "booked": "Chamada agendada"
   }
 }

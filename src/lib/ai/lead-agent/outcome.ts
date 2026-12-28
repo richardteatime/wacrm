@@ -20,12 +20,14 @@ export interface FinishedLead {
   outcome: FinalOutcome;
 }
 
-/** Tag names, not labels: automations and filters rely on them. */
+const tTag = getT('LeadTags');
+
+/** The names of the tags a lead gets, in the language of the app. */
 export const OUTCOME_TAG: Record<FinalOutcome, string> = {
-  qualified: 'lead:qualified',
-  not_qualified: 'lead:not-qualified',
-  needs_human: 'lead:needs-human',
-  opted_out: 'lead:opted-out',
+  qualified: tTag('qualified'),
+  not_qualified: tTag('not_qualified'),
+  needs_human: tTag('needs_human'),
+  opted_out: tTag('opted_out'),
 };
 
 const NOTE_KEY: Record<FinalOutcome, string> = {

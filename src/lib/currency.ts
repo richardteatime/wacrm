@@ -75,6 +75,8 @@ export function formatCurrency(
       currency: code,
       minimumFractionDigits: 0,
       maximumFractionDigits: 0,
+      // Italian and Spanish leave 1500 whole by default, next to 15.000.
+      useGrouping: true,
     }).format(amount);
   } catch {
     // Invalid ISO code — show the raw code + grouped number so the
@@ -106,7 +108,12 @@ export function formatCurrencyShort(
  */
 export function formatCompactNumber(value: number): string {
   const v = Number(value || 0);
-  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
-  if (v >= 1_000) return `${(v / 1_000).toFixed(1)}k`;
+  const oneDecimal = (n: number) =>
+    n.toLocaleString(APP_FORMAT_LOCALE ?? "en-US", {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    });
+  if (v >= 1_000_000) return `${oneDecimal(v / 1_000_000)}M`;
+  if (v >= 1_000) return `${oneDecimal(v / 1_000)}k`;
   return v.toFixed(0);
 }

@@ -270,6 +270,16 @@ describe('message catalogue parity', () => {
   });
 });
 
+// These tags are put on a contact and taken off again by name, so two that
+// share one could not be told apart.
+describe('lead tags', () => {
+  it.each([SOURCE_LOCALE, ...TRANSLATED_LOCALES])('%s.json gives every outcome a name of its own', (locale) => {
+    const names = Object.values(loadCatalogue(locale).LeadTags as Record<string, string>);
+    expect(names.length).toBeGreaterThan(0);
+    expect(new Set(names.map((name) => name.trim().toLowerCase())).size).toBe(names.length);
+  });
+});
+
 describe('message placeholder parity', () => {
   const sourceLeaves = loadLeaves(SOURCE_LOCALE);
 

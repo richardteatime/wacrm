@@ -38,6 +38,7 @@ import { addContactTag, deleteContactTag } from "@/lib/contacts/tag-api";
 import { NextCall } from "@/components/contacts/next-call";
 import { OptOutStatus } from "@/components/contacts/opt-out";
 import type { OptOut } from "@/lib/whatsapp/opt-out";
+import { formatCurrency } from "@/lib/currency";
 
 interface ContactSidebarProps {
   contact: Contact | null;
@@ -340,8 +341,7 @@ export function ContactSidebar({ contact, onOptOutChange }: ContactSidebarProps)
                     </p>
                     <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
                       <span>
-                        {deal.currency ?? "$"}
-                        {deal.value.toLocaleString()}
+                        {formatCurrency(deal.value, deal.currency)}
                       </span>
                       {deal.stage && (
                         <span

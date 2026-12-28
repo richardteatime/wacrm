@@ -38,6 +38,7 @@ import {
   isTemplateWebhookField,
 } from '@/lib/whatsapp/template-webhook'
 import { applyMessageStatus } from '@/lib/whatsapp/message-status-sync'
+import { getT } from '@/lib/i18n/translate'
 import {
   applyInboundOptOut,
   applyMarketingPreference,
@@ -49,6 +50,8 @@ import {
 // give it headroom beyond the platform default (Vercel clamps this to the
 // plan's ceiling). Tune as needed.
 export const maxDuration = 60
+
+const tBubble = getT('Inbox.bubble')
 
 // Lazy-initialized to avoid build-time crash when env vars are missing
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1250,7 +1253,7 @@ async function parseMessageContent(
           interactiveReplyId: reply.id,
         }
       }
-      return { ...empty, contentText: '[Interactive reply]' }
+      return { ...empty, contentText: tBubble('interactiveReply') }
     }
 
     case 'button': {
@@ -1292,8 +1295,8 @@ async function parseMessageContent(
       return {
         ...empty,
         contentText: detail
-          ? `[Unsupported message type: ${message.type} — ${detail}]`
-          : `[Unsupported message type: ${message.type}]`,
+          ? tBubble('unsupportedTypeDetail', { type: message.type, detail })
+          : tBubble('unsupportedType', { type: message.type }),
         errorCode: reason?.code ?? null,
         errorTitle: reason?.title ?? null,
         errorDetails: reason?.error_data?.details ?? reason?.message ?? null,

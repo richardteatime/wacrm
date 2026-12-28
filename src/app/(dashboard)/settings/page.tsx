@@ -64,12 +64,13 @@ function SettingsPageInner() {
   // Cheap, fetch-free rail hints. The Overview landing carries the
   // full live status/counts; the rail just surfaces the two that are
   // already in context.
+  const modeName = t(`appearance.modes.${mode}`);
   const hints: Partial<Record<SettingsSection, ReactNode>> = useMemo(
     () => ({
-      appearance: mode.charAt(0).toUpperCase() + mode.slice(1),
+      appearance: modeName.charAt(0).toUpperCase() + modeName.slice(1),
       deals: defaultCurrency,
     }),
-    [mode, defaultCurrency],
+    [modeName, defaultCurrency],
   );
 
   const panel: Record<SettingsSection, ReactNode> = {

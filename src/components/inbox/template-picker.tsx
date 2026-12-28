@@ -86,6 +86,7 @@ export function TemplatePicker({
   onSelect,
 }: TemplatePickerProps) {
   const t = useTranslations("Inbox.templatePicker");
+  const tCategory = useTranslations("Settings.templates.categoryLabels");
 
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
   const [loading, setLoading] = useState(true);
@@ -236,7 +237,7 @@ export function TemplatePicker({
                           {t.name}
                         </p>
                         <Badge className="border border-primary/30 bg-primary/20 text-[10px] text-primary">
-                          {t.category}
+                          {tCategory.has(t.category) ? tCategory(t.category) : t.category}
                         </Badge>
                         {t.language && (
                           <span className="text-[10px] uppercase text-muted-foreground">

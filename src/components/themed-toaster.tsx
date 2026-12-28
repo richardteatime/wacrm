@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { useTranslations } from "next-intl";
 import { Toaster } from "sonner";
 
 import { useTheme } from "@/hooks/use-theme";
@@ -35,8 +36,10 @@ function useIsClient() {
 export function ThemedToaster() {
   const { mode } = useTheme();
   const isClient = useIsClient();
+  const t = useTranslations("Header");
   return (
     <Toaster
+      containerAriaLabel={t("notifications")}
       theme={isClient ? mode : DEFAULT_MODE}
       position="top-right"
       toastOptions={{

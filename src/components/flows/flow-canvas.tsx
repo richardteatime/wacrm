@@ -147,7 +147,11 @@ function FlowNodeCard({ data, selected }: NodeProps) {
   const c = nodeColors(node.node_type);
   const tSummary = useTranslations('Flows.summary');
   const summary = summarizeNode(node, tSummary);
-  const slots = outgoingSlots(node);
+  const slots = outgoingSlots(node).map((slot) =>
+    node.node_type === 'condition'
+      ? { ...slot, label: t(`branches.${slot.id}`) }
+      : slot
+  );
   // Start nodes are entry-only; nothing ever targets them, so they
   // don't need an incoming Handle. Every other node type accepts
   // incoming edges (including terminal handoff / end — they're the
@@ -295,6 +299,27 @@ function FlowCanvasInner() {
   const builderNodes = state.nodes;
   const entryNodeId = state.entry_node_id;
 
+  // The library's own labels: tooltips on the zoom buttons, and what a
+  // screen reader hears.
+  const ariaLabelConfig = useMemo(
+    () => ({
+      'node.a11yDescription.keyboardDisabled': t('canvas.nodeHelp'),
+      'node.a11yDescription.ariaLiveMessage': (moved: {
+        direction: string;
+        x: number;
+        y: number;
+      }) => t('canvas.moved', moved),
+      'edge.a11yDescription.default': t('canvas.edgeHelp'),
+      'controls.ariaLabel': t('canvas.controls'),
+      'controls.zoomIn.ariaLabel': t('canvas.zoomIn'),
+      'controls.zoomOut.ariaLabel': t('canvas.zoomOut'),
+      'controls.fitView.ariaLabel': t('canvas.fitView'),
+      'minimap.ariaLabel': t('canvas.miniMap'),
+      'handle.ariaLabel': t('canvas.handle'),
+    }),
+    [t]
+  );
+
   // Side-panel state — which node's form is open. Canvas-only UI; the
   // list view's analogue is the per-card expanded set in
   // flow-builder.tsx.
@@ -377,7 +402,11 @@ function FlowCanvasInner() {
       source: e.source,
       target: e.target,
       sourceHandle: e.sourceHandle,
-      label: e.label,
+      label:
+        e.sourceHandle === 'true' || e.sourceHandle === 'false'
+          ? t(`branches.${e.sourceHandle}`)
+          : e.label,
+      ariaLabel: t('canvas.edge', { from: e.source, to: e.target }),
       // Mode-aware via CSS tokens so edge chrome flips with light/dark.
       labelStyle: { fill: 'var(--muted-foreground)', fontSize: 11 },
       labelBgStyle: { fill: 'var(--card)' },
@@ -387,7 +416,7 @@ function FlowCanvasInner() {
     }));
 
     return rfEdges;
-  }, [builderNodes]);
+  }, [builderNodes, t]);
 
   const handleNodesChange = useCallback(
     (changes: NodeChange<RfNode<NodeData>>[]) => {
@@ -549,6 +578,7 @@ function FlowCanvasInner() {
           nodesConnectable={true}
           edgesFocusable={true}
           elementsSelectable={true}
+          ariaLabelConfig={ariaLabelConfig}
           // Lower default min/max zoom than the lib's defaults; the
           // tiles already truncate their summary at a reasonable
           // size, so we don't need to zoom past 1.5x.

@@ -84,10 +84,17 @@ interface TemplateFormData {
   buttons: TemplateButton[];
 }
 
+// Meta's code for the language the app is written in: a new template is most
+// likely in that one, and Meta turns down a text that is in another language.
+const DEFAULT_LANGUAGE =
+  { es: 'es', pt: 'pt_BR', ko: 'ko' }[
+    process.env.NEXT_PUBLIC_APP_LOCALE ?? ''
+  ] ?? 'en_US';
+
 const emptyForm: TemplateFormData = {
   name: '',
   category: 'Marketing',
-  language: 'en_US',
+  language: DEFAULT_LANGUAGE,
   header_format: 'none',
   header_content: '',
   header_media_url: '',
@@ -111,6 +118,7 @@ const COMMON_LANGUAGE_CODES = [
   'it',
   'pt_BR',
   'pt_PT',
+  'ko',
   'nl',
   'pl',
   'ru',
@@ -225,7 +233,7 @@ export function TemplateManager() {
     return {
       name: form.name.trim(),
       category: form.category,
-      language: form.language.trim() || 'en_US',
+      language: form.language.trim() || DEFAULT_LANGUAGE,
       header_type: form.header_format === 'none' ? undefined : form.header_format,
       header_content:
         form.header_format === 'text' ? form.header_content.trim() : undefined,
@@ -751,7 +759,7 @@ export function TemplateManager() {
                 <Label className="text-muted-foreground">{t('language')}</Label>
                 <Input
                   list="template-language-codes"
-                  placeholder="en_US"
+                  placeholder={DEFAULT_LANGUAGE}
                   value={form.language}
                   onChange={(e) =>
                     setForm({ ...form, language: e.target.value })

@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  API_SCOPES,
-  SCOPE_DESCRIPTIONS,
-  hasScope,
-  isApiScope,
-  normalizeScopes,
-} from './scopes';
+import messages from '../../../messages/en.json';
+import { API_SCOPES, hasScope, isApiScope, normalizeScopes } from './scopes';
 
 describe('isApiScope', () => {
   it('accepts every declared scope', () => {
@@ -54,10 +49,9 @@ describe('hasScope', () => {
   });
 });
 
-describe('SCOPE_DESCRIPTIONS', () => {
-  it('has a description for every scope', () => {
-    for (const s of API_SCOPES) {
-      expect(SCOPE_DESCRIPTIONS[s]).toBeTruthy();
-    }
+describe('scope descriptions', () => {
+  it('has a description for every scope, and none for a scope that is gone', () => {
+    const described = messages.Settings.apiKeys.scopes;
+    expect(Object.keys(described).sort()).toEqual([...API_SCOPES].sort());
   });
 });

@@ -20,6 +20,7 @@ import {
   waitTone,
   type DashboardOverview,
 } from '@/lib/dashboard/overview'
+import { messagePreview } from '@/lib/inbox/message-preview'
 import { cn } from '@/lib/utils'
 import { EmptyState } from './empty-state'
 import { initialsOf } from './initials'
@@ -36,6 +37,7 @@ const WINDOW_WARNING_MINUTES = 120
 
 export function ReplyQueueCard({ data, now }: { data: DashboardOverview | null; now: number }) {
   const t = useTranslations('Dashboard.overview.queue')
+  const tType = useTranslations('Settings.browserNotifications.labels')
   const formatDuration = useFormatDuration()
   const names = new Map((data?.replies.team ?? []).map((m) => [m.userId, m.name]))
 
@@ -78,7 +80,7 @@ export function ReplyQueueCard({ data, now }: { data: DashboardOverview | null; 
                     </Avatar>
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium text-foreground">{name}</p>
-                      <p className="truncate text-xs text-muted-foreground">{q.preview || t('noPreview')}</p>
+                      <p className="truncate text-xs text-muted-foreground">{messagePreview(q.preview, tType) || t('noPreview')}</p>
                       {windowLeft > 0 && windowLeft <= WINDOW_WARNING_MINUTES ? (
                         <Badge variant="outline" className="mt-1 border-status-serious/40 text-status-serious">
                           {t('windowLeft', { time: formatDuration(windowLeft) })}
