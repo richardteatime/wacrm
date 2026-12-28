@@ -15,6 +15,9 @@ const tablesWithoutDomainData = new Set([
   "member_presence",
   "push_subscriptions",
   "pending_message_statuses",
+  // Always hang off a conversation, which is checked.
+  "ai_lead_states",
+  "ai_turn_jobs",
 ]);
 
 function accountScopedTables(): Set<string> {
