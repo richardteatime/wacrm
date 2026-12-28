@@ -91,9 +91,11 @@ AS $$
         WHERE m.conversation_id = c.id AND m.sender_type = 'agent' AND m.sender_id IS NOT NULL
           AND m.content_type <> 'template' AND m.status <> 'failed' AND m.created_at >= silence.since
       )
+      -- Whoever wrote last, a call says more than the chat.
       AND NOT EXISTS (
         SELECT 1 FROM appointments a
-        WHERE a.contact_id = c.contact_id AND a.status <> 'cancelled' AND a.starts_at > silence.since
+        WHERE a.contact_id = c.contact_id AND a.status <> 'cancelled'
+          AND a.starts_at > GREATEST(c.last_inbound_at, form.at - interval '5 minutes')
       )
       AND NOT EXISTS (
         SELECT 1 FROM deals d

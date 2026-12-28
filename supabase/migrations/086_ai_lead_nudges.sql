@@ -77,7 +77,7 @@ AS $$
       )
       AND NOT EXISTS (
         SELECT 1 FROM appointments a
-        WHERE a.contact_id = c.contact_id AND a.status <> 'cancelled' AND a.starts_at > silence.since
+        WHERE a.contact_id = c.contact_id AND a.status <> 'cancelled' AND a.starts_at > c.last_inbound_at
       )
       AND NOT EXISTS (
         SELECT 1 FROM deals d
