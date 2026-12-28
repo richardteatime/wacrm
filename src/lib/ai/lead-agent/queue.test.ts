@@ -29,7 +29,10 @@ vi.mock('./send', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   sendLeadMessage: h.sendLeadMessage,
 }));
-vi.mock('./messages', () => ({ typingMs: h.typingMs }));
+vi.mock('./messages', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  typingMs: h.typingMs,
+}));
 vi.mock('./outcome', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   applyLeadOutcome: h.applyLeadOutcome,
@@ -88,7 +91,7 @@ const config: AiConfig = {
   autoReplyMaxPerConversation: 12,
   handoffAgentId: null,
   embeddingsApiKey: null,
-  leadAgent: { criteria: null, qualifiedStageId: null },
+  leadAgent: { criteria: null, qualifiedStageId: null, materials: [] },
 };
 const says = (...texts: string[]): LeadMessage[] =>
   texts.map((text) => ({ text }));

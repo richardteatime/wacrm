@@ -8,12 +8,16 @@ import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { LeadOutcome } from '@/lib/ai/lead-agent/decision';
-import { typingMs, type LeadMessage } from '@/lib/ai/lead-agent/messages';
+import {
+  asRead,
+  typingMs,
+  type LeadMessage,
+} from '@/lib/ai/lead-agent/messages';
+import { MATERIAL_ICON } from '@/components/settings/lead-materials';
 
 /** One message of the chat: a reply can take several. */
-interface Turn {
+interface Turn extends LeadMessage {
   role: 'user' | 'assistant';
-  content: string;
   /** assistant-only: the agent signalled a human handoff on this turn. */
   handoff?: boolean;
   /** assistant-only, `qualify` mode: what the agent made of the lead. */
@@ -49,7 +53,7 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
     const text = input.trim();
     if (!text || sending) return;
 
-    const next: Turn[] = [...turns, { role: 'user', content: text }];
+    const next: Turn[] = [...turns, { role: 'user', text }];
     setTurns(next);
     setInput('');
     setSending(true);
@@ -59,7 +63,7 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
         headers: { 'Content-Type': 'application/json' },
         // Send only role+content — the server ignores anything else.
         body: JSON.stringify({
-          messages: next.map((t) => ({ role: t.role, content: t.content })),
+          messages: next.map((t) => ({ role: t.role, content: asRead(t) })),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -77,18 +81,16 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
       // One at a time, at the pace of WhatsApp. What the agent made of it
       // comes with the last one, or alone if it says nothing.
       const replies: Turn[] = ((data.messages ?? []) as LeadMessage[]).map(
-        ({ text }) => ({ role: 'assistant', content: text }),
+        (message) => ({ role: 'assistant', ...message }),
       );
-      if (replies.length === 0) replies.push({ role: 'assistant', content: '' });
+      if (replies.length === 0) replies.push({ role: 'assistant', text: '' });
       Object.assign(replies[replies.length - 1], {
         handoff: Boolean(data.handoff),
         lead: data.lead,
       });
       for (const [i, reply] of replies.entries()) {
         if (i > 0) {
-          await new Promise((resolve) =>
-            setTimeout(resolve, typingMs({ text: reply.content })),
-          );
+          await new Promise((resolve) => setTimeout(resolve, typingMs(reply)));
         }
         setTurns([...next, ...replies.slice(0, i + 1)]);
       }
@@ -216,8 +218,10 @@ function Bubble({ turn, before }: { turn: Turn; before?: Turn }) {
   const isOurs = turn.role === 'assistant';
   // Messages in a row stay close, as in a chat.
   const goesOn = before?.role === turn.role;
+  const { text, media } = turn;
   // Silence: what the agent made of it is shown below.
-  if (!turn.content && !turn.handoff && !turn.lead?.call) return null;
+  if (!text && !turn.handoff && !turn.lead?.call) return null;
+  const Icon = media && MATERIAL_ICON[media.kind];
   return (
     <div
       className={cn(
@@ -242,14 +246,24 @@ function Bubble({ turn, before }: { turn: Turn; before?: Turn }) {
             : 'rounded-br-sm bg-primary text-primary-foreground',
         )}
       >
-        {turn.content && (
-          <p className="whitespace-pre-wrap break-words">{turn.content}</p>
+        {Icon ? (
+          <a
+            href={media.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-2 underline-offset-4 hover:underline"
+          >
+            <Icon aria-hidden className="h-4 w-4 shrink-0" />
+            <span className="min-w-0 break-words">{text}</span>
+          </a>
+        ) : (
+          text && <p className="whitespace-pre-wrap break-words">{text}</p>
         )}
         {isOurs && turn.handoff && (
           <p
             className={cn(
               'flex items-center gap-1 text-xs text-amber-500',
-              turn.content && 'mt-1.5 border-t border-border/50 pt-1.5',
+              text && 'mt-1.5 border-t border-border/50 pt-1.5',
             )}
           >
             <UserCircle2 className="h-3.5 w-3.5" />

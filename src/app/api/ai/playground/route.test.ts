@@ -64,7 +64,7 @@ describe('POST /api/ai/playground', () => {
   })
 
   it('answers like the lead agent in qualify mode, and shows what it made of the lead', async () => {
-    h.loadAiConfig.mockResolvedValue({ leadAgent: { criteria: null, qualifiedStageId: null } })
+    h.loadAiConfig.mockResolvedValue({ leadAgent: {} })
     await expect(post(chat(41))).resolves.toEqual({
       status: 200,
       body: {
@@ -79,7 +79,7 @@ describe('POST /api/ai/playground', () => {
   })
 
   it('counts as one reply the messages it wrote in a row', async () => {
-    h.loadAiConfig.mockResolvedValue({ leadAgent: { criteria: null, qualifiedStageId: null } })
+    h.loadAiConfig.mockResolvedValue({ leadAgent: {} })
     const says = (role: string, ...texts: string[]) => texts.map((content) => ({ role, content }))
     await post([
       ...says('assistant', 'ciao!', 'come posso aiutarti?'),
@@ -92,7 +92,7 @@ describe('POST /api/ai/playground', () => {
 
   it('offers real times, but books nothing', async () => {
     const calendar = { timeZone: 'Europe/Rome' }
-    h.loadAiConfig.mockResolvedValue({ leadAgent: { criteria: null, qualifiedStageId: null } })
+    h.loadAiConfig.mockResolvedValue({ leadAgent: {} })
     h.loadLeadCalendar.mockResolvedValue(calendar)
     h.decideLeadTurn.mockResolvedValue({ outcome: 'qualified', call: '2026-12-29T11:30:00.000Z' })
     const { body } = await post(chat(1))

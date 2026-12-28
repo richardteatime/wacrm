@@ -14,6 +14,7 @@ import { AiError, type AiProvider } from '@/lib/ai/types'
 import { normalizeOpenAiCompatibleBaseUrl } from '@/lib/ai/providers/openai-compatible'
 import { canReuseStoredAiKey } from '@/lib/ai/stored-key'
 import { FollowUpStepError, parseFollowUpSteps } from '@/lib/ai/lead-agent/follow-up-steps'
+import { MaterialError, parseMaterials } from '@/lib/ai/lead-agent/materials'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
@@ -38,7 +39,7 @@ export async function GET() {
       // `api_key` is selected only to derive `has_key` — it is stripped
       // out below and never returned to the client.
       .select(
-        'provider, model, base_url, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, auto_reply_mode, qualify_criteria, qualified_stage_id, followup_steps, transcription_model, api_key, embeddings_api_key',
+        'provider, model, base_url, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, auto_reply_mode, qualify_criteria, qualified_stage_id, materials, followup_steps, transcription_model, api_key, embeddings_api_key',
       )
       .eq('account_id', accountId)
       .maybeSingle()
@@ -154,6 +155,9 @@ export async function POST(request: Request) {
         if (!stage) return bad(t('ai.stageNotFound'))
       }
       leadAgent.qualified_stage_id = stageId || null
+    }
+    if ('materials' in body) {
+      leadAgent.materials = parseMaterials(body.materials, accountId)
     }
     if ('followup_steps' in body) {
       leadAgent.followup_steps = await parseFollowUpSteps(
@@ -356,7 +360,9 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true })
   } catch (err) {
-    if (err instanceof FollowUpStepError) return bad(err.message)
+    if (err instanceof FollowUpStepError || err instanceof MaterialError) {
+      return bad(err.message)
+    }
     return toErrorResponse(err)
   }
 }

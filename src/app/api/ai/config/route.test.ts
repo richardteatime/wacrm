@@ -289,6 +289,17 @@ describe('POST /api/ai/config lead agent settings', () => {
     expect(h.updates[0]).not.toHaveProperty('qualify_criteria')
     expect(h.updates[0]).not.toHaveProperty('qualified_stage_id')
     expect(h.updates[0]).not.toHaveProperty('followup_steps')
+    expect(h.updates[0]).not.toHaveProperty('materials')
+  })
+
+  it('saves the materials, or says what is wrong with one', async () => {
+    const link = { kind: 'link', title: 'Work', when: 'They ask', url: 'https://acme.it/work' }
+    await post({ ...base, materials: [link] })
+    expect(h.updates).toMatchObject([{ materials: [link] }])
+    const res = await post({ ...base, materials: [{ ...link, when: '' }] })
+    expect(res.status).toBe(400)
+    expect(res.body.error).toContain('Material 1')
+    expect(h.updates).toHaveLength(1)
   })
 
   it('saves the follow-ups as they were checked', async () => {

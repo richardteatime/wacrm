@@ -11,14 +11,14 @@ import {
 import { listOpenings, type LeadCalendar } from './calendar';
 import type { LeadKnowledge } from './context';
 import {
-  LEAD_DECISION_SCHEMA,
-  LEAD_DECISION_SCHEMA_WITH_CALL,
+  leadDecisionSchema,
   mergeProfile,
   parseLeadDecision,
   type LeadDecision,
   type LeadProfile,
 } from './decision';
 import { extractLinks, findUnknownLinks, withoutUnknownLinks } from './links';
+import { findMaterial, isAmong, materialCodes, toMessage } from './materials';
 import { fullText, type LeadMessage } from './messages';
 import {
   buildLeadSystemPrompt,
@@ -56,7 +56,7 @@ export interface LeadTurnInput {
 
 export interface LeadTurn extends Omit<
   LeadDecision,
-  'messages' | 'call_start'
+  'messages' | 'call_start' | 'material'
 > {
   messages: LeadMessage[];
   /** When the call with this lead is, if one is booked. */
@@ -76,9 +76,12 @@ type SettledDecision = Omit<LeadDecision, 'call_start'> &
 export async function decideLeadTurn(input: LeadTurnInput): Promise<LeadTurn> {
   const { config, messages, lead, knowledge, profile, repliesSent, calendar } =
     input;
-  const criteria = config.leadAgent?.criteria ?? null;
+  const { criteria = null, materials = [] } = config.leadAgent ?? {};
   const maxReplies = config.autoReplyMaxPerConversation;
-  const sentByUs = messages.filter((m) => m.role === 'assistant');
+  const sentByUs = messages
+    .filter((m) => m.role === 'assistant')
+    .map((m) => m.content);
+  const codes = materialCodes(materials);
   const instructions: LeadPromptInput = {
     businessContext: config.systemPrompt,
     criteria,
@@ -88,10 +91,10 @@ export async function decideLeadTurn(input: LeadTurnInput): Promise<LeadTurn> {
     repliesSent,
     maxReplies,
     linksSent: [
-      ...new Set(
-        sentByUs.flatMap((m) => extractLinks(m.content).map((l) => l.key))
-      ),
+      ...new Set(sentByUs.flatMap(extractLinks).map((link) => link.key)),
     ],
+    materials,
+    materialsSent: codes.filter((_, i) => isAmong(materials[i], sentByUs)),
     calendar,
     now: new Date(),
   };
@@ -99,6 +102,7 @@ export async function decideLeadTurn(input: LeadTurnInput): Promise<LeadTurn> {
     config.systemPrompt ?? '',
     criteria ?? '',
     ...knowledge.documents,
+    ...materials.map(({ url }) => url),
     calendar?.page.url ?? '',
     JSON.stringify(lead),
     ...messages.map((m) => m.content),
@@ -122,9 +126,10 @@ export async function decideLeadTurn(input: LeadTurnInput): Promise<LeadTurn> {
         config,
         systemPrompt: buildLeadSystemPrompt({ ...instructions, corrections }),
         messages: framed(messages),
-        schema: calendar
-          ? LEAD_DECISION_SCHEMA_WITH_CALL
-          : LEAD_DECISION_SCHEMA,
+        schema: leadDecisionSchema({
+          calls: calendar !== null,
+          materials: codes,
+        }),
         maxOutputTokens: MAX_DECISION_TOKENS,
       });
       input.onUsage?.(usage);
@@ -146,13 +151,14 @@ export async function decideLeadTurn(input: LeadTurnInput): Promise<LeadTurn> {
         delete decision.profile.email;
       }
 
-      const unknown = findUnknownLinks(
-        fullText(decision.messages),
-        linkSources
-      );
+      const { material } = decision;
+      const unknown = [
+        ...findUnknownLinks(fullText(decision.messages), linkSources),
+        ...(material && !codes.includes(material) ? [material] : []),
+      ];
       if (unknown.length === 0) return decision;
       if (call < MAX_MODEL_CALLS) {
-        correction = `C'erano link o indirizzi che l'azienda non ha: ${unknown.join(', ')}. Scrivila senza. Se la persona ha chiesto proprio quello, di' che glielo manda un collega e scegli "needs_human".`;
+        correction = `C'erano link, indirizzi o materiali che l'azienda non ha: ${unknown.join(', ')}. Scrivila senza. Se la persona ha chiesto proprio quello, di' che glielo manda un collega e scegli "needs_human".`;
         continue;
       }
       // Still inventing: send the rest, and let a person give the real one.
@@ -169,16 +175,22 @@ export async function decideLeadTurn(input: LeadTurnInput): Promise<LeadTurn> {
     }
   };
 
-  const decision = await settleCall(ask, input);
+  const { material: code, ...decision } = await settleCall(ask, input);
   const outOfReplies =
     decision.outcome === 'continue' && repliesSent + 1 >= maxReplies;
+  const material = findMaterial(materials, code);
+  // Some write the link as well: once is enough.
+  const isMissing = material && !isAmong(material, decision.messages);
   return {
     ...decision,
     ...(outOfReplies && {
       outcome: 'needs_human' as const,
       handoff_reason: t('reasonLimit'),
     }),
-    messages: decision.messages.map((text) => ({ text })),
+    messages: [
+      ...decision.messages.map((text) => ({ text })),
+      ...(isMissing ? [toMessage(material)] : []),
+    ],
     profile: mergeProfile(profile, decision.profile),
   };
 }
@@ -221,6 +233,7 @@ async function settleCall(
       outcome: 'needs_human' as const,
       handoff_reason: getT('Handoff')('reasonCall', { time: wanted }),
       call: null,
+      material: null,
     };
     // Still sure that it is booked: better silence, and a person.
     if (corrections === MAX_CALL_CORRECTIONS) {

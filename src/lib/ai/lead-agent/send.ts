@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadAccountMetaCredentials } from '@/lib/flows/meta-send';
+import { basenameFromUrl } from '@/lib/media/filename';
 import { MediaAccessError } from '@/lib/storage/media-access';
 import {
   persistBotMessage,
@@ -9,6 +10,7 @@ import {
 } from '@/lib/whatsapp/engine-send';
 import {
   MetaApiError,
+  sendMediaMessage,
   sendTemplateMessage,
   sendTextMessage,
 } from '@/lib/whatsapp/meta-api';
@@ -68,7 +70,7 @@ function sendFailure(err: unknown): SendFailure {
       TEMPORARY_META_CODES.has(code ?? 0);
     return temporary ? 'retry' : 'refused';
   }
-  // The picture of a template: Meta was not asked yet.
+  // A file we could not hand over: Meta was not asked yet.
   if (err instanceof MediaAccessError) return 'retry';
   const cause = (err as { cause?: { code?: string } } | null)?.cause;
   return NEVER_LEFT.has(cause?.code ?? '') ? 'retry' : 'uncertain';
@@ -121,25 +123,45 @@ export async function sendLeadMessage(
   }
 ): Promise<void> {
   const { accountId, conversationId } = args;
-  const { text } = args.message;
+  const { text, media } = args.message;
   const recipient = await resolveEngineRecipient(db, args);
   const credentials = await loadAccountMetaCredentials(db, accountId);
-  const previewUrl = /https?:\/\//.test(text);
-  const messageId = await deliver(db, recipient, (to) =>
-    sendTextMessage({ ...credentials, to, text, previewUrl })
-  );
+  const messageId = await deliver(db, recipient, (to) => {
+    const target = { ...credentials, to };
+    if (!media) {
+      const previewUrl = /https?:\/\//.test(text);
+      return sendTextMessage({ ...target, text, previewUrl });
+    }
+    const { kind, url: link } = media;
+    return sendMediaMessage({
+      ...target,
+      accountId,
+      kind,
+      link,
+      ...(kind === 'document'
+        ? { filename: documentName(text, link) }
+        : { caption: text }),
+    });
+  });
   await record(db, {
     accountId,
     conversationId,
     row: {
-      content_type: 'text',
+      content_type: media?.kind ?? 'text',
       content_text: text,
+      media_url: media?.url ?? null,
       message_id: messageId,
       status: 'sent',
       ai_generated: true,
     },
     lastMessageText: text,
   });
+}
+
+/** Phones choose what opens a document by its extension. */
+function documentName(title: string, url: string): string {
+  const extension = /\.\w+$/.exec(basenameFromUrl(url))?.[0] ?? '';
+  return title.toLowerCase().endsWith(extension) ? title : title + extension;
 }
 
 export interface LeadTemplate {

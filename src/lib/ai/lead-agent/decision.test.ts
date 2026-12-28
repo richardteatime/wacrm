@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  LEAD_DECISION_SCHEMA,
-  LEAD_DECISION_SCHEMA_WITH_CALL,
+  leadDecisionSchema,
   mergeProfile,
   parseLeadDecision,
 } from './decision';
@@ -21,7 +20,7 @@ const DECISION = {
 const raw = (over: Record<string, unknown> = {}) =>
   JSON.stringify({ ...DECISION, ...over });
 
-describe('LEAD_DECISION_SCHEMA', () => {
+describe('leadDecisionSchema', () => {
   it('stays within what OpenAI and Anthropic enforce: closed objects, all keys required', () => {
     const visit = (node: unknown) => {
       if (!node || typeof node !== 'object') return;
@@ -34,8 +33,16 @@ describe('LEAD_DECISION_SCHEMA', () => {
       }
       Object.values(schema).forEach(visit);
     };
-    visit(LEAD_DECISION_SCHEMA);
-    visit(LEAD_DECISION_SCHEMA_WITH_CALL);
+    visit(leadDecisionSchema({ calls: false, materials: [] }));
+    visit(leadDecisionSchema({ calls: true, materials: ['M1'] }));
+  });
+
+  it('asks only for what the account uses', () => {
+    const keys = (uses: Parameters<typeof leadDecisionSchema>[0]) =>
+      (leadDecisionSchema(uses) as { required: string[] }).required.slice(5);
+    expect(keys({ calls: false, materials: [] })).toEqual([]);
+    expect(keys({ calls: true, materials: [] })).toEqual(['call_start']);
+    expect(keys({ calls: false, materials: ['M1'] })).toEqual(['material']);
   });
 });
 
@@ -45,6 +52,7 @@ describe('parseLeadDecision', () => {
       ...DECISION,
       profile: { name: 'Marco', need: 'un sito', interest_level: 'high' },
       call_start: null,
+      material: null,
     });
   });
 
@@ -143,6 +151,22 @@ describe('parseLeadDecision', () => {
       'tre\nquattro',
     ]);
   });
+
+  it('counts the material among them', () => {
+    const answer = { messages: ['uno', 'due', 'tre'], material: 'M1' };
+    expect(parseLeadDecision(raw(answer))).toMatchObject({
+      messages: ['uno', 'due\ntre'],
+      material: 'M1',
+    });
+  });
+
+  it.each(['not_qualified', 'opted_out'])(
+    'sends no material with a goodbye (%s)',
+    (outcome) => {
+      const { material } = parseLeadDecision(raw({ outcome, material: 'M1' }));
+      expect(material).toBeNull();
+    }
+  );
 
   it('says nothing twice in a row', () => {
     expect(read(['ok', 'ok', '', 'dimmi'])).toEqual(['ok', 'dimmi']);

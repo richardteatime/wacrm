@@ -4,6 +4,7 @@ import {
   type LeadCalendar,
 } from './calendar';
 import type { LeadProfile } from './decision';
+import { materialInstructions, type Material } from './materials';
 
 // The lead agent's instructions. Written in Italian because its tone was
 // tuned on Italian leads; it answers in whatever language the lead uses.
@@ -96,6 +97,9 @@ export interface LeadPromptInput {
   repliesSent: number;
   maxReplies: number;
   linksSent: string[];
+  materials: Material[];
+  /** Codes of those the lead has got already. */
+  materialsSent: string[];
   calendar: LeadCalendar | null;
   now: Date;
   /** What was wrong with the answers already thrown away in this turn. */
@@ -105,7 +109,7 @@ export interface LeadPromptInput {
 const SECTION_BREAK = '\n\n=====\n\n';
 
 export function buildLeadSystemPrompt(input: LeadPromptInput): string {
-  const { lead, knowledge, linksSent, calendar, corrections = [] } = input;
+  const { lead, knowledge, materials, calendar, corrections = [] } = input;
   const left = input.maxReplies - input.repliesSent;
 
   const state = [
@@ -113,7 +117,12 @@ export function buildLeadSystemPrompt(input: LeadPromptInput): string {
     `Provenienza: ${lead.source ? JSON.stringify(lead.source) : 'ha scritto di sua iniziativa'}`,
     `Dati lasciati dalla persona: ${JSON.stringify({ name: lead.name, email: lead.email, ...lead.answers })}`,
     `Cosa sai già: ${JSON.stringify(input.profile)}`,
-    `Link già inviati: ${linksSent.length ? linksSent.join(', ') : 'nessuno'}`,
+    `Link già inviati: ${input.linksSent.join(', ') || 'nessuno'}`,
+    ...(materials.length
+      ? [
+          `Materiali già inviati: ${input.materialsSent.join(', ') || 'nessuno'}`,
+        ]
+      : []),
     ...(calendar ? calendarFacts(calendar, input.now) : []),
     left <= 1
       ? 'QUESTA È LA TUA ULTIMA RISPOSTA in questa chat: scegli un outcome diverso da "continue" e chiudi passando la mano.'
@@ -126,6 +135,7 @@ export function buildLeadSystemPrompt(input: LeadPromptInput): string {
     `L'AZIENDA\n${input.businessContext?.trim() || '(nessuna descrizione: non inventare nulla, un collega darà i dettagli)'}`,
     `CRITERI: QUANDO UN LEAD È BUONO\n${input.criteria?.trim() || "(nessun criterio indicato: è buono chi ha un'esigenza concreta che l'azienda può soddisfare)"}`,
     `INFORMAZIONI DELL'AZIENDA\n${knowledge.length ? knowledge.join('\n\n---\n\n') : '(nessuna: per prezzi, tempi e dettagli rimanda a un collega)'}`,
+    ...(materials.length ? [materialInstructions(materials)] : []),
     state.join('\n'),
     // Here and not in the chat, where nothing may pass for an instruction.
     ...(corrections.length

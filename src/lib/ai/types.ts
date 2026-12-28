@@ -6,6 +6,8 @@
 // whether the account is on OpenAI or Anthropic.
 // ============================================================
 
+import type { Material } from './lead-agent/materials'
+
 export type AiProvider = 'openai' | 'anthropic' | 'openai_compatible'
 
 /**
@@ -45,6 +47,8 @@ export interface LeadAgentConfig {
   criteria: string | null
   /** Pipeline stage a qualified lead's deal goes to; null = no deal. */
   qualifiedStageId: string | null
+  /** Links and files it may send, checked when they were saved. */
+  materials: Material[]
 }
 
 /** A single conversation turn in the shape both providers accept. */

@@ -21,7 +21,7 @@ const config: AiConfig = {
   autoReplyMaxPerConversation: 12,
   handoffAgentId: null,
   embeddingsApiKey: null,
-  leadAgent: { criteria: null, qualifiedStageId: null },
+  leadAgent: { criteria: null, qualifiedStageId: null, materials: [] },
 };
 const messages: ChatMessage[] = [
   { role: 'user', content: 'ciao, vorrei un sito' },
@@ -114,6 +114,71 @@ describe('decideLeadTurn', () => {
     );
     await expect(decide()).rejects.toMatchObject({ code: 'timeout' });
     expect(generateStructured).toHaveBeenCalledTimes(1);
+  });
+
+  describe('with something to show', () => {
+    const PRICES = '/api/media/flow-media/account-a/1-listino.pdf';
+    const SITES = 'https://acme.it/ristoranti';
+    const showing: AiConfig = {
+      ...config,
+      leadAgent: {
+        ...config.leadAgent!,
+        materials: [
+          { kind: 'link', title: 'Siti', when: 'ristoranti', url: SITES },
+          { kind: 'document', title: 'Listino', when: 'prezzi', url: PRICES },
+        ],
+      },
+    };
+
+    it('sends the material it picked after the messages', async () => {
+      answers(
+        { ...says('bello!', 'guarda questi due'), material: 'M1' },
+        { ...says('ti mando il listino'), material: 'M2' }
+      );
+      await expect(decide({ config: showing })).resolves.toMatchObject(
+        sends('bello!', 'guarda questi due', SITES)
+      );
+      const { messages } = await decide({ config: showing });
+      expect(messages).toEqual([
+        { text: 'ti mando il listino' },
+        { text: 'Listino', media: { kind: 'document', url: PRICES } },
+      ]);
+    });
+
+    it('sends a link once, even if it wrote it too', async () => {
+      answers({ ...says('guarda', SITES), material: 'M1' });
+      await expect(decide({ config: showing })).resolves.toMatchObject(
+        sends('guarda', SITES)
+      );
+    });
+
+    it('is told what the lead has got already', async () => {
+      const sent = ['guarda questi due', SITES].map((content) => ({
+        role: 'assistant' as const,
+        content,
+      }));
+      answers({});
+      await decide({ config: showing, messages: [...messages, ...sent] });
+      expect(generateStructured.mock.lastCall?.[0].systemPrompt).toContain(
+        'Materiali già inviati: M1\n'
+      );
+    });
+
+    it('has one that is not there corrected, or leaves it to a person', async () => {
+      const wrong = { ...says('ti mando il video'), material: 'M9' };
+      answers(wrong, says('il video te lo manda un collega'));
+      await expect(decide({ config: showing })).resolves.toMatchObject({
+        ...sends('il video te lo manda un collega'),
+        outcome: 'continue',
+      });
+      expect(correction()).toContain('M9');
+
+      answers(wrong, wrong);
+      await expect(decide({ config: showing })).resolves.toMatchObject({
+        ...sends('ti mando il video'),
+        outcome: 'needs_human',
+      });
+    });
   });
 
   it('has an invented link corrected', async () => {

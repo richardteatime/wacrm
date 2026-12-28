@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ChatMessage } from '../types';
+import { MEDIA_LABEL } from './messages';
 
 // The conversation as the lead agent reads it. Unlike the plain auto-reply
 // context, nothing is skipped: the welcome template says what the lead is
@@ -11,7 +12,7 @@ const MAX_MESSAGE_CHARS = 1500;
 /** People say more than they write: this is six or seven minutes. */
 const MAX_VOICE_NOTE_CHARS = 6000;
 
-export const VOICE_NOTE = '[messaggio vocale]';
+export const VOICE_NOTE = MEDIA_LABEL.audio;
 
 /** How long a voice note may take to become text, before we go on without. */
 const TRANSCRIPTION_MS = 90_000;
@@ -36,14 +37,6 @@ export interface Transcript {
   listening: boolean;
 }
 
-const MEDIA_LABEL: Record<string, string> = {
-  audio: VOICE_NOTE,
-  image: '[immagine]',
-  video: '[video]',
-  document: '[documento]',
-  location: '[posizione]',
-};
-
 function rowText(row: TranscriptRow): string {
   const body = row.content_text?.trim() ?? '';
   if (row.sender_type === 'customer') {
@@ -57,11 +50,10 @@ function rowText(row: TranscriptRow): string {
     const safe = body.replace(/\[\s*(operatore umano)\s*\]/gi, '($1)');
     return [label, safe].filter(Boolean).join(' ');
   }
-  if (body) return body;
   if (row.content_type === 'template') {
-    return `[messaggio automatico: ${row.template_name ?? 'modello'}]`;
+    return body || `[messaggio automatico: ${row.template_name ?? 'modello'}]`;
   }
-  return MEDIA_LABEL[row.content_type] ?? '';
+  return [MEDIA_LABEL[row.content_type], body].filter(Boolean).join(' ');
 }
 
 export function toTranscript(rows: TranscriptRow[]): ChatMessage[] {

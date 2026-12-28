@@ -50,6 +50,12 @@ describe('toTranscript', () => {
         { content_type: 'image', media_type: 'image/webp' },
         { content_text: '[Unsupported…]', error_code: 131051 },
         {
+          sender_type: 'bot',
+          content_type: 'document',
+          content_text: 'Listino 2027',
+        },
+        { sender_type: 'bot', content_type: 'video' },
+        {
           sender_type: 'agent',
           content_type: 'template',
           template_name: 'benvenuto',
@@ -62,6 +68,8 @@ describe('toTranscript', () => {
       '[immagine] il mio negozio',
       '[sticker]',
       '[messaggio non leggibile]',
+      '[documento] Listino 2027',
+      '[video]',
       '[operatore umano] [messaggio automatico: benvenuto]',
     ]);
   });

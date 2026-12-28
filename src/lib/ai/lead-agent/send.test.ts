@@ -6,6 +6,7 @@ import { MetaApiError } from '@/lib/whatsapp/meta-api';
 
 const h = vi.hoisted(() => ({
   sendTextMessage: vi.fn(),
+  sendMediaMessage: vi.fn(),
   sendTemplateMessage: vi.fn(),
   persistBotMessage: vi.fn(),
   resolveEngineRecipient: vi.fn(),
@@ -13,6 +14,7 @@ const h = vi.hoisted(() => ({
 vi.mock('@/lib/whatsapp/meta-api', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   sendTextMessage: h.sendTextMessage,
+  sendMediaMessage: h.sendMediaMessage,
   sendTemplateMessage: h.sendTemplateMessage,
 }));
 vi.mock('@/lib/flows/meta-send', () => ({
@@ -27,15 +29,16 @@ vi.mock('@/lib/whatsapp/engine-send', async (importOriginal) => ({
   persistBotMessage: h.persistBotMessage,
 }));
 
+import type { LeadMessage } from './messages';
 import { sendLeadMessage, sendLeadTemplate } from './send';
 
 const db = {} as SupabaseClient;
-const send = (text = 'Ciao!') =>
+const send = (text = 'Ciao!', media?: LeadMessage['media']) =>
   sendLeadMessage(db, {
     accountId: 'a',
     conversationId: 'c',
     contactId: 'ct',
-    message: { text },
+    message: { text, media },
   });
 const network = (code?: string) =>
   Object.assign(new TypeError('fetch failed'), {
@@ -44,6 +47,7 @@ const network = (code?: string) =>
 
 beforeEach(() => {
   h.sendTextMessage.mockReset().mockResolvedValue({ messageId: 'wamid.1' });
+  h.sendMediaMessage.mockReset().mockResolvedValue({ messageId: 'wamid.3' });
   h.sendTemplateMessage.mockReset().mockResolvedValue({ messageId: 'wamid.2' });
   h.persistBotMessage.mockReset().mockResolvedValue(undefined);
   h.resolveEngineRecipient.mockReset().mockResolvedValue({
@@ -77,6 +81,33 @@ describe('sendLeadMessage', () => {
   });
 
   it.each([
+    ['document', 'Listino', 'listino.pdf', { filename: 'Listino.pdf' }],
+    ['document', 'Listino.PDF', 'listino.pdf', { filename: 'Listino.PDF' }],
+    ['image', 'Il negozio', 'foto.png', { caption: 'Il negozio' }],
+  ] as const)(
+    'sends a file with its name: %s %s',
+    async (kind, title, object, shown) => {
+      const url = `/api/media/flow-media/account-a/1700000000000-${object}`;
+      await send(title, { kind, url });
+      expect(h.sendMediaMessage).toHaveBeenCalledWith({
+        phoneNumberId: 'pn',
+        accessToken: 'tok',
+        to: '393331234567',
+        accountId: 'a',
+        kind,
+        link: url,
+        ...shown,
+      });
+      expect(h.sendTextMessage).not.toHaveBeenCalled();
+      expect(h.persistBotMessage.mock.calls[0][1]).toMatchObject({
+        row: { content_type: kind, content_text: title, media_url: url },
+        lastMessageText: title,
+      });
+    }
+  );
+
+  it.each([
+    ['a file that cannot be handed over', new MediaAccessError('x'), 'retry'],
     ['a Meta outage', new MetaApiError('x', { httpStatus: 503 }), 'retry'],
     [
       'an internal error Meta explains',

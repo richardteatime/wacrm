@@ -30,7 +30,9 @@ import {
 import { SettingsPanelHead } from './settings-panel-head';
 import { AiKnowledgeCard } from './ai-knowledge';
 import { LeadFollowUps } from './lead-follow-ups';
+import { LeadMaterials } from './lead-materials';
 import type { FollowUpStep } from '@/lib/ai/lead-agent/follow-up-steps';
+import type { Material } from '@/lib/ai/lead-agent/materials';
 import {
   AI_PROVIDER_DEFAULT_MODEL,
   TRANSCRIPTION_DEFAULT_MODEL,
@@ -101,6 +103,7 @@ export function AiConfig() {
   // Empty string = don't create deals.
   const [qualifiedStageId, setQualifiedStageId] = useState('');
   const [stages, setStages] = useState<{ id: string; label: string }[]>([]);
+  const [materials, setMaterials] = useState<Material[]>([]);
   const [followUps, setFollowUps] = useState<FollowUpStep[]>([]);
 
   // Guard keyed on the account (not a bare boolean) so an in-place
@@ -134,6 +137,7 @@ export function AiConfig() {
         setReplyMode(data.auto_reply_mode ?? 'answer');
         setCriteria(data.qualify_criteria ?? '');
         setQualifiedStageId(data.qualified_stage_id ?? '');
+        setMaterials(data.materials ?? []);
         setFollowUps(data.followup_steps ?? []);
         setHasStoredKey(Boolean(data.has_key));
         setApiKey(data.has_key ? MASKED_KEY : '');
@@ -220,6 +224,7 @@ export function AiConfig() {
     qualify_criteria: criteria.trim() || null,
     qualified_stage_id: qualifiedStageId || null,
     // Left alone in the other mode, where nobody could see what is wrong.
+    materials: replyMode === 'qualify' ? materials : undefined,
     followup_steps: replyMode === 'qualify' ? followUps : undefined,
   });
 
@@ -313,6 +318,7 @@ export function AiConfig() {
         setReplyMode('answer');
         setCriteria('');
         setQualifiedStageId('');
+        setMaterials([]);
         setFollowUps([]);
       } else {
         const data = await res.json();
@@ -735,11 +741,18 @@ export function AiConfig() {
         </Card>
 
         {replyMode === 'qualify' && (
-          <LeadFollowUps
-            steps={followUps}
-            onChange={setFollowUps}
-            disabled={disabled}
-          />
+          <>
+            <LeadMaterials
+              materials={materials}
+              onChange={setMaterials}
+              disabled={disabled}
+            />
+            <LeadFollowUps
+              steps={followUps}
+              onChange={setFollowUps}
+              disabled={disabled}
+            />
+          </>
         )}
 
         <AiKnowledgeCard

@@ -47,10 +47,12 @@ export interface LeadDecision {
   summary: string;
   /** The call they agreed to, "2026-12-29 12:30" in the account's time. */
   call_start: string | null;
+  /** Code of the material that goes out after the messages. */
+  material: string | null;
 }
 
-/** JSON Schema within the subset both OpenAI and Anthropic enforce. */
-export const LEAD_DECISION_SCHEMA = {
+/** What every account gets, see `leadDecisionSchema`. */
+const BASE_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   required: ['profile', 'outcome', 'handoff_reason', 'messages', 'summary'],
@@ -100,19 +102,37 @@ export const LEAD_DECISION_SCHEMA = {
   },
 } as const;
 
-/** The same, for an account whose agent can book calls. */
-export const LEAD_DECISION_SCHEMA_WITH_CALL = {
-  ...LEAD_DECISION_SCHEMA,
-  required: [...LEAD_DECISION_SCHEMA.required, 'call_start'],
-  properties: {
-    ...LEAD_DECISION_SCHEMA.properties,
-    call_start: {
-      type: ['string', 'null'],
-      description:
-        'The free time they agreed to, as "YYYY-MM-DD HH:MM"; null until they do',
-    },
-  },
-} as const;
+/**
+ * JSON Schema of the answer, within the subset both OpenAI and Anthropic
+ * enforce. The keys for what an account does not use are left out.
+ */
+export function leadDecisionSchema(uses: {
+  /** The agent can book calls. */
+  calls: boolean;
+  /** Codes of the materials it can send. */
+  materials: string[];
+}): object {
+  const extra = {
+    ...(uses.calls && {
+      call_start: {
+        type: ['string', 'null'],
+        description:
+          'The free time they agreed to, as "YYYY-MM-DD HH:MM"; null until they do',
+      },
+    }),
+    ...(uses.materials.length > 0 && {
+      material: {
+        anyOf: [{ type: 'string', enum: uses.materials }, { type: 'null' }],
+        description: 'Code of the material to send after the messages',
+      },
+    }),
+  };
+  return {
+    ...BASE_SCHEMA,
+    required: [...BASE_SCHEMA.required, ...Object.keys(extra)],
+    properties: { ...BASE_SCHEMA.properties, ...extra },
+  };
+}
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_FIELD_CHARS = 500;
@@ -175,7 +195,7 @@ function toWhatsAppText(message: string): string {
     .trim();
 }
 
-function readMessages(value: unknown): string[] {
+function readMessages(value: unknown, max: number): string[] {
   // One string, from providers without schema support, holds them all.
   const written = typeof value === 'string' ? value.split(/\n{2,}/) : value;
   if (!Array.isArray(written)) return [];
@@ -183,10 +203,7 @@ function readMessages(value: unknown): string[] {
     .map((item) => (typeof item === 'string' ? toWhatsAppText(item) : ''))
     .filter((item, i, all) => item && item !== all[i - 1]);
   // One too many joins the last rather than being lost.
-  return [
-    ...texts.slice(0, MAX_MESSAGES - 1),
-    texts.slice(MAX_MESSAGES - 1).join('\n'),
-  ]
+  return [...texts.slice(0, max - 1), texts.slice(max - 1).join('\n')]
     .filter(Boolean)
     .map((item) => item.slice(0, MAX_MESSAGE_CHARS).trimEnd());
 }
@@ -199,7 +216,13 @@ export function parseLeadDecision(raw: string): LeadDecision {
   const data = readJsonObject(raw);
   const outcome = LEAD_OUTCOMES.find((o) => o === data.outcome);
   if (!outcome) throw badDecision();
-  const messages = readMessages(data.messages);
+  const isOver = outcome === 'not_qualified' || outcome === 'opted_out';
+  const material = isOver ? null : text(data.material, MAX_FIELD_CHARS) || null;
+  const messages = readMessages(
+    data.messages,
+    // Whoever wants no more messages gets the goodbye in one.
+    outcome === 'opted_out' ? 1 : MAX_MESSAGES - (material ? 1 : 0)
+  );
   // Silence is fine once a person takes over, never mid-conversation.
   if (outcome === 'continue' && messages.length === 0) throw badDecision();
   return {
@@ -207,13 +230,10 @@ export function parseLeadDecision(raw: string): LeadDecision {
     outcome,
     handoff_reason:
       outcome === 'continue' ? '' : text(data.handoff_reason, MAX_FIELD_CHARS),
-    // Whoever wants no more messages gets the goodbye in one.
-    messages:
-      outcome === 'opted_out' && messages.length > 0
-        ? [messages.join('\n')]
-        : messages,
+    messages,
     summary: text(data.summary, MAX_SUMMARY_CHARS),
     call_start: text(data.call_start, MAX_FIELD_CHARS) || null,
+    material,
   };
 }
 

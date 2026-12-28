@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { decrypt } from '@/lib/whatsapp/encryption'
+import type { Material } from './lead-agent/materials'
 import type { AiConfig } from './types'
 
 interface AiConfigRow {
@@ -17,10 +18,11 @@ interface AiConfigRow {
   auto_reply_mode: 'answer' | 'qualify'
   qualify_criteria: string | null
   qualified_stage_id: string | null
+  materials: Material[]
 }
 
 const CONFIG_COLUMNS =
-  'provider, model, base_url, api_key, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, embeddings_api_key, transcription_model, auto_reply_mode, qualify_criteria, qualified_stage_id'
+  'provider, model, base_url, api_key, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, embeddings_api_key, transcription_model, auto_reply_mode, qualify_criteria, qualified_stage_id, materials'
 
 /**
  * Load and decrypt the account's AI config for *use* (draft or
@@ -90,6 +92,7 @@ export async function loadAiConfig(
       leadAgent: {
         criteria: row.qualify_criteria,
         qualifiedStageId: row.qualified_stage_id,
+        materials: row.materials,
       },
     }),
   }

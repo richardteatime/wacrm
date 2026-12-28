@@ -31,8 +31,9 @@ const MAX_TURNS = 20
  * master switch is off (requireActive:false) so you can try it before
  * going live. Stateless: the client sends the running transcript each turn.
  *
- * Answers with the `messages` the customer would get, in order. In
- * `qualify` mode they come with what the agent made of the lead.
+ * Answers with the `messages` the customer would get, in order; the client
+ * sends them back the way `asRead` shows them. In `qualify` mode they come
+ * with what the agent made of the lead.
  */
 export async function POST(request: Request) {
   try {
