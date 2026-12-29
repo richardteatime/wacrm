@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   dispatchInboundToAiReply: vi.fn(),
   dispatchWebhookEvent: vi.fn(),
   applyMessageStatus: vi.fn(),
+  notifyNotDelivered: vi.fn(),
   applyInboundOptOut: vi.fn(),
   applyMarketingPreference: vi.fn(),
   transcribeVoiceNote: vi.fn(),
@@ -312,10 +313,12 @@ vi.mock('@/lib/webhooks/deliver', () => ({
 vi.mock('@/lib/whatsapp/message-status-sync', () => ({
   applyMessageStatus: h.applyMessageStatus,
 }))
+vi.mock('@/lib/notifications/sending-alerts', () => ({
+  notifyNotDelivered: h.notifyNotDelivered,
+}))
 vi.mock('@/lib/whatsapp/opt-out-inbound', () => ({
   applyInboundOptOut: h.applyInboundOptOut,
   applyMarketingPreference: h.applyMarketingPreference,
-  MARKETING_REFUSED_CODE: 131050,
 }))
 
 import { POST } from './route'
@@ -608,6 +611,13 @@ describe('inbound webhook: what the AI is told about a message', () => {
 
   it('is text when there is something to read', async () => {
     await expect(kindOf()).resolves.toBe('text')
+  })
+  it('is what it says, and when it came', async () => {
+    await runWebhook()
+    expect(h.dispatchInboundToAiReply.mock.calls[0][0]).toMatchObject({
+      text: h.state.upsertCalls[0].row.content_text,
+      receivedAt: expect.any(String),
+    })
   })
   it('is text for a photo with a caption, as before', async () => {
     await expect(
@@ -1300,6 +1310,20 @@ describe('status webhook: failed statuses keep Meta\'s reason (#535)', () => {
     expect(reason).toContain(FAILED_STATUS.errors[0].error_data.details)
   })
 
+  it('has the team told about the messages it stopped', async () => {
+    h.applyMessageStatus.mockResolvedValue([{ id: 'm1', conversation_id: 'conv-9' }])
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      await runStatusWebhook(FAILED_STATUS)
+    } finally {
+      warn.mockRestore()
+    }
+    expect(h.notifyNotDelivered).toHaveBeenCalledWith(expect.anything(), {
+      accountId: 'acc-1',
+      messageIds: ['m1'],
+    })
+  })
+
   it('a failed status with no errors array still flips status and stores no reason', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
@@ -1572,28 +1596,30 @@ describe('webhook: marketing turned off in WhatsApp itself', () => {
 
   it('is also learnt from the message Meta refused to deliver', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const failed = (code: number) =>
+    const failed = (code: number, to: Record<string, string>) =>
       runStatusWebhook({
         id: 'wamid.OUT1',
         status: 'failed',
         timestamp: '1700000100',
-        recipient_id: '15551230000',
+        ...to,
         errors: [{ code, title: 'Not delivered' }],
       })
+    const byNumber = { recipient_id: '15551230000' }
     try {
-      await failed(131049)
+      await failed(131049, byNumber)
       expect(h.applyMarketingPreference).not.toHaveBeenCalled()
-      await failed(131050)
+      await failed(131050, byNumber)
+      h.state.afterCallbacks = []
+      // Meta may hide the number.
+      await failed(131050, { recipient_user_id: 'US.1' })
     } finally {
       warn.mockRestore()
     }
-    expect(h.applyMarketingPreference).toHaveBeenCalledTimes(1)
-    expect(h.applyMarketingPreference).toHaveBeenCalledWith(expect.anything(), {
-      accountId: 'acc-1',
-      phone: '15551230000',
-      wanted: false,
-      at: AT,
-    })
+    const refused = { accountId: 'acc-1', wanted: false, at: AT }
+    expect(h.applyMarketingPreference.mock.calls.map(([, args]) => args)).toEqual([
+      { ...refused, phone: '15551230000', waUserId: undefined },
+      { ...refused, phone: undefined, waUserId: 'US.1' },
+    ])
     expect(h.applyMessageStatus).toHaveBeenCalled()
   })
 })

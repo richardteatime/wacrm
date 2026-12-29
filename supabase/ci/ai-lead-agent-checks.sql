@@ -316,6 +316,60 @@ BEGIN
 END;
 $$;
 
+-- Whoever wrote and has no turn, because the process died before queuing it.
+DO $$
+DECLARE
+  v_a    UUID := current_setting('ci.account_a')::uuid;
+  v_conv UUID := 'd0000000-0000-4000-8000-000000000007';
+  v_case TEXT[];
+BEGIN
+  INSERT INTO ai_configs (account_id, provider, model, api_key, is_active, auto_reply_enabled, auto_reply_mode)
+  VALUES (v_a, 'openai', 'm', 'k', true, true, 'qualify');
+  INSERT INTO contacts (id, user_id, account_id, phone)
+  VALUES ('c0000000-0000-4000-8000-000000000007', 'a0000000-0000-4000-8000-000000000001', v_a, '15550000007');
+  INSERT INTO conversations (id, user_id, account_id, contact_id)
+  VALUES (v_conv, 'a0000000-0000-4000-8000-000000000001', v_a, 'c0000000-0000-4000-8000-000000000007');
+  INSERT INTO messages (conversation_id, sender_type, content_text, created_at)
+  VALUES (v_conv, 'customer', 'anybody there?', now() - interval '5 minutes');
+
+  -- One change at a time, and taken back.
+  FOREACH v_case SLICE 1 IN ARRAY ARRAY[
+    ['who has just written', $c$UPDATE conversations SET last_inbound_at = now() - interval '1 minute'$c$],
+    ['who wrote long ago', $c$UPDATE conversations SET last_inbound_at = now() - interval '16 minutes'$c$],
+    ['who got an answer', $c$INSERT INTO messages (conversation_id, sender_type, content_text)
+      VALUES ('d0000000-0000-4000-8000-000000000007', 'bot', 'here I am')$c$],
+    ['who has nothing left to be answered', $c$INSERT INTO ai_lead_states (conversation_id, account_id, answered_inbound)
+      VALUES ('d0000000-0000-4000-8000-000000000007', current_setting('ci.account_a')::uuid, 1)$c$],
+    ['who has a turn queued', $c$INSERT INTO ai_turn_jobs (conversation_id, account_id, created_at)
+      VALUES ('d0000000-0000-4000-8000-000000000007', current_setting('ci.account_a')::uuid, now() - interval '1 hour')$c$],
+    ['who had their turn', $c$INSERT INTO ai_turn_jobs (conversation_id, account_id, status)
+      VALUES ('d0000000-0000-4000-8000-000000000007', current_setting('ci.account_a')::uuid, 'cancelled')$c$],
+    ['who is with a person', $c$UPDATE conversations SET assigned_agent_id = 'a0000000-0000-4000-8000-000000000001'$c$],
+    ['where the agent is paused', $c$UPDATE conversations SET ai_autoreply_disabled = true$c$],
+    ['where the chat is closed', $c$UPDATE conversations SET status = 'closed'$c$],
+    ['where the agent is off', $c$UPDATE ai_configs SET auto_reply_enabled = false$c$],
+    ['where the agent only answers questions', $c$UPDATE ai_configs SET auto_reply_mode = 'answer'$c$]
+  ] LOOP
+    BEGIN
+      EXECUTE v_case[2];
+      IF enqueue_lost_ai_turns() <> 0 THEN
+        RAISE EXCEPTION 'a turn was queued for %', v_case[1];
+      END IF;
+      RAISE EXCEPTION USING ERRCODE = 'ZZ001';
+    EXCEPTION WHEN SQLSTATE 'ZZ001' THEN NULL;
+    END;
+  END LOOP;
+
+  IF enqueue_lost_ai_turns() <> 1 OR (SELECT count(*) FROM claim_ai_turn_jobs(10, v_conv)) <> 1 THEN
+    RAISE EXCEPTION 'a message with no turn stays without an answer';
+  END IF;
+  UPDATE ai_turn_jobs SET status = 'cancelled' WHERE conversation_id = v_conv;
+  IF enqueue_lost_ai_turns() <> 0 THEN
+    RAISE EXCEPTION 'the same message was queued twice';
+  END IF;
+END;
+$$;
+
 -- Clients read their own account's leads, and nothing else.
 SELECT set_config('request.jwt.claims', '{"sub":"a0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
 SET LOCAL ROLE authenticated;

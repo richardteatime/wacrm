@@ -20,6 +20,7 @@ const h = vi.hoisted(() => ({
   typingMs: vi.fn(),
   applyLeadOutcome: vi.fn(),
   notifyLeadOutcome: vi.fn(),
+  notifyAiStopped: vi.fn(),
   checkRateLimit: vi.fn(),
   loadAccountMetaCredentials: vi.fn(),
 }));
@@ -44,6 +45,10 @@ vi.mock('./outcome', async (importOriginal) => ({
 vi.mock('@/lib/notifications/lead-outcome', () => ({
   notifyLeadOutcome: h.notifyLeadOutcome,
 }));
+vi.mock('@/lib/notifications/sending-alerts', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  notifyAiStopped: h.notifyAiStopped,
+}));
 // Only the typing indicator asks for these here.
 vi.mock('@/lib/flows/meta-send', () => ({
   loadAccountMetaCredentials: h.loadAccountMetaCredentials,
@@ -53,7 +58,7 @@ vi.mock('@/lib/rate-limit', () => ({
   RATE_LIMITS: { aiAutoReplyAccount: {} },
 }));
 
-import { runDueLeadTurns } from './queue';
+import { queueLostTurns, runDueLeadTurns } from './queue';
 
 const ACCOUNT = 'acc';
 const CONVERSATION = 'conv';
@@ -630,6 +635,14 @@ describe('when the AI is down', () => {
       expect.objectContaining({ alert: 'lead_needs_human' })
     );
     expect(job().status).toBe('done');
+  });
+
+  it('has the reason looked at from the first time', async () => {
+    const refused = new AiError('no credit', { code: 'out_of_credit' });
+    h.decideLeadTurn.mockRejectedValue(refused);
+    await runDueLeadTurns();
+    expect(h.notifyAiStopped).toHaveBeenCalledWith(db, ACCOUNT, refused);
+    expect(job()).toMatchObject({ status: 'queued', attempts: 1 });
   });
 
   it('leaves the chat alone if a person stepped in meanwhile', async () => {
@@ -1447,5 +1460,23 @@ describe('a lead who asks us to stop', () => {
     );
     expect(h.applyLeadOutcome).toHaveBeenCalledTimes(1);
     expect(job()).toMatchObject({ status: 'done', phase: 'effects' });
+  });
+});
+
+describe('messages left without a turn', () => {
+  it('are queued by the database, and the log says how many', async () => {
+    db.functions.enqueue_lost_ai_turns = vi
+      .fn()
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(2);
+    await queueLostTurns(db as never);
+    expect(console.warn).not.toHaveBeenCalled();
+    await queueLostTurns(db as never);
+    expect(console.warn).toHaveBeenCalledWith(expect.any(String), 2);
+  });
+
+  it('are not passed over in silence', async () => {
+    vi.spyOn(db, 'rpc').mockResolvedValue({ data: null, error: new Error() });
+    await expect(queueLostTurns(db as never)).rejects.toThrow();
   });
 });

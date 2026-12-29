@@ -720,6 +720,14 @@ describe("send_buttons capture_var", () => {
         }),
       }),
     );
+    // They were promised a person, not the AI.
+    expect(h.state.updates).toContainEqual({
+      table: "conversations",
+      row: expect.objectContaining({
+        status: "pending",
+        ai_autoreply_disabled: true,
+      }),
+    });
   });
 
   it("without capture_var a tap advances exactly as before and leaves vars untouched", async () => {

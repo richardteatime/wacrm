@@ -32,6 +32,7 @@ import { assertUnderDailyLimit } from '@/lib/whatsapp/daily-limit'
 import { assertWithinHours, NotYetError } from '@/lib/whatsapp/sending-rules'
 import { fillTemplateVariables } from '@/lib/whatsapp/template-variables'
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
+import { SEND_STEPS } from './send-steps'
 import { isWithinTimeWindow } from './time-of-day'
 
 /** Step errors land in automation_logs and are shown on the logs page. */
@@ -749,13 +750,6 @@ async function runResumed(args: ExecuteArgs): Promise<void> {
 }
 
 const UNIQUE_VIOLATION = '23505'
-
-const SEND_STEPS: ReadonlySet<string> = new Set([
-  'send_message',
-  'send_buttons',
-  'send_list',
-  'send_template',
-])
 
 /** `repeat`: go on at this step, which could not run yet, not after it. */
 async function parkForWait(

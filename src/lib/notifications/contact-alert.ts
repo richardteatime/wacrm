@@ -18,15 +18,19 @@ export async function alertAboutContact(
     title: string;
     /** Shown after the contact's name. */
     detail?: string;
+    /** Users who know already. */
+    except?: string[];
   }
 ): Promise<void> {
   const { accountId, contactId, client, type, title, detail } = alert;
+  const { except = [] } = alert;
   try {
     const chat = contactId && (await loadChat(db, accountId, contactId));
     const assignee = chat ? chat.assigneeId : null;
-    const userIds = assignee
+    const recipients = assignee
       ? [assignee]
       : await leadAlertUserIds(db, accountId);
+    const userIds = recipients.filter((id) => !except.includes(id));
     if (userIds.length === 0) return;
     const { error } = await db.from('notifications').insert(
       userIds.map((userId) => ({

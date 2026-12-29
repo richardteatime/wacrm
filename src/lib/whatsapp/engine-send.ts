@@ -15,6 +15,8 @@ import {
   refusesTemplate,
 } from '@/lib/whatsapp/opt-out';
 import { assertUnderDailyLimit } from '@/lib/whatsapp/daily-limit';
+import { applyPendingMessageStatuses } from '@/lib/whatsapp/message-status-sync';
+import { notifyNotDelivered } from '@/lib/notifications/sending-alerts';
 import { getT } from '@/lib/i18n/translate';
 
 const t = getT('LibErrors');
@@ -140,6 +142,16 @@ export async function persistBotMessage(
     // Meta already has the message; the engine logs this error.
     throw new Error(t('send.dbInsertFailed', { message: msgErr.message }));
   }
+  // What became of it may have reached the webhook before we got here.
+  const updated = await applyPendingMessageStatuses(
+    db,
+    args.accountId,
+    args.row.message_id as string
+  );
+  await notifyNotDelivered(db, {
+    accountId: args.accountId,
+    messageIds: updated.map(({ id }) => id),
+  });
 
   await db
     .from('conversations')

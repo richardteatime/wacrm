@@ -37,12 +37,13 @@ import {
   handleTemplateWebhookChange,
   isTemplateWebhookField,
 } from '@/lib/whatsapp/template-webhook'
+import { MARKETING_REFUSED_CODE } from '@/lib/whatsapp/message-status'
 import { applyMessageStatus } from '@/lib/whatsapp/message-status-sync'
 import { getT } from '@/lib/i18n/translate'
+import { notifyNotDelivered } from '@/lib/notifications/sending-alerts'
 import {
   applyInboundOptOut,
   applyMarketingPreference,
-  MARKETING_REFUSED_CODE,
 } from '@/lib/whatsapp/opt-out-inbound'
 
 // The `after()` callback in POST runs within this route's max duration.
@@ -158,7 +159,9 @@ interface WhatsAppWebhookEntry {
         id: string
         status: string
         timestamp: string
-        recipient_id: string
+        recipient_id?: string
+        /** In its place when Meta hides the number. */
+        recipient_user_id?: string
         /**
          * Only present when `status === 'failed'`. Meta's reason for the
          * failure — `code` is a stable numeric error code (e.g. 131049),
@@ -483,7 +486,8 @@ async function handleStatusUpdate(
     id: string
     status: string
     timestamp: string
-    recipient_id: string
+    recipient_id?: string
+    recipient_user_id?: string
     errors?: MetaError[]
   },
   accountId: string | null
@@ -513,6 +517,7 @@ async function handleStatusUpdate(
     await applyMarketingPreference(supabaseAdmin(), {
       accountId,
       phone: status.recipient_id,
+      waUserId: status.recipient_user_id,
       wanted: false,
       at: metaTimestampToIso(status.timestamp) ?? undefined,
     })
@@ -524,6 +529,13 @@ async function handleStatusUpdate(
     failure,
     statusAt: metaTimestampToIso(status.timestamp),
   })
+
+  if (failure) {
+    await notifyNotDelivered(supabaseAdmin(), {
+      accountId,
+      messageIds: advancedMessages.map(({ id }) => id),
+    })
+  }
 
   // Webhook fan-out for this status change happens at the END of this
   // handler (after the broadcast mirror below), so a slow subscriber
@@ -1042,6 +1054,8 @@ async function processMessage(
       // the reply is generated.
       inboundMessageId: message.id,
       kind: interactiveReplyId ? 'tap' : inboundText.trim() ? 'text' : 'other',
+      text: inboundText,
+      receivedAt,
     })
   }
 

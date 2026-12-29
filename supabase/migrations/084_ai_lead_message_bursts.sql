@@ -191,6 +191,49 @@ BEGIN
 END;
 $$;
 
+-- A message is stored first and its turn queued right after. If the process
+-- dies in between, nobody would answer it: the cron queues the turn. Each
+-- message at most once, and only while its answer is still timely.
+CREATE OR REPLACE FUNCTION public.enqueue_lost_ai_turns()
+RETURNS integer
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  WITH queued AS (
+    INSERT INTO ai_turn_jobs (account_id, conversation_id)
+    SELECT c.account_id, c.id
+    FROM ai_configs cfg
+    JOIN conversations c ON c.account_id = cfg.account_id
+    LEFT JOIN ai_lead_states s ON s.conversation_id = c.id
+    WHERE cfg.is_active AND cfg.auto_reply_enabled AND cfg.auto_reply_mode = 'qualify'
+      AND c.last_inbound_at BETWEEN now() - interval '15 minutes' AND now() - interval '2 minutes'
+      AND NOT c.ai_autoreply_disabled AND c.assigned_agent_id IS NULL AND c.status <> 'closed'
+      AND NOT EXISTS (
+        SELECT 1 FROM ai_turn_jobs j
+        WHERE j.conversation_id = c.id
+          AND (j.status IN ('queued', 'running') OR j.created_at >= c.last_inbound_at)
+      )
+      -- A flow or an automation may have answered instead.
+      AND NOT EXISTS (
+        SELECT 1 FROM messages m
+        WHERE m.conversation_id = c.id AND m.sender_type <> 'customer'
+          AND m.status <> 'failed' AND m.created_at >= c.last_inbound_at
+      )
+      AND COALESCE(s.answered_inbound, 0) < (
+        SELECT count(*) FROM messages m
+        WHERE m.conversation_id = c.id AND m.sender_type = 'customer'
+      )
+    ON CONFLICT DO NOTHING
+    RETURNING 1
+  )
+  SELECT count(*)::integer FROM queued;
+$$;
+
+ALTER FUNCTION public.enqueue_lost_ai_turns() OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.enqueue_lost_ai_turns() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.enqueue_lost_ai_turns() TO service_role;
+
 ALTER FUNCTION public.enqueue_ai_turn(uuid, uuid, integer) OWNER TO postgres;
 ALTER FUNCTION public.claim_ai_turn_jobs(integer, uuid) OWNER TO postgres;
 ALTER FUNCTION public.commit_ai_lead_turn(uuid, integer, jsonb, uuid) OWNER TO postgres;

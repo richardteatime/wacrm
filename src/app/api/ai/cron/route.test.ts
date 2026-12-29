@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const {
+  queueLostTurns,
   runDueLeadTurns,
   nudgeSilentLeads,
   sendDueFollowUps,
   recoverVoiceNotes,
   remindAboutClients,
 } = vi.hoisted(() => ({
+  queueLostTurns: vi.fn(),
   runDueLeadTurns: vi.fn(),
   nudgeSilentLeads: vi.fn(),
   sendDueFollowUps: vi.fn(),
@@ -15,7 +17,7 @@ const {
 }))
 vi.mock('@/lib/ai/admin-client', () => ({ supabaseAdmin: () => 'db' }))
 vi.mock('@/lib/whatsapp/voice-note', () => ({ recoverVoiceNotes }))
-vi.mock('@/lib/ai/lead-agent/queue', () => ({ runDueLeadTurns }))
+vi.mock('@/lib/ai/lead-agent/queue', () => ({ queueLostTurns, runDueLeadTurns }))
 vi.mock('@/lib/sales/alerts', () => ({ remindAboutClients }))
 vi.mock('@/lib/ai/lead-agent/follow-ups', () => ({ nudgeSilentLeads, sendDueFollowUps }))
 
@@ -29,6 +31,7 @@ const call = (secret?: string) =>
   )
 
 beforeEach(() => {
+  queueLostTurns.mockReset().mockResolvedValue(undefined)
   runDueLeadTurns.mockReset().mockResolvedValue(2)
   nudgeSilentLeads.mockReset().mockResolvedValue(3)
   sendDueFollowUps.mockReset().mockResolvedValue(1)
@@ -48,6 +51,7 @@ describe('GET /api/ai/cron', () => {
       follow_ups: 1,
       reminders: 4,
     })
+    expect(queueLostTurns).toHaveBeenCalledBefore(runDueLeadTurns)
     expect(runDueLeadTurns).toHaveBeenCalledBefore(nudgeSilentLeads)
     expect(recoverVoiceNotes).toHaveBeenCalledWith('db')
     expect(remindAboutClients).toHaveBeenCalledWith('db')
@@ -76,6 +80,14 @@ describe('GET /api/ai/cron', () => {
   it('stays closed until a secret is configured', async () => {
     vi.stubEnv('AUTOMATION_CRON_SECRET', '')
     expect((await call('')).status).toBe(503)
+  })
+
+  it('answers all the same when it cannot look for lost messages', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    queueLostTurns.mockRejectedValue(new Error('no such function'))
+    expect((await call('segreto')).status).toBe(200)
+    expect(runDueLeadTurns).toHaveBeenCalledTimes(1)
+    log.mockRestore()
   })
 
   it('reports a failed run, so the scheduler shows it', async () => {

@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/ai/admin-client'
 import { nudgeSilentLeads, sendDueFollowUps } from '@/lib/ai/lead-agent/follow-ups'
-import { runDueLeadTurns } from '@/lib/ai/lead-agent/queue'
+import { queueLostTurns, runDueLeadTurns } from '@/lib/ai/lead-agent/queue'
 import { remindAboutClients } from '@/lib/sales/alerts'
 import { recoverVoiceNotes } from '@/lib/whatsapp/voice-note'
 
@@ -39,6 +39,9 @@ export async function GET(request: Request) {
     const deadline = Date.now() + BUDGET_MS
     const timeLeft = () => deadline - Date.now()
     // Who is waiting for an answer comes first.
+    await queueLostTurns(supabaseAdmin()).catch((err) =>
+      console.error('[ai/cron] lost turns not looked for:', err),
+    )
     const processed = await runDueLeadTurns({ concurrency: 3, budgetMs: timeLeft() })
     const nudges = await nudgeSilentLeads(timeLeft())
     const followUps = await sendDueFollowUps(timeLeft())

@@ -18,6 +18,12 @@ import {
   loadAccountMetaCredentials,
 } from '@/lib/flows/meta-send'
 import { sendTypingIndicator } from '@/lib/whatsapp/meta-api'
+import { SEND_STEPS } from '@/lib/automations/send-steps'
+import type { AutomationLogStepResult } from '@/types'
+import {
+  notifyAiStopped,
+  notifyNoAnswer,
+} from '@/lib/notifications/sending-alerts'
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit'
 
 interface DispatchArgs {
@@ -36,6 +42,10 @@ interface DispatchArgs {
    *  (media without a caption, a message Meta could not hand over).
    *  `answer` mode only handles `text`, the default. */
   kind?: 'text' | 'tap' | 'other'
+  /** What it says, for the alert when nobody is going to answer it. */
+  text?: string
+  /** The time of the message in the chat, ISO. */
+  receivedAt: string
 }
 
 /**
@@ -51,8 +61,10 @@ interface DispatchArgs {
  *
  * Eligibility gates (any → silent no-op):
  *   - AI off / auto-reply disabled for the account
+ *   - an automation has already answered this message
  *   - a human agent is assigned (they own the thread)
  *   - auto-reply was disabled for this conversation (prior handoff)
+ *     — in both of these people are told that somebody is waiting
  *   - the per-conversation reply cap is reached (in `qualify` mode the
  *     agent closes the conversation itself instead of going silent)
  *   - there's nothing to reply to
@@ -71,6 +83,7 @@ export async function dispatchInboundToAiReply(
     configOwnerUserId,
     inboundMessageId,
     kind = 'text',
+    text: inboundText = '',
   } = args
 
   try {
@@ -81,25 +94,11 @@ export async function dispatchInboundToAiReply(
     if (!config.leadAgent && kind !== 'text') return
 
     // Deterministic, user-configured responders win over the LLM — the
-    // caller already excludes messages a Flow consumed. Message-level
-    // automations (`new_message_received` / `keyword_match`) are
-    // dispatched independently for this same inbound and may send their
-    // own reply, so if the account has any active one we stand down to
-    // avoid double-texting the customer. (Relationship triggers like
-    // `first_inbound_message` don't count — they're not per-message
-    // auto-responders.)
-    const { data: autoResponders } = await db
-      .from('automations')
-      .select('id')
-      .eq('account_id', accountId)
-      .eq('is_active', true)
-      .in('trigger_type', [
-        'new_message_received',
-        'keyword_match',
-        ...(kind === 'tap' ? ['interactive_reply'] : []),
-      ])
-      .limit(1)
-    if (autoResponders && autoResponders.length > 0) return
+    // caller already excludes messages a Flow consumed, and has run the
+    // automations for this one. That one of them is active says little: a
+    // keyword may not match, an "out of office" stays quiet during the day.
+    // So we stand down only when one has answered this very message.
+    if (await isAnswered(db, args)) return
 
     const { data: conv, error: convErr } = await db
       .from('conversations')
@@ -107,8 +106,12 @@ export async function dispatchInboundToAiReply(
       .eq('id', conversationId)
       .maybeSingle()
     if (convErr || !conv) return
-    if (conv.assigned_agent_id) return // a human owns this thread
-    if (conv.ai_autoreply_disabled) return // handed off / turned off here
+    // A human owns this thread, or we were handed off / turned off here.
+    if (conv.assigned_agent_id || conv.ai_autoreply_disabled) {
+      const chat = { accountId, conversationId, contactId }
+      await notifyNoAnswer(db, { ...chat, text: inboundText })
+      return
+    }
 
     if (config.leadAgent) {
       await enqueueLeadTurn(db, { accountId, conversationId })
@@ -244,7 +247,36 @@ export async function dispatchInboundToAiReply(
     })
   } catch (err) {
     console.error('[ai auto-reply] dispatch failed:', err)
+    await notifyAiStopped(supabaseAdmin(), accountId, err)
   }
+}
+
+/** They react to what a message says. The others, like a welcome at the first
+ *  one, do not answer it. */
+const ANSWERING_TRIGGERS = [
+  'new_message_received',
+  'keyword_match',
+  'interactive_reply',
+]
+
+/** Has an automation answered this message? */
+async function isAnswered(
+  db: ReturnType<typeof supabaseAdmin>,
+  { contactId, receivedAt }: DispatchArgs,
+): Promise<boolean> {
+  const { data, error } = await db
+    .from('automation_logs')
+    .select('steps_executed')
+    .eq('contact_id', contactId)
+    .in('trigger_event', ANSWERING_TRIGGERS)
+    .gte('created_at', receivedAt)
+  if (error) throw error
+  const steps = data.flatMap(
+    (run) => run.steps_executed as AutomationLogStepResult[],
+  )
+  return steps.some(
+    (step) => SEND_STEPS.has(step.step_type) && step.status === 'success',
+  )
 }
 
 async function hasNewerInbound(

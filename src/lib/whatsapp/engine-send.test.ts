@@ -2,11 +2,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { FakeLeadDb } from '@/lib/leads/testing/fake-lead-db';
 
+const h = vi.hoisted(() => ({
+  notifyNotDelivered: vi.fn(),
+  applyPendingMessageStatuses: vi.fn(),
+}));
 vi.mock('@/lib/notifications/sending-alerts', () => ({
   notifyDailyLimit: vi.fn(),
+  notifyNotDelivered: h.notifyNotDelivered,
+}));
+vi.mock('./message-status-sync', () => ({
+  applyPendingMessageStatuses: h.applyPendingMessageStatuses,
 }));
 
-import { resolveEngineRecipient } from './engine-send';
+import { persistBotMessage, resolveEngineRecipient } from './engine-send';
 import { OptedOutError } from './opt-out';
 import { NotYetError } from './sending-rules';
 
@@ -86,5 +94,30 @@ describe('resolveEngineRecipient — the daily limit', () => {
       opted_out_via: 'team',
     });
     await expect(recipient(REMINDER)).rejects.toThrow(OptedOutError);
+  });
+});
+
+describe('persistBotMessage', () => {
+  it('catches up with what WhatsApp said of it meanwhile', async () => {
+    h.applyPendingMessageStatuses.mockResolvedValue([{ id: 'm1' }]);
+    await persistBotMessage(db as unknown as SupabaseClient, {
+      accountId: 'acc',
+      conversationId: 'conv',
+      row: { message_id: 'wamid.1', content_text: 'Ciao' },
+      lastMessageText: 'Ciao',
+    });
+    expect(db.tables.messages).toMatchObject([
+      { conversation_id: 'conv', sender_type: 'bot', content_text: 'Ciao' },
+    ]);
+    expect(h.applyPendingMessageStatuses).toHaveBeenCalledWith(
+      db,
+      'acc',
+      'wamid.1'
+    );
+    expect(h.notifyNotDelivered).toHaveBeenCalledWith(db, {
+      accountId: 'acc',
+      messageIds: ['m1'],
+    });
+    expect(db.tables.conversations[0].last_message_text).toBe('Ciao');
   });
 });

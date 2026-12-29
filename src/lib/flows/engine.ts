@@ -492,22 +492,31 @@ async function sendListAndSuspend(
   return { outcome: "advanced", node_key: node.node_key };
 }
 
+/** They were promised a person: the AI does not answer in between. */
+async function leaveToPeople(
+  db: AdminClient,
+  conversationId: string,
+  assignTo?: string,
+): Promise<void> {
+  await db
+    .from("conversations")
+    .update({
+      status: "pending",
+      ai_autoreply_disabled: true,
+      updated_at: new Date().toISOString(),
+      ...(assignTo && { assigned_agent_id: assignTo }),
+    })
+    .eq("id", conversationId);
+}
+
 async function executeHandoff(
   db: AdminClient,
   run: FlowRunRow,
   node: FlowNodeRow,
 ): Promise<void> {
   const cfg = node.config as { assign_to?: string; note?: string };
-  const convUpdate: Record<string, unknown> = {
-    status: "pending",
-    updated_at: new Date().toISOString(),
-  };
-  if (cfg.assign_to) convUpdate.assigned_agent_id = cfg.assign_to;
   if (run.conversation_id) {
-    await db
-      .from("conversations")
-      .update(convUpdate)
-      .eq("id", run.conversation_id);
+    await leaveToPeople(db, run.conversation_id, cfg.assign_to);
   }
   // The note is an internal summary for the agent; interpolate it so a
   // `{{vars.X}}` captured earlier in the run (collect_input or a
@@ -1211,12 +1220,7 @@ async function handleReplyForActiveRun(
     return { consumed: true, flow_run_id: run.id, outcome: "fallback_fired" };
   }
   if (action.type === "handoff") {
-    if (run.conversation_id) {
-      await db
-        .from("conversations")
-        .update({ status: "pending", updated_at: new Date().toISOString() })
-        .eq("id", run.conversation_id);
-    }
+    if (run.conversation_id) await leaveToPeople(db, run.conversation_id);
     await logEvent(db, run.id, "handoff", run.current_node_key, {
       reason: "fallback_exhausted",
     });

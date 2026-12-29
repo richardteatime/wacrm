@@ -247,9 +247,6 @@ export async function cancelFlows(
   if (error) throw error;
 }
 
-/** Meta's code for a marketing message the recipient does not want. */
-export const MARKETING_REFUSED_CODE = 131050;
-
 /**
  * Someone turned our marketing off, or on again, in WhatsApp itself. Best
  * effort: Meta enforces it on its side too.

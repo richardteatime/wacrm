@@ -1,4 +1,8 @@
-import { NextResponse } from 'next/server'
+import { after, NextResponse } from 'next/server'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { supabaseAdmin } from '@/lib/ai/admin-client'
+import { enqueueLeadTurn, runDueLeadTurns } from '@/lib/ai/lead-agent/queue'
+import { leadAgentRuns } from '@/lib/ai/lead-agent/takeover'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { getT } from '@/lib/i18n/translate'
@@ -99,8 +103,48 @@ export async function POST(request: Request, { params }: Params) {
       )
     }
 
+    if (!paused) await answerWhoIsWaiting(supabase, accountId, conversationId)
     return NextResponse.json({ success: true, paused })
   } catch (err) {
     return toErrorResponse(err)
+  }
+}
+
+const WHATSAPP_WINDOW_MS = 24 * 3_600_000
+
+/**
+ * The lead agent is back in a chat where the last word is the lead's: it
+ * answers now, or it would wait for them to write once more. Best effort, the
+ * chat has already been given back.
+ */
+async function answerWhoIsWaiting(
+  supabase: SupabaseClient,
+  accountId: string,
+  conversationId: string,
+): Promise<void> {
+  try {
+    if (!(await leadAgentRuns(supabase, accountId))) return
+    const { data: last, error } = await supabase
+      .from('messages')
+      .select('sender_type, created_at')
+      .eq('conversation_id', conversationId)
+      .neq('status', 'failed')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    if (error) throw error
+    const isWaiting =
+      last?.sender_type === 'customer' &&
+      Date.now() - Date.parse(last.created_at) < WHATSAPP_WINDOW_MS
+    if (!isWaiting) return
+    await enqueueLeadTurn(supabaseAdmin(), { accountId, conversationId })
+    // As in the webhook: `/api/ai/cron` runs it, should we stop meanwhile.
+    after(() =>
+      runDueLeadTurns({ conversationId }).catch((err) =>
+        console.error('[ai/autoreply] turn not run:', err),
+      ),
+    )
+  } catch (err) {
+    console.error('[ai/autoreply] nobody told the agent who is waiting:', err)
   }
 }

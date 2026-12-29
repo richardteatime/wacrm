@@ -13,10 +13,16 @@ const h = vi.hoisted(() => ({
   after: vi.fn(),
   enqueueLeadTurn: vi.fn(),
   runDueLeadTurns: vi.fn(),
+  notifyNoAnswer: vi.fn(),
+  notifyAiStopped: vi.fn(),
   state: {
-    triggerTypes: [] as string[],
     conv: null as Record<string, unknown> | null,
-    autoResponders: [] as { id: string }[],
+    /** What the automations did for this contact. */
+    runs: [] as {
+      trigger_event: string
+      created_at: string
+      steps_executed: { step_type: string; status: string }[]
+    }[],
     claim: true as boolean,
     updatePayload: null as Record<string, unknown> | null,
     updates: [] as { payload: Record<string, unknown>; isNull: string[] }[],
@@ -42,20 +48,31 @@ vi.mock('@/lib/flows/meta-send', () => ({
 vi.mock('@/lib/whatsapp/meta-api', () => ({
   sendTypingIndicator: h.sendTypingIndicator,
 }))
+vi.mock('@/lib/notifications/sending-alerts', () => ({
+  notifyNoAnswer: h.notifyNoAnswer,
+  notifyAiStopped: h.notifyAiStopped,
+}))
 vi.mock('./admin-client', () => ({
   supabaseAdmin: () => ({
     from: (table: string) => {
-      if (table === 'automations') {
-        // .select().eq().eq().in().limit() → active auto-responders
+      if (table === 'automation_logs') {
+        let triggers: string[] = []
         const chain = {
           select: () => chain,
           eq: () => chain,
           in: (_column: string, types: string[]) => {
-            h.state.triggerTypes = types
+            triggers = types
             return chain
           },
-          limit: () =>
-            Promise.resolve({ data: h.state.autoResponders, error: null }),
+          gte: (_column: string, since: string) =>
+            Promise.resolve({
+              data: h.state.runs.filter(
+                (run) =>
+                  triggers.includes(run.trigger_event) &&
+                  run.created_at >= since,
+              ),
+              error: null,
+            }),
         }
         return chain
       }
@@ -107,6 +124,17 @@ const ARGS = {
   contactId: 'contact-1',
   configOwnerUserId: 'user-1',
   inboundMessageId: 'wamid.inbound-1',
+  receivedAt: '2026-12-30T10:00:00+00:00',
+}
+
+/** An automation run that ends by writing to the contact. */
+const ANSWER = {
+  trigger_event: 'keyword_match',
+  created_at: '2026-12-30T10:00:01+00:00',
+  steps_executed: [
+    { step_type: 'add_tag', status: 'success' },
+    { step_type: 'send_message', status: 'success' },
+  ],
 }
 
 function aiConfig(overrides: Partial<AiConfig> = {}): AiConfig {
@@ -131,7 +159,7 @@ beforeEach(() => {
     ai_autoreply_disabled: false,
     ai_reply_count: 0,
   }
-  h.state.autoResponders = []
+  h.state.runs = []
   h.state.claim = true
   h.state.updatePayload = null
   h.state.updates = []
@@ -150,6 +178,8 @@ beforeEach(() => {
   h.after.mockReset()
   h.enqueueLeadTurn.mockReset().mockResolvedValue(undefined)
   h.runDueLeadTurns.mockReset().mockResolvedValue(1)
+  h.notifyNoAnswer.mockReset().mockResolvedValue(undefined)
+  h.notifyAiStopped.mockReset().mockResolvedValue(undefined)
 })
 
 describe('dispatchInboundToAiReply — eligibility gates', () => {
@@ -174,12 +204,24 @@ describe('dispatchInboundToAiReply — eligibility gates', () => {
     expect(systemPrompt).toContain('Returns accepted within 30 days.')
   })
 
-  it('stands down when an active message-level automation exists', async () => {
-    h.state.autoResponders = [{ id: 'auto-1' }]
+  it('stands down when an automation has answered the message', async () => {
+    h.state.runs = [ANSWER]
     await dispatchInboundToAiReply(ARGS)
     expect(h.generateReply).not.toHaveBeenCalled()
     expect(h.engineSendText).not.toHaveBeenCalled()
     expect(h.sendTypingIndicator).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['only tagged the contact', { steps_executed: [{ step_type: 'add_tag', status: 'success' }] }],
+    ['failed to send', { steps_executed: [{ step_type: 'send_message', status: 'failed' }] }],
+    ['has yet to send', { steps_executed: [{ step_type: 'wait', status: 'success' }] }],
+    ['welcomed a new contact', { trigger_event: 'first_inbound_message' }],
+    ['answered an earlier message', { created_at: '2026-12-30T09:59:59+00:00' }],
+  ])('answers when an automation %s', async (_name, run) => {
+    h.state.runs = [{ ...ANSWER, ...run }]
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.engineSendText).toHaveBeenCalledTimes(1)
   })
 
   it('does not send when the atomic slot claim loses the race', async () => {
@@ -230,9 +272,15 @@ describe('dispatchInboundToAiReply — eligibility gates', () => {
       ai_autoreply_disabled: false,
       ai_reply_count: 0,
     }
-    await dispatchInboundToAiReply(ARGS)
+    await dispatchInboundToAiReply({ ...ARGS, text: 'anybody there?' })
     expect(h.engineSendText).not.toHaveBeenCalled()
     expect(h.sendTypingIndicator).not.toHaveBeenCalled()
+    expect(h.notifyNoAnswer).toHaveBeenCalledWith(expect.anything(), {
+      accountId: 'acct-1',
+      conversationId: 'conv-1',
+      contactId: 'contact-1',
+      text: 'anybody there?',
+    })
   })
 
   it('skips when auto-reply was disabled on this conversation', async () => {
@@ -243,6 +291,28 @@ describe('dispatchInboundToAiReply — eligibility gates', () => {
     }
     await dispatchInboundToAiReply(ARGS)
     expect(h.engineSendText).not.toHaveBeenCalled()
+    expect(h.notifyNoAnswer).toHaveBeenCalledTimes(1)
+  })
+
+  it('tells nobody about a chat that it answers, or while it is off', async () => {
+    await dispatchInboundToAiReply(ARGS)
+    h.loadAiConfig.mockResolvedValue(aiConfig({ autoReplyEnabled: false }))
+    h.state.conv = { assigned_agent_id: 'agent-9', ai_autoreply_disabled: false }
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.notifyNoAnswer).not.toHaveBeenCalled()
+  })
+
+  it('has the reason looked at when the model cannot be reached', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const refused = new Error('no credit left')
+    h.generateReply.mockRejectedValue(refused)
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.notifyAiStopped).toHaveBeenCalledWith(
+      expect.anything(),
+      'acct-1',
+      refused,
+    )
+    log.mockRestore()
   })
 
   it('skips when the per-conversation cap is reached', async () => {
@@ -402,9 +472,7 @@ describe('dispatchInboundToAiReply — qualify mode', () => {
 
   it('listens to taps and media too', async () => {
     await dispatchInboundToAiReply({ ...ARGS, kind: 'tap' })
-    expect(h.state.triggerTypes).toContain('interactive_reply')
     await dispatchInboundToAiReply({ ...ARGS, kind: 'other' })
-    expect(h.state.triggerTypes).not.toContain('interactive_reply')
     expect(h.enqueueLeadTurn).toHaveBeenCalledTimes(2)
   })
 
@@ -423,11 +491,14 @@ describe('dispatchInboundToAiReply — qualify mode', () => {
     expect(h.enqueueLeadTurn).not.toHaveBeenCalled()
   })
 
-  it('stays out when a message automation may answer', async () => {
-    h.state.autoResponders = [{ id: 'auto-1' }]
-    await dispatchInboundToAiReply(ARGS)
-    expect(h.enqueueLeadTurn).not.toHaveBeenCalled()
-  })
+  it.each(['new_message_received', 'keyword_match', 'interactive_reply'])(
+    'stays out when an automation has answered: %s',
+    async (trigger_event) => {
+      h.state.runs = [{ ...ANSWER, trigger_event }]
+      await dispatchInboundToAiReply(ARGS)
+      expect(h.enqueueLeadTurn).not.toHaveBeenCalled()
+    },
+  )
 
   it('never throws, even when the queue is unreachable', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})

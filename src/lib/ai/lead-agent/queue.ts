@@ -5,6 +5,7 @@ import { callTime } from '@/lib/calendar/openings';
 import { loadAccountMetaCredentials } from '@/lib/flows/meta-send';
 import { getT } from '@/lib/i18n/translate';
 import { notifyLeadOutcome } from '@/lib/notifications/lead-outcome';
+import { notifyAiStopped } from '@/lib/notifications/sending-alerts';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { assertUnderDailyLimit } from '@/lib/whatsapp/daily-limit';
 import { MetaApiError, sendTypingIndicator } from '@/lib/whatsapp/meta-api';
@@ -96,6 +97,16 @@ export async function enqueueLeadTurn(
     p_delay_ms: LEAD_TURN_DEBOUNCE_MS,
   });
   if (error) throw error;
+}
+
+/**
+ * Queue a turn for whoever wrote a few minutes ago and has none: we stopped,
+ * for a release say, between taking the message and asking for its answer.
+ */
+export async function queueLostTurns(db: SupabaseClient): Promise<void> {
+  const { data, error } = await db.rpc('enqueue_lost_ai_turns');
+  if (error) throw error;
+  if (data) console.warn('[lead agent] messages left without a turn:', data);
 }
 
 /**
@@ -583,6 +594,8 @@ async function recover(db: SupabaseClient, job: TurnJob, err: unknown): Next {
     job.job_id,
     err
   );
+  // The turn is tried again all the same: they may put it right meanwhile.
+  await notifyAiStopped(db, job.account_id, err);
   let failure = err instanceof LeadSendError ? err.failure : 'retry';
   const triesLeft = job.attempts < MAX_ATTEMPTS;
   if (failure === 'retry' && job.phase === 'send' && job.interrupted) {

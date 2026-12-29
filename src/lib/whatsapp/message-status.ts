@@ -8,6 +8,9 @@ export const MESSAGE_STATUSES: readonly MessageStatus[] = [
   'failed',
 ]
 
+/** Meta's code for a marketing message the recipient does not want. */
+export const MARKETING_REFUSED_CODE = 131050
+
 const SUCCESS_LADDER: readonly MessageStatus[] = ['sending', 'sent', 'delivered', 'read']
 
 const FAILABLE_FROM: readonly MessageStatus[] = ['sending', 'sent']
