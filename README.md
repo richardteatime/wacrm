@@ -65,6 +65,8 @@ the better pick: [wacrm vs Kommo](https://fabulacrm.tech/blog/wacrm-vs-kommo?utm
   Settings, send an offer as a link and have it signed online. Whoever
   pays becomes a client, with the days left to deliver, the calls and
   the instalments, and the team hears about a deadline before it passes.
+  Private buyers can withdraw from the page they signed, for the days
+  you set.
 - **Broadcasts** with Meta-approved templates, delivery + read
   tracking, per-recipient variable substitution.
 - **No-code automations** — triggers on inbound messages, new

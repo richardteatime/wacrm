@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { isOver } from '@/lib/sales/clients';
 import { daysBetween, longDay } from '@/lib/sales/days';
 import { cn } from '@/lib/utils';
 import type { ClientCard } from './client-view';
@@ -34,6 +35,7 @@ export function ClientDelivery({
   if (clock.state === 'none') return null;
   const what = sold.delivery || t('title');
   const total = sold.delivery_days! + delay_days;
+  const hasStopped = isOver(client.status) && !delivered_on;
 
   return (
     <Card>
@@ -44,7 +46,11 @@ export function ClientDelivery({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
-        <Countdown clock={clock} total={total} sold={sold} />
+        {hasStopped ? (
+          <Big>{t('stopped')}</Big>
+        ) : (
+          <Countdown clock={clock} total={total} sold={sold} />
+        )}
 
         {sold.accesses.length > 0 && (
           <div>
@@ -96,7 +102,9 @@ export function ClientDelivery({
             </div>
           ) : (
             <Button
-              variant={clock.state === 'waiting' ? 'outline' : 'default'}
+              variant={
+                clock.state === 'waiting' || hasStopped ? 'outline' : 'default'
+              }
               disabled={isLocked}
               onClick={() => change({ delivered_on: today })}
             >

@@ -7,18 +7,19 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { isOver } from '@/lib/sales/clients';
 import { longDay } from '@/lib/sales/days';
 import type { ClientCard } from './client-view';
 import { DayBar } from './day-bar';
 
 /** The days by their side, once what they bought is delivered. */
 export function ClientSupport({
-  client: { package: sold },
+  client: { package: sold, status },
   overview: { support },
 }: ClientCard) {
   const t = useTranslations('Sales.client.support');
   const { support_days, delivery_days } = sold;
-  if (support_days === null) return null;
+  if (support_days === null || isOver(status)) return null;
   return (
     <Card>
       <CardHeader>

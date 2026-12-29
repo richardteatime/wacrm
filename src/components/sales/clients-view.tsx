@@ -62,7 +62,7 @@ export function ClientsView() {
         {data ? (
           <>
             <TabsContent value="clients" className="pt-3">
-              <ClientList clients={data.clients} today={data.account.today} />
+              <ClientList clients={data.clients} account={data.account} />
             </TabsContent>
             <TabsContent value="offers" className="pt-3">
               <OfferList offers={data.offers} account={data.account} />

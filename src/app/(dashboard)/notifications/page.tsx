@@ -23,6 +23,7 @@ import {
   FileText,
   FileX,
   TriangleAlert,
+  Undo2,
   UserPlus,
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
@@ -49,6 +50,7 @@ const TYPE_ICON: Record<Notification["type"], typeof Bell> = {
   offer_viewed: FileText,
   offer_signed: FileSignature,
   offer_declined: FileX,
+  offer_cancelled: Undo2,
   delivery_due: Rocket,
   delivery_late: TriangleAlert,
   payment_late: ReceiptText,

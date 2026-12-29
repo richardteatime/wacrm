@@ -22,6 +22,7 @@ const SIGNED: Partial<Offer> = {
     hash: 'f1n6e2',
     ip: '',
     user_agent: '',
+    withdraw_until: '2027-01-11',
   },
 };
 let db: FakeLeadDb;
@@ -107,6 +108,13 @@ describe('an offer to decide on', () => {
     expect(free.html).not.toContain(copy.submitToPay);
   });
 
+  it('says before they sign how they can go back on it', async () => {
+    const { text } = await page();
+    expect(text).toContain('you can withdraw within 14 days');
+    db.tables.sales_settings[0].withdrawal_days = 0;
+    expect((await page()).text).not.toContain('withdraw');
+  });
+
   it('cannot be signed by one of us', async () => {
     const { html } = await page({}, { isPreview: true });
     expect(html).toContain(copy.preview);
@@ -123,6 +131,42 @@ describe('an offer that is over', () => {
     expect(text).toContain('What was signed');
     expect(text).toContain('f1n6e2');
     expect(html).not.toContain('<form');
+  });
+
+  it('has a button to withdraw from it, as long as they may', async () => {
+    const button = new RegExp(`<button[^>]*>${copy.withdrawal.button}<`);
+    const signed = await page(SIGNED);
+    expect(signed.text).toContain('you can withdraw until January 11, 2027');
+    expect(signed.html).toMatch(button);
+    expect((await page(SIGNED, { isPaid: true })).html).toMatch(button);
+    // One of us can only have a look.
+    const preview = await page(SIGNED, { isPreview: true });
+    expect(preview.html.match(button)?.[0]).toContain('disabled=""');
+    const signature = { ...SIGNED.signature!, withdraw_until: '2026-12-28' };
+    expect((await page({ ...SIGNED, signature })).html).not.toMatch(button);
+  });
+
+  it('says what they told us once they have withdrawn', async () => {
+    const { html, text } = await page(
+      {
+        ...SIGNED,
+        cancelled_at: '2026-12-29T11:00:00.000Z',
+        cancellation: {
+          statement: 'I withdraw.',
+          reply_to: 'marta@example.test',
+          ip: '',
+          user_agent: '',
+        },
+      },
+      { isPaid: true }
+    );
+    expect(text).toContain(`${copy.cancelled.title} I withdraw.`);
+    expect(text).toMatch(/Sent on December 29, 2026 at 12:00:00.PM GMT\+1\./);
+    expect(text).toContain('The receipt goes to marta@example.test.');
+    // Nothing more to pay, or to withdraw from. The copy is still theirs.
+    expect(html).not.toContain('pay.test');
+    expect(html).not.toContain(copy.withdrawal.button);
+    expect(text).toContain('What was signed');
   });
 
   it('asks for no more money once it is paid', async () => {

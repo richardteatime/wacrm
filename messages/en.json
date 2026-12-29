@@ -2640,6 +2640,8 @@
       "vatHint": "0 if your prices have none.",
       "offerDays": "Days an offer is valid",
       "offerDaysHint": "Afterwards it can no longer be signed.",
+      "withdrawalDays": "Days to withdraw",
+      "withdrawalDaysHint": "Whoever signs as a private person can withdraw on the page of the offer. In the European Union they have at least 14 days. With 0 there is no button.",
       "paymentUrl": "Payment link",
       "paymentUrlHint": "Clients see it as soon as they have signed. You can change it in each offer. Without one, the page says you will be in touch.",
       "contract": "Contract",
@@ -2771,6 +2773,7 @@
     "offerViewedTitle": "Offer opened",
     "offerSignedTitle": "Offer signed",
     "offerDeclinedTitle": "Offer declined",
+    "offerCancelledTitle": "Withdrew from the contract",
     "deliveryDueTitle": "Delivery due soon",
     "deliveryLateTitle": "Delivery late",
     "paymentLateTitle": "Instalment not paid"
@@ -3496,6 +3499,7 @@
       "contractTooLong": "The contract can be up to {max} characters long.",
       "unknownField": "The contract asks for “{field}”, which does not exist: check the list of fields.",
       "offerDays": "An offer can stay open from {min} to {max} days.",
+      "withdrawalDays": "The days to withdraw must be a whole number from {min} to {max}.",
       "paymentLink": "The payment link is not a web address: it starts with https://",
       "deliveryLink": "The address is not a web address: it starts with https://",
       "validUntil": "Choose until when the offer is valid: today or later.",
@@ -3510,6 +3514,8 @@
       "buyerData": "Some of your details are missing.",
       "mustAccept": "To sign, tick the box that says you have read and accept the contract.",
       "mustApprove": "To sign, type the name again under the clauses, as you wrote it above.",
+      "withdrawalOver": "The days to withdraw ended on {day}. If something is wrong, write to us.",
+      "replyTo": "Type an e-mail address or a phone number for the receipt.",
       "previewOnly": "You are signed in to the CRM: this is only a preview. The client signs from their own phone or computer.",
       "day": "Choose a day.",
       "dayInFuture": "That day is still to come: choose today or earlier.",
@@ -3599,6 +3605,8 @@
     "offerSignedBody": "Open the CRM to see whose it is.",
     "offerDeclinedTitle": "An offer was declined",
     "offerDeclinedBody": "Open the CRM to see whose it is.",
+    "offerCancelledTitle": "A client withdrew from the contract",
+    "offerCancelledBody": "Open the CRM to see who it is.",
     "deliveryDueTitle": "A delivery is due soon",
     "deliveryDueBody": "Open the CRM to see for which client.",
     "deliveryLateTitle": "A delivery is late",
@@ -3666,6 +3674,9 @@
     "installmentsPlusVat": "in {count} instalments, plus VAT: {list}",
     "signedBy": "Signed online by {name}, {at}. IP address: {ip}. Device: {device}.",
     "approved": "Second signature of {name}, to approve one by one: {clauses}",
+    "withdrawUntil": "Whoever signs as a private person can withdraw until {day}, without giving a reason: from the page of the offer, with “Withdraw from contract here”, or in writing.",
+    "withdrawal": "I, {name}, withdraw from the contract of offer {number} ({package}), signed on {day}.",
+    "withdrawalReceipt": "We have received your withdrawal. This is the receipt: keep it.\n\n“{statement}”\n\nSent online on {at}.",
     "excluded": "Not included: {list}"
   },
   "Sales": {
@@ -3707,7 +3718,8 @@
       "expired": "Expired",
       "signed": "Signed",
       "paid": "Paid",
-      "withdrawn": "Withdrawn"
+      "withdrawn": "Withdrawn",
+      "cancelled": "Client withdrew"
     },
     "offers": {
       "title": "Offer",
@@ -3731,6 +3743,7 @@
         "edit": "Edit",
         "paid": "They paid",
         "withdraw": "Withdraw",
+        "receipt": "Send the receipt",
         "delete": "Delete draft"
       },
       "story": {
@@ -3742,8 +3755,11 @@
         "signed": "Signed on {day}. The payment is still missing.",
         "paid": "Signed on {day} and paid.",
         "paidUnsigned": "Paid, but not signed yet: send the link again to have it signed.",
-        "withdrawn": "Withdrawn on {day}: the link says it is no longer available."
+        "withdrawn": "Withdrawn on {day}: the link says it is no longer available.",
+        "cancelled": "On {day} the client withdrew from the contract."
       },
+      "refundBy": "If they signed as a private person and have already paid, refund them by {day}.",
+      "receiptDue": "The receipt is still to be sent.",
       "withdraw": {
         "title": "Withdraw offer {number}?",
         "text": "Whoever opens the link will read that it is no longer available. This cannot be undone: if you only want to change it, choose Edit.",
@@ -3775,6 +3791,15 @@
         "silenced": "This contact asked not to receive messages.",
         "confirm": "Send",
         "done": "Offer sent"
+      },
+      "receipt": {
+        "title": "Receipt of the withdrawal, offer {number}",
+        "description": "By law it has to be sent at once. The client wants it here: {to}",
+        "copy": "Copy the text",
+        "copied": "Text copied",
+        "mail": "Write the e-mail",
+        "confirm": "I have sent it",
+        "done": "Marked as sent"
       }
     },
     "offer": {
@@ -3807,6 +3832,7 @@
       "support": "Support",
       "ended": "Finished",
       "paused": "On hold",
+      "cancelled": "Withdrawn",
       "refunded": "Refunded"
     },
     "clients": {
@@ -3844,6 +3870,8 @@
       "allPaid": "All paid",
       "paidOf": "{paid} of {total} paid",
       "paymentLate": "{amount} not paid",
+      "paidSoFar": "{amount} paid",
+      "refundBy": "To refund by {day}",
       "noOffers": "No offers yet. You make one from a contact, in the Offer tab.",
       "toContacts": "Go to contacts"
     },
@@ -3856,6 +3884,7 @@
       "toContact": "Contact",
       "toOffer": "Offer and contract",
       "unsigned": "The contract is not signed yet. Send the link of the offer again: it can still be signed.",
+      "cancelled": "On {day} they withdrew from the contract. If they signed as a private person, refund them by {refund}: you may keep what is due for the work already done, if they had asked you to start at once. Then choose “Refunded” under Details.",
       "delivery": {
         "title": "Delivery",
         "rule": "{count, plural, one {# day} other {# days}} to deliver. They count from the first call or, if something was still missing, from the day the last access comes.",
@@ -3869,6 +3898,7 @@
         "delivered": "Delivered on {day}",
         "deliveredInTime": "In time: it was due on {due}.",
         "deliveredLate": "{count, plural, one {# day late} other {# days late}}: it was due on {due}.",
+        "stopped": "The days have stopped",
         "accesses": "What we need from the client",
         "givenOn": "Day we got “{name}”",
         "delay": "Days lost because of the client",
@@ -3928,6 +3958,7 @@
         "statuses": {
           "active": "Active",
           "paused": "On hold",
+          "cancelled": "Withdrew",
           "refunded": "Refunded"
         },
         "launch": "Day of the launch",
@@ -4014,6 +4045,19 @@
     "paidTitle": "Payment received",
     "paidText": "We have received your payment. Thank you.",
     "paidUnsigned": "Thank you. Only your signature is missing, below.",
+    "withdrawal": {
+      "before": "If you sign as a private person, you can withdraw within {days, plural, one {# day} other {# days}}, without giving a reason: from this page, with “Withdraw from contract here”, or by writing to us. If you ask us to start at once and then withdraw, you pay for what has been done by then.",
+      "may": "If you signed as a private person, you can withdraw until {day}, without giving a reason.",
+      "button": "Withdraw from contract here",
+      "replyTo": "E-mail or phone number for the receipt",
+      "confirm": "Confirm withdrawal",
+      "back": "Go back"
+    },
+    "cancelled": {
+      "title": "We have received your withdrawal",
+      "at": "Sent on {at}.",
+      "next": "The receipt goes to {to}. If you have already paid, we’ll write to you."
+    },
     "print": "Print or save as PDF",
     "expiredTitle": "This offer expired on {day}",
     "expiredText": "If you are still interested, answer the message it came with: we’ll send you a new one.",

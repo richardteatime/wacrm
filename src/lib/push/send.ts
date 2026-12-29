@@ -32,6 +32,7 @@ export type PushKind =
   | 'offer_viewed'
   | 'offer_signed'
   | 'offer_declined'
+  | 'offer_cancelled'
   | 'delivery_due'
   | 'delivery_late'
   | 'payment_late'
@@ -105,6 +106,12 @@ const KIND_COPY: Record<PushKind, { titleKey: string; bodyKey: string; url: stri
     bodyKey: 'offerDeclinedBody',
     url: '/notifications',
     tag: 'wacrm-offer-declined',
+  },
+  offer_cancelled: {
+    titleKey: 'offerCancelledTitle',
+    bodyKey: 'offerCancelledBody',
+    url: '/notifications',
+    tag: 'wacrm-offer-cancelled',
   },
   delivery_due: {
     titleKey: 'deliveryDueTitle',

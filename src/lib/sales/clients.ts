@@ -1,8 +1,19 @@
 import type { Day } from './days';
 import type { PackageContent } from './packages';
 
-export const CLIENT_STATUSES = ['active', 'paused', 'refunded'] as const;
+export const CLIENT_STATUSES = [
+  'active',
+  'paused',
+  // They have withdrawn from the contract, and may have to be refunded.
+  'cancelled',
+  'refunded',
+] as const;
 export type ClientStatus = (typeof CLIENT_STATUSES)[number];
+
+/** Nothing more to deliver, and nothing more to be paid. */
+export function isOver(status: ClientStatus): boolean {
+  return status === 'cancelled' || status === 'refunded';
+}
 
 export interface Client {
   id: string;

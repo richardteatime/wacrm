@@ -89,7 +89,13 @@ export function supportPeriod(
 }
 
 export type ClientStage =
-  'onboarding' | 'building' | 'support' | 'ended' | 'paused' | 'refunded';
+  | 'onboarding'
+  | 'building'
+  | 'support'
+  | 'ended'
+  | 'paused'
+  | 'cancelled'
+  | 'refunded';
 
 export function clientStage(
   client: Pick<Client, 'package' | 'started_on' | 'delivered_on' | 'status'>,

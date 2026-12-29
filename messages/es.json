@@ -2640,6 +2640,8 @@
       "vatHint": "0 si tus precios no lo llevan.",
       "offerDays": "Días de validez de una oferta",
       "offerDaysHint": "Después ya no se puede firmar.",
+      "withdrawalDays": "Días para desistir",
+      "withdrawalDaysHint": "Quien firma como particular puede desistir desde la página de la oferta. En la Unión Europea tiene al menos 14 días. Con 0 no hay botón.",
       "paymentUrl": "Enlace de pago",
       "paymentUrlHint": "El cliente lo ve en cuanto firma. Lo puedes cambiar en cada oferta. Si falta, la página dice que le escribirás tú para el pago.",
       "contract": "Contrato",
@@ -2771,6 +2773,7 @@
     "offerViewedTitle": "Ha abierto la oferta",
     "offerSignedTitle": "Ha firmado la oferta",
     "offerDeclinedTitle": "Ha dicho que no a la oferta",
+    "offerCancelledTitle": "Ha desistido del contrato",
     "deliveryDueTitle": "Entrega cercana",
     "deliveryLateTitle": "Entrega con retraso",
     "paymentLateTitle": "Plazo sin pagar"
@@ -3496,6 +3499,7 @@
       "contractTooLong": "El contrato puede tener hasta {max} caracteres.",
       "unknownField": "El contrato usa el campo “{field}”, que no existe: revisa la lista de campos.",
       "offerDays": "Una oferta puede durar de {min} a {max} días.",
+      "withdrawalDays": "Los días para desistir deben ser un número entero de {min} a {max}.",
       "paymentLink": "El enlace de pago no es una dirección web: empieza por https://",
       "deliveryLink": "La dirección no es una dirección web: empieza por https://",
       "validUntil": "Elige hasta cuándo vale la oferta: desde hoy en adelante.",
@@ -3510,6 +3514,8 @@
       "buyerData": "Todavía faltan algunos de tus datos.",
       "mustAccept": "Para firmar, marca la casilla que dice que has leído y aceptas el contrato.",
       "mustApprove": "Para firmar, vuelve a escribir el nombre debajo de las cláusulas, como lo has escrito arriba.",
+      "withdrawalOver": "Los días para desistir terminaron el {day}. Si hay algún problema, escríbenos.",
+      "replyTo": "Escribe un correo electrónico o un teléfono donde enviarte el acuse de recibo.",
       "previewOnly": "Has entrado en el CRM: esto es solo una vista previa. El cliente firma desde su teléfono u ordenador.",
       "day": "Elige un día.",
       "dayInFuture": "Ese día aún no ha llegado: elige hoy o antes.",
@@ -3599,6 +3605,8 @@
     "offerSignedBody": "Abre el CRM para ver de quién es.",
     "offerDeclinedTitle": "Han rechazado una oferta",
     "offerDeclinedBody": "Abre el CRM para ver de quién es.",
+    "offerCancelledTitle": "Un cliente ha desistido del contrato",
+    "offerCancelledBody": "Abre el CRM para ver quién es.",
     "deliveryDueTitle": "Una entrega está cerca",
     "deliveryDueBody": "Abre el CRM para ver de qué cliente.",
     "deliveryLateTitle": "Una entrega va con retraso",
@@ -3666,6 +3674,9 @@
     "installmentsPlusVat": "en {count} plazos, más IVA: {list}",
     "signedBy": "Firmado en línea por {name}, {at}. Dirección IP: {ip}. Dispositivo: {device}.",
     "approved": "Segunda firma de {name}, para aprobar una a una: {clauses}",
+    "withdrawUntil": "Quien firma como particular puede desistir hasta el {day}, sin dar explicaciones: desde la página de la oferta, con el botón “Desistir del contrato aquí”, o por escrito.",
+    "withdrawal": "Yo, {name}, desisto del contrato de la oferta {number} ({package}), firmado el {day}.",
+    "withdrawalReceipt": "Hemos recibido tu desistimiento. Este es el acuse de recibo: guárdalo.\n\n“{statement}”\n\nEnviado en línea el {at}.",
     "excluded": "No incluye: {list}"
   },
   "Sales": {
@@ -3707,7 +3718,8 @@
       "expired": "Caducada",
       "signed": "Firmada",
       "paid": "Pagada",
-      "withdrawn": "Retirada"
+      "withdrawn": "Retirada",
+      "cancelled": "Desistimiento"
     },
     "offers": {
       "title": "Oferta",
@@ -3731,6 +3743,7 @@
         "edit": "Editar",
         "paid": "Ha pagado",
         "withdraw": "Retirar",
+        "receipt": "Enviar el acuse de recibo",
         "delete": "Eliminar borrador"
       },
       "story": {
@@ -3742,8 +3755,11 @@
         "signed": "Firmada el {day}. Falta el pago.",
         "paid": "Firmada el {day} y pagada.",
         "paidUnsigned": "Pagada, pero aún sin firmar: vuelve a enviar el enlace para que la firme.",
-        "withdrawn": "Retirada el {day}: quien abre el enlace lee que ya no está disponible."
+        "withdrawn": "Retirada el {day}: quien abre el enlace lee que ya no está disponible.",
+        "cancelled": "El {day} el cliente desistió del contrato."
       },
+      "refundBy": "Si firmó como particular y ya ha pagado, hay que reembolsarle antes del {day}.",
+      "receiptDue": "El acuse de recibo aún está por enviar.",
       "withdraw": {
         "title": "¿Retirar la oferta {number}?",
         "text": "Quien abra el enlace leerá que ya no está disponible. No se puede deshacer: si solo quieres cambiarla, elige Editar.",
@@ -3775,6 +3791,15 @@
         "silenced": "Este contacto pidió no recibir mensajes.",
         "confirm": "Enviar",
         "done": "Oferta enviada"
+      },
+      "receipt": {
+        "title": "Acuse de recibo del desistimiento, oferta {number}",
+        "description": "Por ley hay que enviarlo enseguida. El cliente lo quiere aquí: {to}",
+        "copy": "Copiar el texto",
+        "copied": "Texto copiado",
+        "mail": "Escribir el correo",
+        "confirm": "Ya lo he enviado",
+        "done": "Marcado como enviado"
       }
     },
     "offer": {
@@ -3807,6 +3832,7 @@
       "support": "Acompañamiento",
       "ended": "Terminado",
       "paused": "En pausa",
+      "cancelled": "Desistimiento",
       "refunded": "Reembolsado"
     },
     "clients": {
@@ -3844,6 +3870,8 @@
       "allPaid": "Todo pagado",
       "paidOf": "{paid} de {total} pagados",
       "paymentLate": "{amount} sin pagar",
+      "paidSoFar": "{amount} pagados",
+      "refundBy": "Reembolsar antes del {day}",
       "noOffers": "Todavía no hay ofertas. Se crean desde un contacto, en la pestaña Oferta.",
       "toContacts": "Ir a los contactos"
     },
@@ -3856,6 +3884,7 @@
       "toContact": "Contacto",
       "toOffer": "Oferta y contrato",
       "unsigned": "El contrato aún no está firmado. Vuelve a enviar el enlace de la oferta: todavía se puede firmar.",
+      "cancelled": "El {day} desistió del contrato. Si firmó como particular, hay que reembolsarle antes del {refund}: puedes quedarte con lo que corresponda por el trabajo ya hecho, si te había pedido empezar enseguida. Después elige “Reembolsado” en Detalles.",
       "delivery": {
         "title": "Entrega",
         "rule": "{count, plural, one {# día} other {# días}} para entregar. Cuentan desde la primera llamada o, si aún faltaba algo, desde el día en que llega el último acceso.",
@@ -3869,6 +3898,7 @@
         "delivered": "Entregado el {day}",
         "deliveredInTime": "A tiempo: vencía el {due}.",
         "deliveredLate": "Con {count, plural, one {# día} other {# días}} de retraso: vencía el {due}.",
+        "stopped": "Los días se han detenido",
         "accesses": "Qué necesitamos del cliente",
         "givenOn": "Día en que llegó “{name}”",
         "delay": "Días perdidos por el cliente",
@@ -3928,6 +3958,7 @@
         "statuses": {
           "active": "Activo",
           "paused": "En pausa",
+          "cancelled": "Ha desistido",
           "refunded": "Reembolsado"
         },
         "launch": "Día del lanzamiento",
@@ -4014,6 +4045,19 @@
     "paidTitle": "Pago recibido",
     "paidText": "Hemos recibido el pago. Gracias.",
     "paidUnsigned": "Gracias. Solo falta tu firma, aquí abajo.",
+    "withdrawal": {
+      "before": "Si firmas como particular, puedes desistir en {days, plural, one {# día} other {# días}}, sin dar explicaciones: desde esta página, con el botón “Desistir del contrato aquí”, o escribiéndonos. Si nos pides empezar enseguida y luego desistes, pagas la parte ya hecha.",
+      "may": "Si firmaste como particular, puedes desistir hasta el {day}, sin dar explicaciones.",
+      "button": "Desistir del contrato aquí",
+      "replyTo": "Correo electrónico o teléfono donde enviarte el acuse de recibo",
+      "confirm": "Confirmar desistimiento",
+      "back": "Volver atrás"
+    },
+    "cancelled": {
+      "title": "Hemos recibido tu desistimiento",
+      "at": "Enviado el {at}.",
+      "next": "El acuse de recibo llega a {to}. Si ya has pagado, te escribimos nosotros."
+    },
     "print": "Imprimir o guardar en PDF",
     "expiredTitle": "Esta oferta caducó el {day}",
     "expiredText": "Si todavía te interesa, responde al mensaje con el que te llegó: te enviamos una nueva.",

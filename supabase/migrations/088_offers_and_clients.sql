@@ -36,6 +36,9 @@ CREATE TABLE IF NOT EXISTS sales_settings (
   vat_rate    numeric(5,2) NOT NULL DEFAULT 0,
   -- How many days an offer stays open.
   offer_days  integer NOT NULL DEFAULT 7,
+  -- Within how many days whoever signs as a private person may withdraw from
+  -- the contract, on the page they signed it on. 0 for never.
+  withdrawal_days integer NOT NULL DEFAULT 14,
   -- Where people pay once they have signed.
   payment_url text,
   -- The contract, with {{placeholders}}. Without one, the offer alone is
@@ -46,7 +49,8 @@ CREATE TABLE IF NOT EXISTS sales_settings (
   updated_at  timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT sales_settings_seller_shape CHECK (jsonb_typeof(seller) = 'object'),
   CONSTRAINT sales_settings_vat_check CHECK (vat_rate BETWEEN 0 AND 100),
-  CONSTRAINT sales_settings_days_check CHECK (offer_days BETWEEN 1 AND 365)
+  CONSTRAINT sales_settings_days_check CHECK (offer_days BETWEEN 1 AND 365),
+  CONSTRAINT sales_settings_withdrawal_check CHECK (withdrawal_days BETWEEN 0 AND 365)
 );
 
 -- ------------------------------------------------------------
@@ -83,10 +87,16 @@ CREATE TABLE IF NOT EXISTS offers (
   sent_at      timestamptz,
   viewed_at    timestamptz,
   declined_at  timestamptz,
+  -- When we took it back.
   withdrawn_at timestamptz,
   signed_at    timestamptz,
   -- Who signed, from where, and the text they signed: see `Signature`.
   signature    jsonb,
+  -- When the client withdrew from what they had signed, and what they told
+  -- us: see `Cancellation`. They are owed a receipt of it.
+  cancelled_at    timestamptz,
+  cancellation    jsonb,
+  receipt_sent_at timestamptz,
   created_at   timestamptz NOT NULL DEFAULT now(),
   updated_at   timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT offers_contact_id_fkey
@@ -97,7 +107,12 @@ CREATE TABLE IF NOT EXISTS offers (
   CONSTRAINT offers_price_check CHECK (price_cents >= 0),
   CONSTRAINT offers_vat_check CHECK (vat_rate BETWEEN 0 AND 100),
   CONSTRAINT offers_installments_check CHECK (installments BETWEEN 1 AND 12),
-  CONSTRAINT offers_signature_check CHECK ((signed_at IS NULL) = (signature IS NULL))
+  CONSTRAINT offers_signature_check CHECK ((signed_at IS NULL) = (signature IS NULL)),
+  CONSTRAINT offers_cancellation_check CHECK (
+    (cancelled_at IS NULL) = (cancellation IS NULL)
+    AND (cancelled_at IS NULL OR signed_at IS NOT NULL)
+    AND (receipt_sent_at IS NULL OR cancelled_at IS NOT NULL)
+  )
 );
 
 CREATE INDEX IF NOT EXISTS idx_offers_account
@@ -105,15 +120,20 @@ CREATE INDEX IF NOT EXISTS idx_offers_account
 CREATE INDEX IF NOT EXISTS idx_offers_contact
   ON offers (contact_id, created_at DESC);
 
--- What was signed stays as it was signed.
+-- What was signed stays as it was signed. The client can withdraw from it,
+-- once, and that stays as well.
 CREATE OR REPLACE FUNCTION public.keep_signed_offer()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = public
 AS $$
 DECLARE
-  v_free text[] := ARRAY['contact_id', 'created_by', 'payment_url', 'withdrawn_at', 'updated_at'];
+  v_free text[] := ARRAY['contact_id', 'created_by', 'payment_url', 'withdrawn_at', 'updated_at',
+                         'receipt_sent_at'];
 BEGIN
+  IF OLD.cancelled_at IS NULL THEN
+    v_free := v_free || ARRAY['cancelled_at', 'cancellation'];
+  END IF;
   IF TG_OP = 'DELETE' THEN
     -- A signed one goes only together with the whole account.
     IF OLD.signed_at IS NULL OR NOT EXISTS (SELECT 1 FROM accounts WHERE id = OLD.account_id) THEN
@@ -192,7 +212,7 @@ CREATE TABLE IF NOT EXISTS clients (
   CONSTRAINT clients_offer_id_key UNIQUE (offer_id),
   CONSTRAINT clients_accesses_shape CHECK (jsonb_typeof(accesses) = 'object'),
   CONSTRAINT clients_delay_check CHECK (delay_days BETWEEN 0 AND 365),
-  CONSTRAINT clients_status_check CHECK (status IN ('active', 'paused', 'refunded'))
+  CONSTRAINT clients_status_check CHECK (status IN ('active', 'paused', 'cancelled', 'refunded'))
 );
 
 CREATE INDEX IF NOT EXISTS idx_clients_account
@@ -227,6 +247,27 @@ CREATE TABLE IF NOT EXISTS client_calls (
   CONSTRAINT client_calls_status_check CHECK (status IN ('open', 'held', 'missed')),
   CONSTRAINT client_calls_closed_check CHECK ((status = 'open') = (closed_on IS NULL))
 );
+
+-- Whoever withdraws from the contract has nothing more to receive or to pay.
+CREATE OR REPLACE FUNCTION public.stop_cancelled_client()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  UPDATE clients SET status = 'cancelled', updated_at = now()
+  WHERE offer_id = NEW.id AND status <> 'refunded';
+  RETURN NULL;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.stop_cancelled_client() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS stop_cancelled_client ON offers;
+CREATE TRIGGER stop_cancelled_client
+  AFTER UPDATE OF cancelled_at ON offers
+  FOR EACH ROW WHEN (OLD.cancelled_at IS NULL AND NEW.cancelled_at IS NOT NULL)
+  EXECUTE FUNCTION public.stop_cancelled_client();
 
 -- Whoever has an offer, or has bought, may still have to write to us for the
 -- first time. The agent stays out of that chat as well: see `retireLeadAgent`.
@@ -277,7 +318,7 @@ DECLARE
   v_name   text;
 BEGIN
   SELECT * INTO v_offer FROM offers
-  WHERE id = p_offer_id AND account_id = p_account_id
+  WHERE id = p_offer_id AND account_id = p_account_id AND cancelled_at IS NULL
   FOR UPDATE;
   IF NOT FOUND THEN
     RETURN NULL;
@@ -372,7 +413,7 @@ ALTER TABLE notifications
   CHECK (type IN ('conversation_assigned', 'lead_received', 'lead_qualified', 'lead_needs_human',
                   'opted_out_wrote_again', 'daily_limit_reached',
                   'appointment_booked', 'appointment_cancelled',
-                  'offer_viewed', 'offer_signed', 'offer_declined',
+                  'offer_viewed', 'offer_signed', 'offer_declined', 'offer_cancelled',
                   'delivery_due', 'delivery_late', 'payment_late'));
 
 -- ------------------------------------------------------------

@@ -24,6 +24,7 @@ import {
   deleteDraft,
   editOffer,
   markOfferSent,
+  markReceiptSent,
   payOffer,
   withdrawOffer,
 } from './write-offers';
@@ -39,6 +40,7 @@ const FORM = {
   buyer: { name: 'Marta' },
 };
 const AT = '2026-12-28T12:00:00.000Z';
+const CANCELLED = { signed_at: AT, cancelled_at: AT };
 
 let db: FakeLeadDb;
 const member = (accountId = 'acc') => ({
@@ -240,6 +242,14 @@ describe('taking an offer back', () => {
     );
   });
 
+  it('leaves alone what the client has withdrawn from', async () => {
+    add(CANCELLED);
+    await expect(withdrawOffer(member(), OFFER)).rejects.toEqual(
+      refused('offerClosed')
+    );
+    expect(offers()[0].withdrawn_at).toBeNull();
+  });
+
   it('deletes only what nobody has seen', async () => {
     add();
     await expect(deleteDraft(member(), OFFER)).rejects.toEqual(
@@ -251,6 +261,28 @@ describe('taking an offer back', () => {
     );
     await deleteDraft(member(), OFFER);
     expect(offers()).toEqual([]);
+  });
+});
+
+describe('markReceiptSent', () => {
+  it('remembers when, once', async () => {
+    add(CANCELLED);
+    await markReceiptSent(member(), OFFER);
+    const { receipt_sent_at } = offers()[0];
+    expect(receipt_sent_at).toEqual(expect.any(String));
+    vi.setSystemTime(`${TODAY}T13:00:00.000Z`);
+    await markReceiptSent(member(), OFFER);
+    expect(offers()[0].receipt_sent_at).toBe(receipt_sent_at);
+  });
+
+  it('is for whoever withdrew, from one of ours', async () => {
+    add({ signed_at: AT });
+    await expect(markReceiptSent(member(), OFFER)).rejects.toEqual(
+      refused('offerClosed')
+    );
+    await expect(markReceiptSent(member('other'), OFFER)).rejects.toEqual(
+      refused('notFound')
+    );
   });
 });
 
@@ -297,6 +329,14 @@ describe('payOffer', () => {
     await expect(
       payOffer(member(), OFFER, { paid_on: '2026-12-30' })
     ).rejects.toEqual(refused('dayInFuture'));
+  });
+
+  it('makes no client of whoever has withdrawn', async () => {
+    add(CANCELLED);
+    await expect(payOffer(member(), OFFER, {})).rejects.toEqual(
+      refused('offerClosed')
+    );
+    expect(start).not.toHaveBeenCalled();
   });
 
   it('works for a contact who is no longer there', async () => {

@@ -132,6 +132,35 @@ BEGIN
 END;
 $$;
 
+-- The client withdraws from what they signed: once, for good, and with
+-- nothing left to wait for.
+DO $$
+DECLARE
+  v_offer UUID := '0ff00000-0000-4000-8000-000000000001';
+BEGIN
+  BEGIN
+    UPDATE offers SET cancelled_at = now(), cancellation = '{}' WHERE number = '2026-002';
+    RAISE EXCEPTION 'somebody withdrew from what they never signed';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE offers SET cancelled_at = now() WHERE id = v_offer;
+    RAISE EXCEPTION 'somebody withdrew without a word';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  UPDATE offers SET cancelled_at = now(), cancellation = '{"statement": "I withdraw"}' WHERE id = v_offer;
+  IF (SELECT status FROM clients WHERE offer_id = v_offer) <> 'cancelled' THEN
+    RAISE EXCEPTION 'whoever withdrew is still an active client';
+  END IF;
+  UPDATE offers SET receipt_sent_at = now() WHERE id = v_offer;
+  BEGIN
+    UPDATE offers SET cancelled_at = NULL, cancellation = NULL, receipt_sent_at = NULL WHERE id = v_offer;
+    RAISE EXCEPTION 'a withdrawal was taken back';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+END;
+$$;
+
 -- With no open deal left, the next one is made where the pipeline ends. A
 -- client who had not paid after all leaves the offer as it was.
 DO $$

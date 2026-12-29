@@ -235,11 +235,27 @@ export async function markOfferSent(member: Member, id: string): Promise<void> {
 export async function withdrawOffer(member: Member, id: string): Promise<void> {
   const { offer, isPaid } = await loadOffer(member, id);
   if (isPaid) throw conflict('alreadyPaid');
+  if (offer.cancelled_at) throw conflict('offerClosed');
   if (offer.withdrawn_at) return;
   const now = new Date().toISOString();
   const { error } = await member.db
     .from('offers')
     .update({ withdrawn_at: now, updated_at: now })
+    .eq('id', id);
+  if (error) throw error;
+}
+
+/** Somebody has given them the receipt of their withdrawal. */
+export async function markReceiptSent(
+  member: Member,
+  id: string
+): Promise<void> {
+  const { offer } = await loadOffer(member, id);
+  if (!offer.cancelled_at) throw conflict('offerClosed');
+  if (offer.receipt_sent_at) return;
+  const { error } = await member.db
+    .from('offers')
+    .update({ receipt_sent_at: new Date().toISOString() })
     .eq('id', id);
   if (error) throw error;
 }
@@ -270,6 +286,7 @@ export async function payOffer(
     loadOffer(member, id),
     loadSalesAccount(db, accountId),
   ]);
+  if (offer.cancelled_at) throw conflict('offerClosed');
   const paidOn = readPastDay(asFields(body).paid_on ?? today, today);
   const payments = planPayments(
     offer.price_cents,

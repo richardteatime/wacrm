@@ -116,9 +116,9 @@ describe('findOffer', () => {
 
 describe('opening it', () => {
   it('is told to the team, the first time', async () => {
-    await markViewed(client(), offer());
+    await markViewed(client(), await find());
     expect(offer().viewed_at).toEqual(expect.any(String));
-    await markViewed(client(), offer());
+    await markViewed(client(), await find());
     expect(told()).toEqual(['offer_viewed']);
     expect(db.tables.notifications[0]).toMatchObject({
       user_id: 'owner',
@@ -130,13 +130,13 @@ describe('opening it', () => {
 
   it('means that somebody has sent it', async () => {
     change({ sent_at: null });
-    await markViewed(client(), offer());
+    await markViewed(client(), await find());
     expect(offer().sent_at).toBe(offer().viewed_at);
   });
 
   it('is no news once it is withdrawn', async () => {
     change({ withdrawn_at: '2026-12-29T09:00:00.000Z' });
-    await markViewed(client(), offer());
+    await markViewed(client(), await find());
     expect(offer().viewed_at).toBeNull();
     expect(told()).toEqual([]);
   });
@@ -172,6 +172,34 @@ describe('signing it', () => {
     });
   });
 
+  it('leaves them two weeks to withdraw, and the copy says so', async () => {
+    await sign();
+    expect(offer().signature).toMatchObject({
+      withdraw_until: '2027-01-13',
+      contract: expect.stringContaining('can withdraw until January 13, 2027'),
+    });
+    const withdrawal = {
+      until: '2027-01-13',
+      statement: expect.stringMatching(
+        /^I, Marta Bianchi, .* signed on December 30, 2026\.$/
+      ),
+    };
+    expect((await find()).view.withdrawal).toEqual(withdrawal);
+    // Whatever the settings say from then on, and also once it is paid.
+    db.tables.sales_settings[0].withdrawal_days = 0;
+    Object.assign(offer(), { clients: [{ id: 'c' }] });
+    expect((await find()).view.withdrawal).toEqual(withdrawal);
+  });
+
+  it('is for good where nobody may withdraw', async () => {
+    db.tables.sales_settings[0].withdrawal_days = 0;
+    await sign();
+    const { withdraw_until, contract } = offer().signature!;
+    expect(withdraw_until).toBeNull();
+    expect(contract).not.toContain('withdraw');
+    expect((await find()).view.withdrawal).toBeNull();
+  });
+
   it('happens once', async () => {
     await sign();
     const first = offer().signature;
@@ -202,6 +230,9 @@ describe('signing it', () => {
     const { digest } = (await find()).view;
     change({ price_cents: 350_000 });
     await expect(sign({ digest })).rejects.toEqual(refused('offerChanged'));
+    const before = (await find()).view.digest;
+    db.tables.sales_settings[0].withdrawal_days = 30;
+    expect((await find()).view.digest).not.toBe(before);
     // Changed in the very moment they sign.
     const found = await find();
     change({ updated_at: '2026-12-29T23:29:59.000Z' });

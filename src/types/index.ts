@@ -221,6 +221,7 @@ export type NotificationType =
   | 'offer_viewed'
   | 'offer_signed'
   | 'offer_declined'
+  | 'offer_cancelled'
   | 'delivery_due'
   | 'delivery_late'
   | 'payment_late';

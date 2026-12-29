@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadSalesAccount, type SalesAccount } from './account';
-import type { CallRecord, Client } from './clients';
+import type { CallRecord, Client, ClientStatus } from './clients';
 import type { Offer } from './offers';
 import type { Package } from './packages';
 import type { ClientPayment } from './payments';
@@ -22,14 +22,15 @@ export type OfferRow = Omit<
 > & {
   contact: Person | null;
   /** Once it is paid. */
-  client: { id: string } | null;
+  client: { id: string; status: ClientStatus } | null;
 };
 
 const OFFER_COLUMNS =
   'id, contact_id, number, token, package, currency, price_cents, ' +
   'vat_rate, installments, message, payment_url, valid_until, buyer, ' +
-  'sent_at, viewed_at, declined_at, withdrawn_at, signed_at, created_at, ' +
-  'contact:contacts(id, name, phone), client:clients(id)';
+  'sent_at, viewed_at, declined_at, withdrawn_at, signed_at, cancelled_at, ' +
+  'cancellation, receipt_sent_at, created_at, ' +
+  'contact:contacts(id, name, phone), client:clients(id, status)';
 
 /** Enough to scroll through; the others are with their contact. */
 const LIST_LENGTH = 200;
@@ -102,6 +103,7 @@ export interface ClientRow extends Client {
   contact: (Person & { chat_id: string | null }) | null;
   offer: Pick<
     Offer,
+    | 'id'
     | 'number'
     | 'token'
     | 'currency'
@@ -109,6 +111,9 @@ export interface ClientRow extends Client {
     | 'vat_rate'
     | 'installments'
     | 'signed_at'
+    | 'cancelled_at'
+    | 'cancellation'
+    | 'receipt_sent_at'
   >;
   calls: CallRecord[];
   payments: ClientPayment[];
@@ -117,8 +122,8 @@ export interface ClientRow extends Client {
 }
 
 const CLIENT_COLUMNS =
-  '*, offer:offers(number, token, currency, price_cents, vat_rate, ' +
-  'installments, signed_at), ' +
+  '*, offer:offers(id, number, token, currency, price_cents, vat_rate, ' +
+  'installments, signed_at, cancelled_at, cancellation, receipt_sent_at), ' +
   'contact:contacts(id, name, phone, conversations(id), ' +
   'appointments(starts_at, status)), ' +
   'calls:client_calls(number, starts_at, status, closed_on, notes), ' +

@@ -29,6 +29,7 @@ describe('readSalesSettings', () => {
     expect(settings).toMatchObject({
       vat_rate: 22,
       offer_days: 7,
+      withdrawal_days: 14,
       contract: SETTINGS.contract,
       clauses: SETTINGS.clauses,
     });
@@ -48,6 +49,9 @@ describe('readSalesSettings', () => {
     ['vatRate', { vat_rate: NaN }],
     ['vatRate', { vat_rate: '22' }],
     ['offerDays', { offer_days: 0 }],
+    ['withdrawalDays', { withdrawal_days: -1 }],
+    // Left empty, which is not the same as none.
+    ['withdrawalDays', { withdrawal_days: null }],
     ['paymentLink', { payment_url: 'pay.test' }],
     ['unknownField', { contract: 'Between {{seler}} and {{buyer_name}}' }],
     ['contractTooLong', { contract: 'x'.repeat(MAX_CONTRACT_LENGTH + 1) }],

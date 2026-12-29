@@ -2640,6 +2640,8 @@
       "vatHint": "부가세가 없으면 0을 입력하세요.",
       "offerDays": "제안서 유효 기간(일)",
       "offerDaysHint": "기간이 지나면 서명할 수 없습니다.",
+      "withdrawalDays": "계약 철회 기간(일)",
+      "withdrawalDaysHint": "개인으로 서명한 고객은 제안서 페이지에서 철회할 수 있습니다. 유럽 연합에서는 최소 14일입니다. 0이면 버튼이 없습니다.",
       "paymentUrl": "결제 링크",
       "paymentUrlHint": "고객이 서명하면 바로 표시됩니다. 제안서마다 바꿀 수 있습니다. 없으면 결제 안내를 드리겠다고 표시됩니다.",
       "contract": "계약서",
@@ -2771,6 +2773,7 @@
     "offerViewedTitle": "제안서를 열었습니다",
     "offerSignedTitle": "제안서에 서명했습니다",
     "offerDeclinedTitle": "제안서를 거절했습니다",
+    "offerCancelledTitle": "계약을 철회했습니다",
     "deliveryDueTitle": "납품일이 다가옵니다",
     "deliveryLateTitle": "납품이 늦어지고 있습니다",
     "paymentLateTitle": "분할금이 납부되지 않았습니다"
@@ -3496,6 +3499,7 @@
       "contractTooLong": "계약서는 최대 {max}자까지 입력할 수 있습니다.",
       "unknownField": "계약서에 “{field}” 항목이 있지만 존재하지 않습니다. 항목 목록을 확인하세요.",
       "offerDays": "제안서 유효 기간은 {min}일에서 {max}일 사이여야 합니다.",
+      "withdrawalDays": "계약 철회 기간은 {min}에서 {max} 사이의 정수여야 합니다.",
       "paymentLink": "결제 링크가 웹 주소가 아닙니다. https://로 시작해야 합니다.",
       "deliveryLink": "웹 주소가 아닙니다. https://로 시작해야 합니다.",
       "validUntil": "제안서의 유효 기한을 선택하세요. 오늘 이후여야 합니다.",
@@ -3510,6 +3514,8 @@
       "buyerData": "입력하지 않은 정보가 있습니다.",
       "mustAccept": "서명하려면 계약서를 읽고 동의한다는 항목에 체크하세요.",
       "mustApprove": "서명하려면 조항 아래에 위에 쓴 이름을 다시 입력하세요.",
+      "withdrawalOver": "계약 철회 기간은 {day}에 끝났습니다. 문제가 있으면 저희에게 메시지를 보내 주세요.",
+      "replyTo": "접수 확인서를 받을 이메일이나 전화번호를 입력하세요.",
       "previewOnly": "CRM에 로그인한 상태이므로 미리보기만 가능합니다. 고객은 자신의 휴대폰이나 컴퓨터에서 서명합니다.",
       "day": "날짜를 선택하세요.",
       "dayInFuture": "아직 오지 않은 날짜입니다. 오늘 또는 이전 날짜를 선택하세요.",
@@ -3599,6 +3605,8 @@
     "offerSignedBody": "CRM에서 누구인지 확인하세요.",
     "offerDeclinedTitle": "제안서가 거절되었습니다",
     "offerDeclinedBody": "CRM에서 누구인지 확인하세요.",
+    "offerCancelledTitle": "고객이 계약을 철회했습니다",
+    "offerCancelledBody": "CRM에서 누구인지 확인하세요.",
     "deliveryDueTitle": "납품일이 다가옵니다",
     "deliveryDueBody": "CRM에서 어느 고객인지 확인하세요.",
     "deliveryLateTitle": "납품이 늦어지고 있습니다",
@@ -3666,6 +3674,9 @@
     "installmentsPlusVat": "{count}회 분할, 부가세 별도: {list}",
     "signedBy": "{name} 님이 온라인으로 서명함, {at}. IP 주소: {ip}. 기기: {device}.",
     "approved": "{name} 님의 두 번째 서명, 개별 승인: {clauses}",
+    "withdrawUntil": "개인으로 서명한 경우 {day}까지 이유를 밝히지 않고 철회할 수 있습니다. 제안서 페이지의 “여기서 계약 철회하기” 버튼을 누르거나 서면으로 알리면 됩니다.",
+    "withdrawal": "본인 {name}은(는) {day}에 서명한 제안서 {number} ({package}) 계약을 철회합니다.",
+    "withdrawalReceipt": "계약 철회를 접수했습니다. 이 메시지는 접수 확인서이니 보관해 주세요.\n\n“{statement}”\n\n온라인 접수 시각: {at}",
     "excluded": "미포함: {list}"
   },
   "Sales": {
@@ -3707,7 +3718,8 @@
       "expired": "만료",
       "signed": "서명 완료",
       "paid": "결제 완료",
-      "withdrawn": "철회"
+      "withdrawn": "철회",
+      "cancelled": "고객 철회"
     },
     "offers": {
       "title": "제안서",
@@ -3731,6 +3743,7 @@
         "edit": "수정",
         "paid": "결제 완료 표시",
         "withdraw": "철회",
+        "receipt": "접수 확인서 보내기",
         "delete": "초안 삭제"
       },
       "story": {
@@ -3742,8 +3755,11 @@
         "signed": "{day}에 서명했습니다. 결제가 남아 있습니다.",
         "paid": "{day}에 서명했고 결제도 완료했습니다.",
         "paidUnsigned": "결제했지만 아직 서명하지 않았습니다. 서명을 받으려면 링크를 다시 보내세요.",
-        "withdrawn": "{day}에 철회했습니다. 링크를 열면 더 이상 유효하지 않다고 표시됩니다."
+        "withdrawn": "{day}에 철회했습니다. 링크를 열면 더 이상 유효하지 않다고 표시됩니다.",
+        "cancelled": "{day}에 고객이 계약을 철회했습니다."
       },
+      "refundBy": "개인으로 서명했고 이미 결제했다면 {day}까지 환불해야 합니다.",
+      "receiptDue": "접수 확인서를 아직 보내지 않았습니다.",
       "withdraw": {
         "title": "{number}번 제안서를 철회할까요?",
         "text": "링크를 열면 더 이상 유효하지 않다고 표시됩니다. 되돌릴 수 없으니, 내용만 바꾸려면 수정을 선택하세요.",
@@ -3775,6 +3791,15 @@
         "silenced": "이 연락처는 메시지를 받지 않겠다고 했습니다.",
         "confirm": "보내기",
         "done": "제안서를 보냈습니다"
+      },
+      "receipt": {
+        "title": "계약 철회 접수 확인서, 제안서 {number}",
+        "description": "법에 따라 바로 보내야 합니다. 고객이 받을 곳: {to}",
+        "copy": "글 복사",
+        "copied": "복사했습니다",
+        "mail": "이메일 쓰기",
+        "confirm": "보냈습니다",
+        "done": "보낸 것으로 표시했습니다"
       }
     },
     "offer": {
@@ -3807,6 +3832,7 @@
       "support": "지원 중",
       "ended": "종료",
       "paused": "일시 중지",
+      "cancelled": "계약 철회",
       "refunded": "환불"
     },
     "clients": {
@@ -3844,6 +3870,8 @@
       "allPaid": "모두 결제됨",
       "paidOf": "{total}회 중 {paid}회 결제",
       "paymentLate": "{amount} 미납",
+      "paidSoFar": "{amount} 결제됨",
+      "refundBy": "{day}까지 환불",
       "noOffers": "아직 제안서가 없습니다. 연락처의 제안서 탭에서 만드세요.",
       "toContacts": "연락처로 이동"
     },
@@ -3856,6 +3884,7 @@
       "toContact": "연락처",
       "toOffer": "제안서와 계약서",
       "unsigned": "계약서에 아직 서명하지 않았습니다. 제안서 링크를 다시 보내면 서명할 수 있습니다.",
+      "cancelled": "{day}에 계약을 철회했습니다. 개인으로 서명했다면 {refund}까지 환불해야 합니다. 바로 시작해 달라고 요청했었다면 이미 진행한 부분의 금액은 제외할 수 있습니다. 환불한 뒤 세부 정보에서 “환불”을 선택하세요.",
       "delivery": {
         "title": "납품",
         "rule": "납품까지 {count}일입니다. 첫 통화일부터, 빠진 항목이 있었다면 마지막 접근 권한을 받은 날부터 셉니다.",
@@ -3869,6 +3898,7 @@
         "delivered": "{day}에 납품했습니다",
         "deliveredInTime": "기한 안에 납품했습니다. 마감일은 {due}이었습니다.",
         "deliveredLate": "{count}일 늦었습니다. 마감일은 {due}이었습니다.",
+        "stopped": "일수 계산이 멈췄습니다",
         "accesses": "고객에게 필요한 것",
         "givenOn": "“{name}” 받은 날",
         "delay": "고객 때문에 늦어진 일수",
@@ -3928,6 +3958,7 @@
         "statuses": {
           "active": "활성",
           "paused": "일시 중지",
+          "cancelled": "계약 철회",
           "refunded": "환불"
         },
         "launch": "출시일",
@@ -4014,6 +4045,19 @@
     "paidTitle": "결제가 확인되었습니다",
     "paidText": "결제가 확인되었습니다. 감사합니다.",
     "paidUnsigned": "감사합니다. 아래에서 서명만 해 주세요.",
+    "withdrawal": {
+      "before": "개인으로 서명하면 {days}일 안에 이유를 밝히지 않고 계약을 철회할 수 있습니다. 이 페이지의 “여기서 계약 철회하기” 버튼을 누르거나 저희에게 메시지를 보내면 됩니다. 바로 시작해 달라고 요청한 뒤 철회하면 이미 진행된 부분은 결제해야 합니다.",
+      "may": "개인으로 서명했다면 {day}까지 이유를 밝히지 않고 철회할 수 있습니다.",
+      "button": "여기서 계약 철회하기",
+      "replyTo": "접수 확인서를 받을 이메일 또는 전화번호",
+      "confirm": "계약 철회 확인",
+      "back": "돌아가기"
+    },
+    "cancelled": {
+      "title": "계약 철회를 접수했습니다",
+      "at": "접수 시각: {at}",
+      "next": "접수 확인서는 {to}(으)로 보내 드립니다. 이미 결제했다면 저희가 연락드리겠습니다."
+    },
     "print": "인쇄 또는 PDF로 저장",
     "expiredTitle": "이 제안서는 {day}에 만료되었습니다",
     "expiredText": "아직 관심이 있다면 제안서를 받은 메시지에 답장하세요. 새 제안서를 보내 드립니다.",

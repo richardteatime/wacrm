@@ -47,11 +47,15 @@ function toDraft(settings: SalesSettings): Draft {
     ) as Draft['seller'],
     vat_rate: String(settings.vat_rate),
     offer_days: String(settings.offer_days),
+    withdrawal_days: String(settings.withdrawal_days),
     payment_url: settings.payment_url ?? '',
     contract: settings.contract ?? '',
     clauses: settings.clauses ?? '',
   };
 }
+
+/** Left empty it is no number at all, rather than a 0. */
+const toNumber = (text: string) => (text.trim() ? Number(text) : null);
 
 /** The name it has among the fields of the contract. */
 const contractField = (field: SellerField): ContractField =>
@@ -89,8 +93,9 @@ export function ContractSettings({
     setProblem('');
     const settings = await save<SalesSettings>('PUT', '/api/sales-settings', {
       ...draft,
-      vat_rate: draft.vat_rate.trim() ? Number(draft.vat_rate) : null,
-      offer_days: Number(draft.offer_days),
+      vat_rate: toNumber(draft.vat_rate),
+      offer_days: toNumber(draft.offer_days),
+      withdrawal_days: toNumber(draft.withdrawal_days),
     });
     if (!settings) return;
     toast.success(tSales('saved'));
@@ -187,11 +192,19 @@ export function ContractSettings({
               />
             )}
           </Field>
-          <Field
-            label={t('paymentUrl')}
-            hint={t('paymentUrlHint')}
-            className="sm:col-span-2"
-          >
+          <Field label={t('withdrawalDays')} hint={t('withdrawalDaysHint')}>
+            {(field) => (
+              <Input
+                {...field}
+                type="number"
+                min={0}
+                max={365}
+                value={draft.withdrawal_days}
+                onChange={(e) => set({ withdrawal_days: e.target.value })}
+              />
+            )}
+          </Field>
+          <Field label={t('paymentUrl')} hint={t('paymentUrlHint')}>
             {(field) => (
               <Input
                 {...field}

@@ -22,7 +22,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { zonedDayKey } from '@/lib/ai/usage-days';
 import type { ClientCall } from '@/lib/sales/calls';
-import type { CallStatus } from '@/lib/sales/clients';
+import { isOver, type CallStatus } from '@/lib/sales/clients';
 import { shortDay, type Day } from '@/lib/sales/days';
 import { cn } from '@/lib/utils';
 import type { ClientCard } from './client-view';
@@ -32,6 +32,7 @@ import { useCallTime } from './use-call-time';
 
 /** The calls in the package: when they are, and what has become of them. */
 export function ClientCalls({
+  client,
   overview: { calls, next },
   account,
   isLocked,
@@ -60,7 +61,9 @@ export function ClientCalls({
                 <Mark call={call} isNext={call.number === next?.number} />
                 <span className="min-w-0 flex-1">
                   <span className="block">{call.title}</span>
-                  <When call={call} today={account.today} />
+                  {(call.status !== 'open' || !isOver(client.status)) && (
+                    <When call={call} today={account.today} />
+                  )}
                 </span>
               </AccordionTrigger>
               <AccordionContent className="space-y-5 pt-2 pb-6 sm:pl-10">

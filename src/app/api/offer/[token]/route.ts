@@ -12,6 +12,7 @@ import {
   readBody,
   toSalesResponse,
 } from '@/lib/sales/api';
+import { cancelOffer } from '@/lib/sales/cancel-offer';
 import { asFields, InputError } from '@/lib/sales/input';
 import {
   declineOffer,
@@ -24,8 +25,8 @@ type Params = { params: Promise<{ token: string }> };
 
 /**
  * POST /api/offer/:token, for whoever has the link: `{ action: 'view' }`
- * when the page opens, then 'sign' or 'decline'. Answers with the offer as
- * it is afterwards.
+ * when the page opens, then 'sign' or 'decline', and 'cancel' to withdraw
+ * from what they signed. Answers with the offer as it is afterwards.
  */
 export async function POST(request: Request, { params }: Params) {
   const ip = getClientIp(request);
@@ -38,13 +39,16 @@ export async function POST(request: Request, { params }: Params) {
     if (!found) throw notFound();
 
     const body = asFields(await readBody(request));
+    const userAgent = request.headers.get('user-agent')?.slice(0, 300) ?? '';
     if (await isMemberOf(found.offer.account_id)) {
       // One of us having a look: not the client opening it, let alone more.
       if (body.action !== 'view') throw new InputError('previewOnly');
     } else if (body.action === 'view') {
-      await markViewed(db, found.offer);
+      await markViewed(db, found);
     } else if (body.action === 'decline') {
       await declineOffer(db, found);
+    } else if (body.action === 'cancel') {
+      await cancelOffer(db, found, { replyTo: body.reply_to, ip, userAgent });
     } else {
       await signOffer(db, found, {
         digest: body.digest,
@@ -52,7 +56,7 @@ export async function POST(request: Request, { params }: Params) {
         accepts: body.accepts,
         approves: body.approves,
         ip,
-        userAgent: request.headers.get('user-agent')?.slice(0, 300) ?? '',
+        userAgent,
       });
     }
     const after = await findOffer(db, token);

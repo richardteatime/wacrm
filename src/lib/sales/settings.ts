@@ -23,6 +23,8 @@ export interface SalesSettings {
   vat_rate: number;
   /** How many days an offer stays open. */
   offer_days: number;
+  /** For how many days a private person may withdraw once they have signed. */
+  withdrawal_days: number;
   payment_url: string | null;
   contract: string | null;
   /** The clauses approved one by one, with a second signature. */
@@ -33,6 +35,7 @@ export const DEFAULT_SALES_SETTINGS: SalesSettings = {
   seller: {},
   vat_rate: 0,
   offer_days: 7,
+  withdrawal_days: 14,
   payment_url: null,
   contract: null,
   clauses: null,
@@ -46,7 +49,9 @@ export async function loadSalesSettings(
 ): Promise<SalesSettings> {
   const { data, error } = await db
     .from('sales_settings')
-    .select('seller, vat_rate, offer_days, payment_url, contract, clauses')
+    .select(
+      'seller, vat_rate, offer_days, withdrawal_days, payment_url, contract, clauses'
+    )
     .eq('account_id', accountId)
     .maybeSingle();
   if (error) throw error;
@@ -77,6 +82,11 @@ export function readSalesSettings(body: unknown): SalesSettings {
       min: 1,
       max: 365,
       key: 'offerDays',
+    }),
+    withdrawal_days: readInteger(fields.withdrawal_days, {
+      min: 0,
+      max: 365,
+      key: 'withdrawalDays',
     }),
     payment_url: readLink(fields.payment_url, 'paymentLink'),
     contract: contract || null,

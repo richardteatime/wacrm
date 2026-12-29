@@ -2,11 +2,10 @@ import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { zonedDayKey } from '@/lib/ai/usage-days';
 import { getT } from '@/lib/i18n/translate';
-import { APP_FORMAT_LOCALE } from '@/lib/i18n/format-locale';
 import { alertAboutContact } from '@/lib/notifications/contact-alert';
 import { usableTimeZone } from '@/lib/whatsapp/sending-rules';
 import { fillContract, usesField, withBlanks } from './contract';
-import { longDay, type Day } from './days';
+import { longDay, longMoment, type Day } from './days';
 import { InputError } from './input';
 import { offerContract } from './offer-text';
 import {
@@ -22,6 +21,7 @@ import {
   type Signature,
 } from './offers';
 import { loadSalesSettings, type Seller } from './settings';
+import { lastWithdrawalDay, withdrawalStatement } from './withdrawal';
 
 // The page an offer is read and signed on. Whoever has the link is let in,
 // so it runs with the service role and only ever touches that one offer.
@@ -51,6 +51,8 @@ export interface OfferView {
   buyer: Buyer;
   /** Sent back with the signature: what is signed is what was read. */
   digest: string;
+  /** For how many days a private person may withdraw once they have signed. */
+  withdrawal_days: number;
   signed: {
     name: string;
     day: Day;
@@ -58,13 +60,19 @@ export interface OfferView {
     hash: string;
     payment_url: string | null;
   } | null;
+  /** As long as they may withdraw: the last day, and what they would say. */
+  withdrawal: { until: Day; statement: string } | null;
+  /** They have: what they said and when, and where the receipt goes. */
+  cancelled: { statement: string; at: string; reply_to: string } | null;
 }
 
 const sha256 = (text: string) =>
   createHash('sha256').update(text).digest('hex');
 
-interface FoundOffer {
+export interface FoundOffer {
   offer: Offer;
+  /** Once it is paid. */
+  client: { id: string; name: string } | null;
   view: OfferView;
   timeZone: string;
 }
@@ -77,13 +85,14 @@ export async function findOffer(
 ): Promise<FoundOffer | null> {
   const { data, error } = await db
     .from('offers')
-    .select('*, account:accounts(name, time_zone), clients(id)')
+    .select('*, account:accounts(name, time_zone), clients(id, name)')
     .eq('token', token)
     .maybeSingle();
   if (error) throw error;
   if (!data) return null;
 
   const { account, clients, ...row } = data;
+  const client = onlyOne<FoundOffer['client']>(clients);
   const offer: Offer = { ...row, vat_rate: Number(row.vat_rate) };
   const settings = await loadSalesSettings(db, offer.account_id);
   const timeZone = usableTimeZone(account?.time_zone);
@@ -93,17 +102,22 @@ export async function findOffer(
   const asks = BUYER_KEYS.filter(
     (key) => key === 'name' || usesField(contract, `buyer_${key}`)
   );
-  const { price_cents, vat_rate, currency, installments, signature } = offer;
+  const { price_cents, vat_rate, currency, installments } = offer;
+  const { signature, cancelled_at, cancellation } = offer;
   const { name, tax_id, email, privacy_url } = settings.seller;
+  const status = offerStatus(offer, today, client !== null);
+  const isInForce = status === 'signed' || status === 'paid';
+  const signedOn = signature && zonedDayKey(offer.signed_at!, timeZone);
 
   return {
     offer,
+    client,
     timeZone,
     view: {
       number: offer.number,
       from: account?.name ?? '',
       seller: { name, tax_id, email, privacy_url },
-      status: offerStatus(offer, today, hasClient(clients)),
+      status,
       date,
       today,
       valid_until: offer.valid_until,
@@ -126,29 +140,46 @@ export async function findOffer(
           vat_rate,
           currency,
           installments,
+          settings.withdrawal_days,
         ])
       ),
+      withdrawal_days: settings.withdrawal_days,
       signed: signature && {
         name: signature.name,
-        day: zonedDayKey(offer.signed_at!, timeZone),
+        day: signedOn!,
         contract: signature.contract,
         hash: signature.hash,
         payment_url: offer.payment_url,
+      },
+      withdrawal:
+        isInForce &&
+        signature?.withdraw_until &&
+        signature.withdraw_until >= today
+          ? {
+              until: signature.withdraw_until,
+              statement: withdrawalStatement(offer, signature.name, signedOn!),
+            }
+          : null,
+      cancelled: cancellation && {
+        statement: cancellation.statement,
+        at: longMoment(new Date(cancelled_at!), timeZone),
+        reply_to: cancellation.reply_to,
       },
     },
   };
 }
 
 /** One row, or a list of them: it depends on what PostgREST makes of it. */
-function hasClient(clients: unknown): boolean {
-  return Array.isArray(clients) ? clients.length > 0 : Boolean(clients);
+function onlyOne<Row>(rows: Row | Row[]): Row | null {
+  return (Array.isArray(rows) ? rows[0] : rows) ?? null;
 }
 
 /** The first time somebody opens it, the team hears about it. */
 export async function markViewed(
   db: SupabaseClient,
-  offer: Offer
+  found: FoundOffer
 ): Promise<void> {
+  const { offer } = found;
   if (offer.viewed_at || offer.withdrawn_at) return;
   const now = new Date().toISOString();
   const { data, error } = await db
@@ -159,13 +190,14 @@ export async function markViewed(
     .is('signed_at', null)
     .select('id');
   if (error) throw error;
-  if (data.length > 0) await tellTeam(db, offer, 'offer_viewed');
+  if (data.length > 0) await tellTeam(db, found, 'offer_viewed');
 }
 
 export async function declineOffer(
   db: SupabaseClient,
-  { offer, view }: FoundOffer
+  found: FoundOffer
 ): Promise<void> {
+  const { offer, view } = found;
   if (view.status === 'declined') return;
   if (offer.signed_at || offer.withdrawn_at || view.status === 'paid') {
     throw new InputError('offerClosed', undefined, 409);
@@ -178,7 +210,7 @@ export async function declineOffer(
     .is('declined_at', null)
     .select('id');
   if (error) throw error;
-  if (data.length > 0) await tellTeam(db, offer, 'offer_declined');
+  if (data.length > 0) await tellTeam(db, found, 'offer_declined');
 }
 
 export interface SignatureRequest {
@@ -195,10 +227,11 @@ export interface SignatureRequest {
 /** Throws an `InputError` that says why it cannot be signed. */
 export async function signOffer(
   db: SupabaseClient,
-  { offer, view, timeZone }: FoundOffer,
+  found: FoundOffer,
   request: SignatureRequest,
   now: Date = new Date()
 ): Promise<void> {
+  const { offer, view, timeZone } = found;
   if (offer.signed_at) throw new InputError('alreadySigned', undefined, 409);
   if (!canBeSigned(view.status, false)) {
     throw new InputError('offerClosed', undefined, 409);
@@ -224,16 +257,25 @@ export async function signOffer(
     signature_date: longDay(day),
     signature: buyer.name,
   });
-  const contract = [
-    withBlanks(filled),
-    signatureNote(buyer.name, request, view.clauses, now, timeZone),
-  ].join('\n\n');
+  const until = lastWithdrawalDay(day, view.withdrawal_days);
+  const t = getT('Contract');
+  const { ip, userAgent: device } = request;
+  const { name } = buyer;
+  // At the foot of it: who, when, from where, the clauses, and until when
+  // they can withdraw, which has to be on the copy they keep.
+  const note = [
+    t('signedBy', { name, at: longMoment(now, timeZone), ip, device }),
+    ...(view.clauses ? [t('approved', { name, clauses: view.clauses })] : []),
+    ...(until ? [t('withdrawUntil', { day: longDay(until) })] : []),
+  ];
+  const contract = [withBlanks(filled), note.join('\n')].join('\n\n');
   const signature: Signature = {
-    name: buyer.name,
+    name,
     contract,
     hash: sha256(contract),
-    ip: request.ip,
-    user_agent: request.userAgent,
+    ip,
+    user_agent: device,
+    withdraw_until: until,
   };
 
   // `updated_at` moves whenever somebody edits the offer: signed in the
@@ -257,48 +299,31 @@ export async function signOffer(
     .select('id');
   if (error) throw error;
   if (data.length === 0) throw new InputError('offerChanged', undefined, 409);
-  await tellTeam(db, offer, 'offer_signed');
+  await tellTeam(db, found, 'offer_signed');
 }
 
 /** Only what the form asks for. */
 const only = (asks: BuyerField[], buyer: Buyer): Partial<Buyer> =>
   Object.fromEntries(asks.map((key) => [key, buyer[key]]));
 
-/** At the foot of the contract: who, when, from where, and the clauses. */
-function signatureNote(
-  name: string,
-  { ip, userAgent }: SignatureRequest,
-  clauses: string | null,
-  now: Date,
-  timeZone: string
-): string {
-  const t = getT('Contract');
-  const at = new Intl.DateTimeFormat(APP_FORMAT_LOCALE, {
-    dateStyle: 'long',
-    timeStyle: 'long',
-    timeZone,
-  }).format(now);
-  return [
-    t('signedBy', { name, at, ip, device: userAgent }),
-    ...(clauses ? [t('approved', { name, clauses })] : []),
-  ].join('\n');
-}
-
 const ALERT_TITLE = {
   offer_viewed: 'Offer opened',
   offer_signed: 'Offer signed',
   offer_declined: 'Offer declined',
+  offer_cancelled: 'Client withdrew from the contract',
 };
 
-async function tellTeam(
+export async function tellTeam(
   db: SupabaseClient,
-  offer: Offer,
+  { offer, client }: Pick<FoundOffer, 'offer' | 'client'>,
   type: keyof typeof ALERT_TITLE
 ): Promise<void> {
-  if (!offer.contact_id) return;
+  const { account_id: accountId, contact_id: contactId } = offer;
   await alertAboutContact(db, {
-    accountId: offer.account_id,
-    contactId: offer.contact_id,
+    accountId,
+    contactId,
+    // Theirs is the page to open once the contact has been deleted.
+    ...(!contactId && client && { client }),
     type,
     title: ALERT_TITLE[type],
     detail: offer.package.name,

@@ -35,6 +35,15 @@ export function longDay(day: Day): string {
   }).format(new Date(day));
 }
 
+/** To the second, for what may have to be proved. */
+export function longMoment(at: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat(APP_FORMAT_LOCALE, {
+    dateStyle: 'long',
+    timeStyle: 'long',
+    timeZone,
+  }).format(at);
+}
+
 /** "Tue, Dec 29, 2026", where there is little room. */
 export function shortDay(day: Day): string {
   return new Intl.DateTimeFormat(APP_DATE_LOCALE, {

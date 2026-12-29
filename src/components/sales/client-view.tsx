@@ -8,12 +8,14 @@ import {
   FileSignature,
   Loader2,
   MessageSquare,
+  Send,
   User,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
 import { Button, buttonVariants } from '@/components/ui/button';
+import { zonedDayKey } from '@/lib/ai/usage-days';
 import { useAuth } from '@/hooks/use-auth';
 import { useCan } from '@/hooks/use-can';
 import { useLoaded } from '@/hooks/use-loaded';
@@ -22,6 +24,7 @@ import { longDay } from '@/lib/sales/days';
 import { offerPath } from '@/lib/sales/offers';
 import { clientOverview, type ClientOverview } from '@/lib/sales/overview';
 import { loadClient, type ClientRow } from '@/lib/sales/queries';
+import { refundDay } from '@/lib/sales/withdrawal';
 import { createClient } from '@/lib/supabase/client';
 import { StageBadge } from './badges';
 import { ClientCalls } from './client-calls';
@@ -29,6 +32,7 @@ import { ClientDelivery } from './client-delivery';
 import { ClientDetails } from './client-details';
 import { ClientPayments } from './client-payments';
 import { ClientSupport } from './client-support';
+import { ReceiptDialog } from './receipt-dialog';
 import { useSave } from './use-save';
 
 /** What each part of the card works with. */
@@ -88,7 +92,7 @@ export function ClientView({ id }: { id: string }) {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <ClientHeader {...card} />
+      <ClientHeader {...card} reload={reload} />
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-4">
           <ClientDelivery {...card} />
@@ -128,7 +132,13 @@ function Notice({ children }: { children: ReactNode }) {
   );
 }
 
-function ClientHeader({ client, overview }: ClientCard) {
+function ClientHeader({
+  client,
+  overview,
+  account,
+  isLocked,
+  reload,
+}: ClientCard & { reload: () => Promise<void> }) {
   const t = useTranslations('Sales.client');
   const { contact, offer } = client;
   const link = buttonVariants({ variant: 'outline' });
@@ -173,9 +183,20 @@ function ClientHeader({ client, overview }: ClientCard) {
         </div>
       </div>
       {!offer.signed_at && <Unsigned token={offer.token} />}
+      {client.status === 'cancelled' && offer.cancelled_at && (
+        <Cancelled
+          offer={offer}
+          timeZone={account.timeZone}
+          isLocked={isLocked}
+          reload={reload}
+        />
+      )}
     </header>
   );
 }
+
+const NOTICE =
+  'border-border bg-muted flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border px-3 py-2.5 text-sm';
 
 /** They have paid first: the link still lets them sign. */
 function Unsigned({ token }: { token: string }) {
@@ -192,12 +213,59 @@ function Unsigned({ token }: { token: string }) {
     }
   }
   return (
-    <div className="border-border bg-muted flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border px-3 py-2.5 text-sm">
+    <div className={NOTICE}>
       <p>{t('unsigned')}</p>
       <Button variant="outline" size="sm" onClick={copy}>
         <Copy className="size-3.5" />
         {tOffers('actions.copy')}
       </Button>
+    </div>
+  );
+}
+
+/** They have withdrawn from the contract: what is left for us to do. */
+function Cancelled({
+  offer,
+  timeZone,
+  isLocked,
+  reload,
+}: {
+  offer: ClientRow['offer'];
+  timeZone: string;
+  isLocked: boolean;
+  reload: () => Promise<void>;
+}) {
+  const t = useTranslations('Sales.client');
+  const tOffers = useTranslations('Sales.offers');
+  const [isSending, setIsSending] = useState(false);
+  const at = offer.cancelled_at!;
+  return (
+    <div className={NOTICE}>
+      <p className="max-w-prose min-w-0 leading-relaxed">
+        {t('cancelled', {
+          day: longDay(zonedDayKey(at, timeZone)),
+          refund: longDay(refundDay(at, timeZone)),
+        })}
+        {!offer.receipt_sent_at && ` ${tOffers('receiptDue')}`}
+      </p>
+      {!offer.receipt_sent_at && (
+        <Button
+          size="sm"
+          disabled={isLocked}
+          onClick={() => setIsSending(true)}
+        >
+          <Send className="size-3.5" />
+          {tOffers('actions.receipt')}
+        </Button>
+      )}
+      {isSending && (
+        <ReceiptDialog
+          offer={offer}
+          timeZone={timeZone}
+          onClose={() => setIsSending(false)}
+          onSent={reload}
+        />
+      )}
     </div>
   );
 }

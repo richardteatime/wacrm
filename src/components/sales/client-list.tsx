@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
+import type { SalesAccount } from '@/lib/sales/account';
+import { isOver } from '@/lib/sales/clients';
 import { shortDay, type Day } from '@/lib/sales/days';
 import { formatCents, withVat } from '@/lib/sales/money';
 import {
@@ -11,6 +13,7 @@ import {
   type ClientOverview,
 } from '@/lib/sales/overview';
 import type { ClientRow } from '@/lib/sales/queries';
+import { refundDay } from '@/lib/sales/withdrawal';
 import { cn } from '@/lib/utils';
 import { StageBadge } from './badges';
 import { useCallTime } from './use-call-time';
@@ -20,12 +23,13 @@ type Row = { client: ClientRow; overview: ClientOverview };
 /** Those who need us, the most pressing first, then all the others. */
 export function ClientList({
   clients,
-  today,
+  account,
 }: {
   clients: ClientRow[];
-  today: Day;
+  account: SalesAccount;
 }) {
   const t = useTranslations('Sales.clients');
+  const { today } = account;
   const rows = clients
     .map((client): Row => {
       return {
@@ -55,12 +59,12 @@ export function ClientList({
   return (
     <div className="space-y-8">
       {ongoing.length > 0 ? (
-        <Rows rows={ongoing} today={today} label={t('ongoing')} />
+        <Rows rows={ongoing} account={account} label={t('ongoing')} />
       ) : (
         <Empty>{t('noneOngoing')}</Empty>
       )}
       {others.length > 0 && (
-        <Rows rows={others} today={today} label={t('others')} />
+        <Rows rows={others} account={account} label={t('others')} />
       )}
     </div>
   );
@@ -79,11 +83,11 @@ const COLUMNS =
 
 function Rows({
   rows,
-  today,
+  account,
   label,
 }: {
   rows: Row[];
-  today: Day;
+  account: SalesAccount;
   label: string;
 }) {
   const t = useTranslations('Sales.clients');
@@ -111,7 +115,7 @@ function Rows({
         </div>
         <ul className="divide-border divide-y">
           {rows.map((row) => (
-            <ClientItem key={row.client.id} today={today} {...row} />
+            <ClientItem key={row.client.id} account={account} {...row} />
           ))}
         </ul>
       </div>
@@ -119,11 +123,15 @@ function Rows({
   );
 }
 
-function ClientItem({ client, overview, today }: Row & { today: Day }) {
+function ClientItem({
+  client,
+  overview,
+  account: { today, timeZone },
+}: Row & { account: SalesAccount }) {
   const t = useTranslations('Sales.clients');
   const delivery = useDeliveryLine(client, overview);
-  const call = useCallLine(overview, today);
-  const money = useMoneyLine(client, overview);
+  const call = useCallLine(client, overview, today);
+  const money = useMoneyLine(client, overview, timeZone);
   return (
     <li>
       <Link
@@ -163,6 +171,8 @@ interface Line {
   isLate?: boolean;
 }
 
+const NOTHING: Line = { main: '—' };
+
 function Cell({ label, main, detail, isLate }: Line & { label: string }) {
   return (
     <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 lg:block">
@@ -173,7 +183,7 @@ function Cell({ label, main, detail, isLate }: Line & { label: string }) {
         <p
           className={cn(
             'break-words tabular-nums',
-            isLate ? 'text-destructive font-medium' : 'text-foreground'
+            isLate ? 'text-status-critical font-medium' : 'text-foreground'
           )}
         >
           {main}
@@ -191,6 +201,7 @@ function Cell({ label, main, detail, isLate }: Line & { label: string }) {
 function useDeliveryLine(client: ClientRow, overview: ClientOverview): Line {
   const t = useTranslations('Sales.clients');
   const { clock, support } = overview;
+  if (isOver(client.status)) return NOTHING;
   switch (clock.state) {
     case 'running':
       return {
@@ -227,27 +238,50 @@ function useDeliveryLine(client: ClientRow, overview: ClientOverview): Line {
   if (clock.state === 'delivered') {
     return { main: t('delivered'), detail: shortDay(clock.on) };
   }
-  return { main: client.package.support_days === null ? '—' : t('notStarted') };
+  return client.package.support_days === null
+    ? NOTHING
+    : { main: t('notStarted') };
 }
 
-function useCallLine({ next, calls }: ClientOverview, today: Day): Line {
+function useCallLine(
+  client: ClientRow,
+  { next, calls }: ClientOverview,
+  today: Day
+): Line {
   const t = useTranslations('Sales.clients');
   const timeOf = useCallTime(today);
-  return next
-    ? { main: `${next.number}. ${next.title}`, detail: timeOf(next) }
-    : { main: calls.length > 0 ? t('allCalls') : '—' };
+  if (next) {
+    return { main: `${next.number}. ${next.title}`, detail: timeOf(next) };
+  }
+  return calls.length > 0 && !isOver(client.status)
+    ? { main: t('allCalls') }
+    : NOTHING;
 }
 
 function useMoneyLine(
-  { offer }: ClientRow,
-  { money: { paid, total, next, late } }: ClientOverview
+  { offer, payments, status }: ClientRow,
+  { money: { paid, total, next, late } }: ClientOverview,
+  timeZone: string
 ): Line {
   const t = useTranslations('Sales.clients');
+  const text = (cents: number) =>
+    formatCents(withVat(cents, offer.vat_rate), offer.currency);
+  if (status === 'refunded') return NOTHING;
+  if (status === 'cancelled') {
+    const cents = payments
+      .filter(({ paid_on }) => paid_on)
+      .reduce((sum, one) => sum + one.amount_cents, 0);
+    return {
+      main: t('paidSoFar', { amount: text(cents) }),
+      detail: offer.cancelled_at
+        ? t('refundBy', {
+            day: shortDay(refundDay(offer.cancelled_at, timeZone)),
+          })
+        : undefined,
+    };
+  }
   if (!next) return { main: t('allPaid') };
-  const amount = formatCents(
-    withVat(next.amount_cents, offer.vat_rate),
-    offer.currency
-  );
+  const amount = text(next.amount_cents);
   const day = shortDay(next.due_on);
   return late.length > 0
     ? {

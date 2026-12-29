@@ -38,6 +38,12 @@ describe('offerStatus', () => {
   it('is withdrawn whatever else has happened', () => {
     expect(status({ withdrawn_at: AT, signed_at: AT })).toBe('withdrawn');
   });
+
+  it('is over once the client withdraws, paid or not', () => {
+    const cancelled = { signed_at: AT, cancelled_at: AT };
+    expect(status(cancelled)).toBe('cancelled');
+    expect(status(cancelled, true)).toBe('cancelled');
+  });
 });
 
 it.each([
@@ -59,6 +65,7 @@ it('can be signed until it is closed, and once', () => {
   }
   expect(canBeSigned('expired', false)).toBe(false);
   expect(canBeSigned('withdrawn', false)).toBe(false);
+  expect(canBeSigned('cancelled', true)).toBe(false);
 });
 
 it('reads who buys on one line each', () => {

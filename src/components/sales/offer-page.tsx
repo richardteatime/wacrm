@@ -69,7 +69,7 @@ export function OfferPage({
     }).catch(() => {});
   }, [isPreview, token]);
 
-  /** Signed, or turned down: what happens next is at the top. */
+  /** Signed, turned down, withdrawn from: what happens next is at the top. */
   function showPanel() {
     requestAnimationFrame(() => {
       panel.current?.scrollIntoView({ block: 'center' });
@@ -96,7 +96,13 @@ export function OfferPage({
           </p>
         </header>
 
-        <OfferStatusPanel ref={panel} offer={offer} />
+        <OfferStatusPanel
+          ref={panel}
+          offer={offer}
+          isPreview={isPreview}
+          post={post}
+          onDone={showPanel}
+        />
 
         {(signed || status !== 'withdrawn') && (
           <>

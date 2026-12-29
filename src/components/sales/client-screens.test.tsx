@@ -7,11 +7,12 @@ import type { Client } from '@/lib/sales/clients';
 import { clientOverview } from '@/lib/sales/overview';
 import { planPayments } from '@/lib/sales/payments';
 import type { ClientRow } from '@/lib/sales/queries';
-import { aClient, held, TODAY } from '@/lib/sales/testing/samples';
+import { aClient, held, OFFER, TODAY } from '@/lib/sales/testing/samples';
 import { ClientCalls } from './client-calls';
 import { ClientDelivery } from './client-delivery';
 import { ClientList } from './client-list';
 import { ClientPayments } from './client-payments';
+import { ClientSupport } from './client-support';
 import type { ClientCard } from './client-view';
 
 const ACCESSES = { Shopify: '2026-12-02', Domain: '2026-12-04' };
@@ -24,6 +25,7 @@ function row(over: Partial<ClientRow> = {}): ClientRow {
     ...client,
     contact: null,
     offer: {
+      id: OFFER,
       number: '2026-007',
       token: 'the-link',
       currency: 'EUR',
@@ -31,6 +33,9 @@ function row(over: Partial<ClientRow> = {}): ClientRow {
       vat_rate: 22,
       installments: 2,
       signed_at: null,
+      cancelled_at: null,
+      cancellation: null,
+      receipt_sent_at: null,
     },
     calls: [held(1, '2026-12-03')],
     payments: [
@@ -42,10 +47,12 @@ function row(over: Partial<ClientRow> = {}): ClientRow {
   };
 }
 
+const ACCOUNT = { currency: 'EUR', timeZone: 'Europe/Rome', today: TODAY };
+
 const card = (client: ClientRow): ClientCard => ({
   client,
   overview: clientOverview(client, client.bookings, TODAY),
-  account: { currency: 'EUR', timeZone: 'Europe/Rome', today: TODAY },
+  account: ACCOUNT,
   isLocked: false,
   change: async () => true,
 });
@@ -66,7 +73,7 @@ function show(node: ReactNode): { html: string; text: string } {
 
 describe('ClientList', () => {
   const list = (...clients: ClientRow[]) =>
-    show(<ClientList clients={clients} today={TODAY} />);
+    show(<ClientList clients={clients} account={ACCOUNT} />);
 
   it('says how it is going with each, in the order they need us', () => {
     const { html, text } = list(
@@ -98,6 +105,20 @@ describe('ClientList', () => {
   it('says which instalment is late', () => {
     const { text } = list(row({ started_on: '2026-11-20' }));
     expect(text).toContain('€1,830 not paid It was due on Sun, Dec 20, 2026');
+  });
+
+  it('says what whoever withdrew has paid, and nothing else', () => {
+    // Late on everything, had they not.
+    const over = { started_on: '2026-11-20', accesses: ACCESSES };
+    const cancelled = row({ ...over, status: 'cancelled' });
+    expect(list(cancelled).text).toContain(
+      'Days — Next call — Payments €1,830 paid'
+    );
+    cancelled.offer.cancelled_at = '2026-12-29T09:00:00.000Z';
+    expect(list(cancelled).text).toContain('To refund by Tue, Jan 12, 2027');
+    expect(list(row({ ...over, status: 'refunded' })).text).toContain(
+      'Days — Next call — Payments —'
+    );
   });
 
   it('shows where clients come from when there are none', () => {
@@ -133,6 +154,26 @@ describe('the parts of a client', () => {
     expect(html).toContain('1 of 4 held');
     const open = html.match(/aria-expanded="true"/g);
     expect(open).toHaveLength(1);
+  });
+
+  it('stop for whoever has withdrawn', () => {
+    const over = { started_on: '2026-11-20', accesses: ACCESSES };
+    const late = card(row(over));
+    const out = card(row({ ...over, status: 'cancelled' }));
+    const { payments, delivery } = messages.Sales.client;
+    expect(show(<ClientPayments {...late} />).text).toContain(payments.late);
+    expect(show(<ClientPayments {...out} />).text).not.toContain(payments.late);
+    expect(show(<ClientDelivery {...late} />).text).toContain('days late');
+    const { text } = show(<ClientDelivery {...out} />);
+    expect(text).toContain(delivery.stopped);
+    expect(text).not.toContain('late');
+    expect(show(<ClientSupport {...late} />).text).toContain('90 days');
+    expect(show(<ClientSupport {...out} />).html).toBe('');
+    expect(show(<ClientCalls {...late} />).text).toContain('To book');
+    const calls = show(<ClientCalls {...out} />);
+    expect(calls.text).toContain('Held on Thu, Dec 3, 2026');
+    expect(calls.text).not.toContain('To book');
+    expect(calls.html).not.toContain('aria-expanded="true"');
   });
 
   it('takes back a payment, but not the one that made them a client', () => {

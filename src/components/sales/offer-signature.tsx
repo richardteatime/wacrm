@@ -204,7 +204,10 @@ export function OfferSignature({
   );
 }
 
-/** Next to the button: what they buy, for how much, and for how long. */
+/**
+ * Next to the button: what they buy, for how much, for how long, and how they
+ * can still go back on it.
+ */
 function Recap({ offer }: { offer: OfferView }) {
   const t = useTranslations('Offer');
   const {
@@ -213,6 +216,7 @@ function Recap({ offer }: { offer: OfferView }) {
     vat_rate,
     currency,
     installments,
+    withdrawal_days,
   } = offer;
   const total = formatCents(withVat(price_cents, vat_rate), currency);
   const terms = [
@@ -224,6 +228,11 @@ function Recap({ offer }: { offer: OfferView }) {
       <p className="font-semibold">{t('recap', { name: sold.name, total })}</p>
       {terms.length > 0 && (
         <p className="text-muted-foreground">{terms.join(' · ')}</p>
+      )}
+      {withdrawal_days > 0 && (
+        <p className="mt-4">
+          {t('withdrawal.before', { days: withdrawal_days })}
+        </p>
       )}
     </div>
   );

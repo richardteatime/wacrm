@@ -180,3 +180,12 @@ it('sends, withdraws or changes an offer, as asked', async () => {
   await send(offer.PATCH, { action: 'withdraw' }, { id });
   expect(db.tables.offers[0].withdrawn_at).toEqual(expect.any(String));
 });
+
+it('takes note that whoever withdrew has their receipt', async () => {
+  const receipt = () => send(offer.PATCH, { action: 'receipt' }, { id: OFFER });
+  expect((await receipt()).body.code).toBe('offerClosed');
+  const at = '2026-12-29T09:00:00.000Z';
+  Object.assign(db.tables.offers[0], { signed_at: at, cancelled_at: at });
+  expect((await receipt()).status).toBe(200);
+  expect(db.tables.offers[0].receipt_sent_at).toEqual(expect.any(String));
+});

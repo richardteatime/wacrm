@@ -10,13 +10,14 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { isOver } from '@/lib/sales/clients';
 import { formatCents, withVat } from '@/lib/sales/money';
 import type { ClientCard } from './client-view';
 import { Field } from './field';
 import { DayInput } from './saved-fields';
 
 export function ClientPayments({
-  client: { payments, offer },
+  client: { payments, offer, status },
   account: { today },
   isLocked,
   change,
@@ -39,7 +40,7 @@ export function ClientPayments({
         <ul className="divide-border divide-y">
           {payments.map(({ number, amount_cents, due_on, paid_on }) => {
             const save = (body: unknown) => change(body, `/payments/${number}`);
-            const isLate = !paid_on && due_on < today;
+            const isLate = !paid_on && due_on < today && !isOver(status);
             return (
               <li key={number} className="space-y-3 py-4 first:pt-0 last:pb-0">
                 <div className="flex items-baseline justify-between gap-3">
@@ -90,7 +91,7 @@ export function ClientPayments({
                   )}
                 </div>
                 {isLate && (
-                  <p className="text-destructive text-xs">{t('late')}</p>
+                  <p className="text-status-critical text-xs">{t('late')}</p>
                 )}
               </li>
             );

@@ -29,16 +29,25 @@ import { longDay } from '@/lib/sales/days';
 import { priceText } from '@/lib/sales/offer-text';
 import { offerPath, offerStatus, type OfferStatus } from '@/lib/sales/offers';
 import type { ContactSales, OfferRow } from '@/lib/sales/queries';
+import { refundDay } from '@/lib/sales/withdrawal';
 import type { Contact } from '@/types';
 import { OfferBadge } from './badges';
 import { ConfirmDialog } from './confirm-dialog';
 import { OfferDialog } from './offer-dialog';
 import { PaidDialog } from './paid-dialog';
+import { ReceiptDialog } from './receipt-dialog';
 import { SendOfferDialog } from './send-offer-dialog';
 import { useSave } from './use-save';
 
 type Action =
-  'send' | 'copy' | 'open' | 'edit' | 'paid' | 'withdraw' | 'delete';
+  | 'send'
+  | 'copy'
+  | 'open'
+  | 'edit'
+  | 'paid'
+  | 'withdraw'
+  | 'receipt'
+  | 'delete';
 
 const ICON: Record<Action, LucideIcon> = {
   send: Send,
@@ -47,6 +56,7 @@ const ICON: Record<Action, LucideIcon> = {
   edit: Pencil,
   paid: ReceiptText,
   withdraw: Undo2,
+  receipt: Send,
   delete: Trash2,
 };
 
@@ -63,6 +73,7 @@ const ACTIONS: Record<OfferStatus, { next: Action[]; more: Action[] }> = {
   signed: { next: ['paid', 'send'], more: ['open', 'copy', 'withdraw'] },
   paid: { next: [], more: ['send', 'open', 'copy'] },
   withdrawn: { next: ['open'], more: [] },
+  cancelled: { next: ['receipt', 'open'], more: ['copy'] },
 };
 
 /** Where it is our move, rather than theirs. */
@@ -87,6 +98,11 @@ export function OfferCard({
   const { today, timeZone } = sales.account;
   const status = offerStatus(offer, today, offer.client !== null);
   const { next, more } = ACTIONS[status];
+  /** Whoever withdraws is owed a receipt of it. */
+  const isReceiptDue = status === 'cancelled' && !offer.receipt_sent_at;
+  const buttons = (canSend ? next : (['open'] as Action[])).filter(
+    (action) => action !== 'receipt' || isReceiptDue
+  );
   const path = offerPath(offer.token);
   const link = window.location.origin + path;
   const close = () => setDoing(null);
@@ -142,7 +158,15 @@ export function OfferCard({
       ? t('story.paid', { day: dayOf(offer.signed_at) })
       : t('story.paidUnsigned'),
     withdrawn: t('story.withdrawn', { day: dayOf(offer.withdrawn_at) }),
+    cancelled: t('story.cancelled', { day: dayOf(offer.cancelled_at) }),
   };
+  const refundBy = offer.cancelled_at
+    ? refundDay(offer.cancelled_at, timeZone)
+    : '';
+  // Paid with the link, they may not be a client here yet.
+  const isRefundDue =
+    refundBy !== '' &&
+    (offer.client ? offer.client.status === 'cancelled' : today <= refundBy);
 
   return (
     <li className="border-border bg-card rounded-lg border p-3 text-sm">
@@ -193,24 +217,30 @@ export function OfferCard({
       </p>
       <p className="text-muted-foreground mt-2 text-xs leading-relaxed">
         {t('number', { number: offer.number })} {story[status]}
+        {isRefundDue && ` ${t('refundBy', { day: longDay(refundBy) })}`}
+        {isReceiptDue && ` ${t('receiptDue')}`}
       </p>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {offer.client && (
           <Link
             href={`/clients/${offer.client.id}`}
-            className={buttonVariants({ size: 'sm' })}
+            className={buttonVariants({
+              size: 'sm',
+              variant: isReceiptDue ? 'outline' : 'default',
+            })}
           >
             {t('toClient')}
           </Link>
         )}
-        {(canSend ? next : (['open'] as Action[])).map((action, i) => {
+        {buttons.map((action, i) => {
           const Icon = ICON[action];
+          const isOurs = OURS.includes(status) || isReceiptDue;
           return (
             <Button
               key={action}
               size="sm"
-              variant={i === 0 && OURS.includes(status) ? 'default' : 'outline'}
+              variant={i === 0 && isOurs ? 'default' : 'outline'}
               onClick={() => run(action)}
               disabled={isSaving}
             >
@@ -247,6 +277,14 @@ export function OfferCard({
           today={today}
           onClose={close}
           onPaid={() => onChange(true)}
+        />
+      )}
+      {doing === 'receipt' && (
+        <ReceiptDialog
+          offer={offer}
+          timeZone={timeZone}
+          onClose={close}
+          onSent={() => onChange(false)}
         />
       )}
       {(doing === 'withdraw' || doing === 'delete') && (

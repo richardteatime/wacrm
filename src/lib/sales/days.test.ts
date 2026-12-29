@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, daysBetween, isDay, latest, longDay, shortDay } from './days';
+import {
+  addDays,
+  daysBetween,
+  isDay,
+  latest,
+  longDay,
+  longMoment,
+  shortDay,
+} from './days';
 
 describe('days', () => {
   it('are days that exist, written in one way only', () => {
@@ -19,6 +27,10 @@ describe('days', () => {
   it('are written out for people', () => {
     expect(longDay('2026-12-29')).toBe('December 29, 2026');
     expect(shortDay('2026-12-29')).toBe('Tue, Dec 29, 2026');
+    const at = new Date('2026-12-29T23:05:09.000Z');
+    expect(longMoment(at, 'Europe/Rome')).toMatch(
+      /^December 30, 2026 at 12:05:09.AM GMT\+1$/
+    );
   });
 
   it('have a latest one', () => {

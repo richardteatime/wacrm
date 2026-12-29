@@ -1,5 +1,5 @@
 import { clientCalls, nextCall, type ClientCall } from './calls';
-import type { CallRecord, Client } from './clients';
+import { isOver, type CallRecord, type Client } from './clients';
 import type { Day } from './days';
 import {
   clientStage,
@@ -40,13 +40,15 @@ export function clientOverview(
     support,
     stage: clientStage(client, clock, support),
     calls,
-    next: nextCall(calls),
+    next: isOver(client.status) ? null : nextCall(calls),
     money: summarizePayments(payments, today),
   };
 }
 
 /** Whoever needs us first comes first. */
 const STAGE_ORDER: ClientStage[] = [
+  // They may have to be refunded, and that by a certain day.
+  'cancelled',
   'building',
   'onboarding',
   'support',

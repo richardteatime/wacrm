@@ -4,6 +4,11 @@ import { FakeLeadDb } from '@/lib/leads/testing/fake-lead-db';
 const h = vi.hoisted(() => ({
   db: null as unknown,
   getCurrentAccount: vi.fn(),
+  after: vi.fn(),
+}));
+vi.mock('next/server', async (original) => ({
+  ...(await original<typeof import('next/server')>()),
+  after: h.after,
 }));
 vi.mock('@/lib/auth/account', async (original) => ({
   ...(await original<typeof import('@/lib/auth/account')>()),
@@ -34,6 +39,7 @@ async function post(body: unknown, token = 'the-link') {
 
 beforeEach(() => {
   __resetRateLimitForTests();
+  h.after.mockReset();
   h.getCurrentAccount
     .mockReset()
     .mockRejectedValue(new UnauthorizedError('nobody'));
@@ -83,6 +89,34 @@ describe('POST /api/offer/:token', () => {
     });
   });
 
+  it('takes back what they have signed, with where that came from', async () => {
+    const { body } = await post({ action: 'view' });
+    await post({
+      action: 'sign',
+      digest: body.offer.digest,
+      buyer: { name: 'Marta', tax_id: 'BNC', address: '1 Low Street' },
+      accepts: true,
+      approves: 'Marta',
+    });
+    expect(await post({ action: 'cancel', reply_to: '' })).toMatchObject({
+      status: 400,
+      body: { code: 'replyTo' },
+    });
+    const { body: reply } = await post({
+      action: 'cancel',
+      reply_to: 'marta@example.test',
+    });
+    expect(reply.offer).toMatchObject({
+      status: 'cancelled',
+      cancelled: { reply_to: 'marta@example.test' },
+    });
+    expect(offer().cancellation).toMatchObject({
+      ip: '10.0.0.1',
+      user_agent: 'A phone',
+    });
+    expect(h.after).toHaveBeenCalledTimes(1);
+  });
+
   it('takes a no', async () => {
     const { body } = await post({ action: 'decline' });
     expect(body.offer.status).toBe('declined');
@@ -91,7 +125,7 @@ describe('POST /api/offer/:token', () => {
   it('lets our own people look, and nothing more', async () => {
     h.getCurrentAccount.mockResolvedValue({ accountId: 'acc' });
     expect((await post({ action: 'view' })).body.offer.status).toBe('sent');
-    for (const action of ['decline', 'sign', undefined]) {
+    for (const action of ['decline', 'sign', 'cancel', undefined]) {
       expect(await post({ action })).toMatchObject({
         status: 400,
         body: { code: 'previewOnly' },

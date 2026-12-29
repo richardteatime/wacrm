@@ -36,10 +36,11 @@ export function OfferList({
     <div className="bg-card ring-foreground/10 overflow-hidden rounded-xl ring-1">
       <ul className="divide-border divide-y">
         {offers.map((offer) => {
-          const { contact, buyer, withdrawn_at, signed_at } = offer;
+          const { contact, buyer } = offer;
           const last =
-            withdrawn_at ??
-            signed_at ??
+            offer.cancelled_at ??
+            offer.withdrawn_at ??
+            offer.signed_at ??
             offer.declined_at ??
             offer.viewed_at ??
             offer.sent_at ??

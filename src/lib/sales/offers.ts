@@ -20,6 +20,18 @@ export interface Signature {
   hash: string;
   ip: string;
   user_agent: string;
+  /** The last day to withdraw from it, null when there is none. */
+  withdraw_until: Day | null;
+}
+
+/** How the client withdrew from what they had signed. */
+export interface Cancellation {
+  /** What they told us, word for word. */
+  statement: string;
+  /** Where they want the receipt: an e-mail address or a phone number. */
+  reply_to: string;
+  ip: string;
+  user_agent: string;
 }
 
 export interface Offer {
@@ -42,9 +54,14 @@ export interface Offer {
   sent_at: string | null;
   viewed_at: string | null;
   declined_at: string | null;
+  /** When we took it back. */
   withdrawn_at: string | null;
   signed_at: string | null;
   signature: Signature | null;
+  /** When the client withdrew from the contract. */
+  cancelled_at: string | null;
+  cancellation: Cancellation | null;
+  receipt_sent_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -57,7 +74,8 @@ export type OfferStatus =
   | 'expired'
   | 'signed'
   | 'paid'
-  | 'withdrawn';
+  | 'withdrawn'
+  | 'cancelled';
 
 type OfferDates = Pick<
   Offer,
@@ -67,6 +85,7 @@ type OfferDates = Pick<
   | 'declined_at'
   | 'withdrawn_at'
   | 'signed_at'
+  | 'cancelled_at'
 >;
 
 export function offerStatus(
@@ -75,6 +94,7 @@ export function offerStatus(
   /** Whoever paid it is a client. */
   isPaid = false
 ): OfferStatus {
+  if (offer.cancelled_at) return 'cancelled';
   if (isPaid) return 'paid';
   if (offer.withdrawn_at) return 'withdrawn';
   if (offer.signed_at) return 'signed';

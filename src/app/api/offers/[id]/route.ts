@@ -4,6 +4,7 @@ import {
   deleteDraft,
   editOffer,
   markOfferSent,
+  markReceiptSent,
   withdrawOffer,
 } from '@/lib/sales/write-offers';
 
@@ -11,7 +12,8 @@ type Params = { params: Promise<{ id: string }> };
 
 /**
  * PATCH /api/offers/:id (agent+): `{ action: 'sent' }` once they have the
- * link, `{ action: 'withdraw' }`, or the whole offer again to change it.
+ * link, `{ action: 'withdraw' }`, `{ action: 'receipt' }` once they have the
+ * one of their withdrawal, or the whole offer again to change it.
  */
 export async function PATCH(request: Request, { params }: Params) {
   return forMember('agent', async (member) => {
@@ -20,6 +22,7 @@ export async function PATCH(request: Request, { params }: Params) {
     const { action } = asFields(body);
     if (action === 'sent') return markOfferSent(member, id);
     if (action === 'withdraw') return withdrawOffer(member, id);
+    if (action === 'receipt') return markReceiptSent(member, id);
     return editOffer(member, id, body);
   });
 }

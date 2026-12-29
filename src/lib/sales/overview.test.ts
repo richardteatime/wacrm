@@ -27,6 +27,12 @@ it('puts together everything there is to say about a client', () => {
   });
 });
 
+it('has no next call for whoever is out', () => {
+  expect(overview().next).toMatchObject({ number: 2 });
+  expect(overview({ status: 'cancelled' }).next).toBeNull();
+  expect(overview({ status: 'refunded' }).next).toBeNull();
+});
+
 describe('who comes first', () => {
   const order = (clients: Partial<Client>[]) =>
     clients
@@ -37,9 +43,10 @@ describe('who comes first', () => {
       })
       .sort((a, b) => a.key.localeCompare(b.key));
 
-  it('is who waits for a delivery, the nearest deadline first', () => {
+  it('is who waits for a refund, then for a delivery, the nearest first', () => {
     const sorted = order([
       { name: 'refunded', status: 'refunded' },
+      { name: 'withdrew', status: 'cancelled' },
       { name: 'followed', delivered_on: '2026-12-12' },
       { name: 'just paid', started_on: '2026-12-28' },
       { name: 'paused', status: 'paused' },
@@ -49,6 +56,7 @@ describe('who comes first', () => {
       { name: 'late', accesses: ACCESSES },
     ]);
     expect(sorted.map(({ name }) => name)).toEqual([
+      'withdrew',
       'late',
       'in time',
       'paid before',

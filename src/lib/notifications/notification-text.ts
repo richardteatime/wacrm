@@ -35,6 +35,7 @@ const SALES_TITLE: Partial<Record<Notification['type'], string>> = {
   offer_viewed: 'offerViewedTitle',
   offer_signed: 'offerSignedTitle',
   offer_declined: 'offerDeclinedTitle',
+  offer_cancelled: 'offerCancelledTitle',
   delivery_due: 'deliveryDueTitle',
   delivery_late: 'deliveryLateTitle',
   payment_late: 'paymentLateTitle',
