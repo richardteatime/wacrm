@@ -77,8 +77,13 @@ If leads were submitted while the Page was not subscribed to `leadgen`, an
 admin can recover them with `POST /api/meta/lead-ads/backfill` and an empty
 JSON body `{}`. The endpoint reads every ACTIVE form on the saved Page,
 normalizes and ingests each lead through the standard idempotent intake,
-and creates the matching tags and pipeline deal. It never starts the
-segment welcome automation and never sends WhatsApp during recovery.
+and creates the matching tags and pipeline deal. Only a lead who filled
+in the form within the last hour gets the segment welcome; older ones are
+recorded in silence.
+
+The same endpoint, called every minute with the `x-cron-secret` header,
+brings in new leads where Meta does not call the webhook: they are
+welcomed as if it had.
 
 After running it, require `failed: 0` and no form with `received: 1000`
 (the paging cap). Run it a second time and confirm every lead is a

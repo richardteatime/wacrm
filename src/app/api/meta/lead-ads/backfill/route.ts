@@ -28,9 +28,10 @@ import { fetchFormLeads, fetchLeadgenForms } from '@/lib/meta-lead-ads/graph';
 // GET /{form_id}/leads (bounded paging, stored page token in the Bearer
 // header) and go through the same payload build, normalizer, and T4
 // ingest as the webhook, so a rerun or a later webhook delivery is a
-// duplicate. Unlike a new lead, a backfilled lead NEVER dispatches its
-// segment welcome automation and never sends WhatsApp: its tags are
-// linked only. The env pipeline applies only to LEAD_INTAKE_ACCOUNT_ID,
+// duplicate. A lead who filled in the form within the last hour is
+// welcomed like one from the webhook (see WELCOME_WITHIN_MS); an older one
+// NEVER dispatches its segment welcome automation, its tags are linked
+// only. The env pipeline applies only to LEAD_INTAKE_ACCOUNT_ID,
 // as in the webhook, compared directly with the stored config's account
 // (credentials saved in the UI need no META_* env). A duplicate whose
 // intake was recorded `unrouted` is re-routed when its form now has a
@@ -43,10 +44,23 @@ import { fetchFormLeads, fetchLeadgenForms } from '@/lib/meta-lead-ads/graph';
 // both before any DB or Graph access) and the stored config of
 // LEAD_INTAKE_ACCOUNT_ID is used (missing/invalid -> 404 not_configured).
 // Everything after authentication is the same runBackfill as the admin
-// path, so cron leads also never dispatch automations or WhatsApp.
+// path.
 
 const LOG = '[api/meta/lead-ads/backfill]';
 const META_ID = /^\d{1,32}$/;
+
+/**
+ * Where Meta does not call the webhook, the minute-by-minute reconcile is
+ * how every lead comes in, and they are waiting for their welcome. An
+ * hour keeps out the leads of a Page connected today and of a long
+ * outage, and those who would be woken up by it.
+ */
+const WELCOME_WITHIN_MS = 60 * 60_000;
+
+/** False without a readable date: silence is the safe side. */
+function justSubmitted(leadCreatedAt: string | null): boolean {
+  return Date.now() - Date.parse(leadCreatedAt ?? '') < WELCOME_WITHIN_MS;
+}
 
 type Outcome = 'ingested' | 'duplicate' | 'rejected' | 'failed';
 
@@ -131,7 +145,7 @@ async function backfillLead(
     }
 
     const result = await ingestLead(db, accountId, lead, pipeline, {
-      dispatchSegmentAutomations: false,
+      dispatchSegmentAutomations: justSubmitted(lead.leadCreatedAt),
     });
     return result.duplicate ? 'duplicate' : 'ingested';
   } catch (error) {

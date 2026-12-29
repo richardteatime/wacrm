@@ -8,7 +8,8 @@ import { encrypt } from '@/lib/whatsapp/encryption';
 // T4F (S16): admin backfill of Meta Lead Ads leads submitted before the
 // Page was subscribed to `leadgen`. Leads are read from Graph
 // (GET /{form_id}/leads), recorded through the T4 ingest exactly like the
-// webhook, and never start segment welcome automations or WhatsApp sends.
+// webhook. Only who filled in the form within the last hour gets the
+// segment welcome automation; the route itself never sends WhatsApp.
 // The user-scoped client is the RLS-enforcing FakeConfigDb (auth/role
 // only); the service-role client is the FakeLeadDb holding every write.
 
@@ -680,6 +681,43 @@ describe('POST /api/meta/lead-ads/backfill — scheduled cron secret (S16)', () 
     expect(h.db.tables.deals).toHaveLength(1);
     expect(h.db.tables.deals[0]).toMatchObject({ pipeline_id: PIPELINE_ID, stage_id: STAGE_NEW_ID });
     expect(h.runAutomations).not.toHaveBeenCalled();
+  });
+
+  describe('the welcome', () => {
+    const submitted = (minutesAgo: number) => {
+      const at = new Date(Date.now() - minutesAgo * 60_000).toISOString();
+      graph[`/${FORM_ID}/leads`] = {
+        data: [realLead('3001', { created_time: at.replace(/\.\d+Z$/, '+0000') })],
+      };
+    };
+
+    it('starts once for who filled in the form minutes ago', async () => {
+      submitted(1);
+      await cronBackfill(CRON_SECRET, {});
+      await cronBackfill(CRON_SECRET, {});
+      expect(h.runAutomations).toHaveBeenCalledTimes(1);
+      const segmentTag = h.db.tables.tags.find((t) => String(t.name).startsWith('segment:'));
+      expect(h.runAutomations.mock.calls[0][0]).toMatchObject({
+        accountId: ACCOUNT,
+        triggerType: 'tag_added',
+        contactId: h.db.tables.contacts[0].id,
+        context: { tag_id: segmentTag?.id },
+      });
+    });
+
+    it.each([
+      ['more than an hour ago', () => submitted(61)],
+      [
+        'at an unreadable time',
+        () => {
+          graph[`/${FORM_ID}/leads`] = { data: [realLead('3001', { created_time: 'soon' })] };
+        },
+      ],
+    ])('stays quiet for a form filled in %s, and records the lead', async (_label, arrange) => {
+      arrange();
+      expect(await (await cronBackfill(CRON_SECRET, {})).json()).toMatchObject({ ingested: 1 });
+      expect(h.runAutomations).not.toHaveBeenCalled();
+    });
   });
 
   it('accepts an empty body like the admin path', async () => {
