@@ -193,14 +193,16 @@ Official references:
 
 ## Updating the test server
 
-This branch carries upstream 0.8.2. Its migrations 071 to 074 are here as 088 to 091, unchanged, because our own already had those numbers. Do the same with the next ones that clash.
+This branch carries upstream 0.8.2. Its migrations 071 to 074 are here as 089 to 092, unchanged, because our own already had those numbers. Do the same with the next ones that clash.
 
 1. Back up the database.
-2. Apply 078 to 087, in order.
+2. Apply 078 to 088, in order.
 3. Deploy the code and wait until it answers.
-4. Apply 088 to 091, in order. If 091 goes first, the version still running can no longer read its keys and stops sending. 089 changes nothing and says why when a conversation points to a contact of another account.
+4. Apply 089 to 092, in order. If 092 goes first, the version still running can no longer read its keys and stops sending. 090 changes nothing and says why when a conversation points to a contact of another account.
 
-To go back to an older version, first give `authenticated` its access to the columns hidden by 091.
+To go back to an older version, first give `authenticated` its access to the columns hidden by 092.
+
+088 brings offers and clients. What is sold, the prices, who sells and the contract are typed in Settings, Offers and contract, and stay in the database: none of it belongs in this repository, which is public.
 
 ## Business inputs required before real-lead testing
 

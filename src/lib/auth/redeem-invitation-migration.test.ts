@@ -22,6 +22,10 @@ const tablesWithoutDomainData = new Set([
   "appointments",
   // Only signs Cal.com's events: saving the calendar makes a new one.
   "calendar_secrets",
+  // Always hang off an offer, which is checked.
+  "clients",
+  "client_payments",
+  "client_calls",
 ]);
 
 function accountScopedTables(): Set<string> {

@@ -13,9 +13,9 @@ and polish.
 
 A security update. Please install it soon.
 
-> **In this copy these four files are numbered 088 to 091**, because 071 to
-> 087 were already taken. The order is still the one below: 071 to 087 first,
-> then the code, then 088 to 091. See
+> **In this copy these four files are numbered 089 to 092**, because 071 to
+> 088 were already taken. The order is still the one below: 071 to 088 first,
+> then the code, then 089 to 092. See
 > [`docs/migration-test-scope.md`](docs/migration-test-scope.md#updating-the-test-server).
 
 > **Migration required, in a different order than usual:** update the
