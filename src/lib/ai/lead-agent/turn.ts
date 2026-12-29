@@ -17,9 +17,10 @@ import {
   type LeadDecision,
   type LeadProfile,
 } from './decision';
-import { extractLinks, findUnknownLinks, withoutUnknownLinks } from './links';
+import { findUnknownFigures } from './amounts';
+import { extractLinks, findUnknownLinks } from './links';
 import { findMaterial, isAmong, materialCodes, toMessage } from './materials';
-import { fullText, type LeadMessage } from './messages';
+import { fullText, withoutSentences, type LeadMessage } from './messages';
 import {
   buildLeadSystemPrompt,
   type Initiative,
@@ -30,7 +31,7 @@ import {
 import { framed, VOICE_NOTE } from './transcript';
 
 /** A decision takes a few hundred tokens; the rest is room to think. */
-const MAX_DECISION_TOKENS = 4096;
+const MAX_DECISION_TOKENS = 8192;
 /** The first answer, plus one chance to correct it. */
 const MAX_MODEL_CALLS = 2;
 /** Times it may answer again because the call it wanted was not to be had. */
@@ -160,7 +161,8 @@ function modelFor(input: Omit<LeadTurnInput, 'book'>): Ask {
     now: new Date(),
     initiative,
   };
-  const linkSources = [
+  /** Links and figures come from here, or they are made up. */
+  const sources = [
     config.systemPrompt ?? '',
     criteria ?? '',
     ...knowledge.documents,
@@ -212,32 +214,58 @@ function modelFor(input: Omit<LeadTurnInput, 'book'>): Ask {
       }
 
       const { material } = decision;
+      const reply = fullText(decision.messages);
       const unknown = [
-        ...findUnknownLinks(fullText(decision.messages), linkSources),
+        ...findUnknownLinks(reply, sources),
         ...(material && !codes.includes(material) ? [material] : []),
       ];
-      // Whoever is waiting may well ask for it again.
-      const isRepeated =
-        isNudge && material && materialsSent.includes(material);
-      if (unknown.length === 0 && !isRepeated) return decision;
+      const figures = findUnknownFigures(reply, sources);
+      const problems = [
+        ...(unknown.length > 0
+          ? [
+              `C'erano link, indirizzi o materiali che l'azienda non ha: ${unknown.join(', ')}. Scrivila senza. Se la persona ha chiesto proprio quello, di' che glielo manda un collega e scegli "needs_human".`,
+            ]
+          : []),
+        ...(figures.length > 0
+          ? [
+              `C'erano cifre o numeri che non ti ha dato nessuno: ${figures.join(', ')}. Scrivila senza, nemmeno come esempio.`,
+            ]
+          : []),
+        // Whoever is waiting may well ask for it again.
+        ...(isNudge && material && materialsSent.includes(material)
+          ? [
+              `Il materiale ${material} l'ha già ricevuto: scegline un altro, oppure nessuno.`,
+            ]
+          : []),
+      ];
+      if (problems.length === 0) return decision;
       if (call < MAX_MODEL_CALLS) {
-        correction = isRepeated
-          ? `Il materiale ${material} l'ha già ricevuto: scegline un altro, oppure nessuno.`
-          : `C'erano link, indirizzi o materiali che l'azienda non ha: ${unknown.join(', ')}. Scrivila senza. Se la persona ha chiesto proprio quello, di' che glielo manda un collega e scegli "needs_human".`;
+        correction = problems.join('\n- ');
         continue;
       }
       // Nobody is waiting: better nothing than half of it.
       if (isNudge) return { ...decision, messages: [] };
-      // Still inventing: send the rest, and let a person give the real one.
+      // Still inventing: send the rest, and let a person give the real link,
+      // or say what there is to say when nothing is left.
+      const kept = decision.messages
+        .map((message) =>
+          withoutSentences(
+            message,
+            (sentence) =>
+              findUnknownLinks(sentence, sources).length > 0 ||
+              figures.some((figure) => sentence.includes(figure))
+          )
+        )
+        .filter(Boolean);
+      const isLacking = unknown.length > 0 || kept.length === 0;
       return {
         ...decision,
-        messages: decision.messages
-          .map((message) => withoutUnknownLinks(message, linkSources))
-          .filter(Boolean),
-        ...(decision.outcome === 'continue' && {
-          outcome: 'needs_human' as const,
-          handoff_reason: getT('Handoff')('reasonLink'),
-        }),
+        messages: kept,
+        ...(isLacking &&
+          decision.outcome === 'continue' && {
+            outcome: 'needs_human' as const,
+            handoff_reason: getT('Handoff')('reasonLink'),
+          }),
       };
     }
   };

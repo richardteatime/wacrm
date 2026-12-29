@@ -75,7 +75,7 @@ const BASE_SCHEMA = {
         budget_amount: {
           type: ['number', 'null'],
           description:
-            'The figure in budget as a plain number, the lower one of a range; null if they gave none',
+            'The figure in budget as a plain number, the lower one of a range; null if they gave none, or only a ceiling',
         },
         interest_level: {
           anyOf: [

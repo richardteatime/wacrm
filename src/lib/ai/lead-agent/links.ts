@@ -66,11 +66,3 @@ export function findUnknownLinks(reply: string, sources: string[]): string[] {
     .map((link) => link.key);
 }
 
-/** `reply` without the sentences that carry an unknown link. */
-export function withoutUnknownLinks(reply: string, sources: string[]): string {
-  return reply
-    .split(/(?<=[.!?])\s+|\n+/)
-    .filter((sentence) => findUnknownLinks(sentence, sources).length === 0)
-    .join(' ')
-    .trim();
-}

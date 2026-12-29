@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findUnknownLinks, withoutUnknownLinks } from './links';
+import { findUnknownLinks } from './links';
 
 const KB = [
   'Lavori: https://www.acme.it/lavori/ e il video https://youtu.be/abc123?t=5',
@@ -68,16 +68,3 @@ describe('findUnknownLinks', () => {
   });
 });
 
-describe('withoutUnknownLinks', () => {
-  it('drops only the sentences that carry one', () => {
-    const reply =
-      'Certo! Qui trovi i prezzi: https://acme.it/prezzi. I lavori sono su acme.it/lavori. Che sito ti serve?';
-    expect(withoutUnknownLinks(reply, KB)).toBe(
-      'Certo! I lavori sono su acme.it/lavori. Che sito ti serve?'
-    );
-  });
-
-  it('leaves nothing when that was the whole message', () => {
-    expect(withoutUnknownLinks('Eccolo: altro.com', KB)).toBe('');
-  });
-});

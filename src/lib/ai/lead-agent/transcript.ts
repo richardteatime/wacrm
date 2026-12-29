@@ -9,7 +9,8 @@ import type { Initiative } from './prompt';
 
 /** A whole chat: twenty replies of a few messages, and what they answer. */
 export const MAX_TRANSCRIPT_MESSAGES = 100;
-const MAX_MESSAGE_CHARS = 1500;
+/** As long as WhatsApp allows: what they want may well come last. */
+const MAX_MESSAGE_CHARS = 4096;
 /** People say more than they write: this is six or seven minutes. */
 const MAX_VOICE_NOTE_CHARS = 6000;
 

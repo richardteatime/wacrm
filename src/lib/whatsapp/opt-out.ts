@@ -124,7 +124,7 @@ const NO_INTEREST =
 const ASKS_TO_STOP = new RegExp(
   `^${anyOf(
     // STOP alone, or one that only says why or of what.
-    `(?:${anyOf(NO_INTEREST, '(?:(?:vi|ti) )?ho (?:gia )?(?:detto|scritto)(?: di)?')} )?(?:stop+ ?)+(?:it|a tutto|tutto|all|basta|promotions?|marketing|(?:ai |i |con i |a |le |con )?${MESSAGES}|${NO_INTEREST})?`,
+    `(?:${anyOf(NO_INTEREST, '(?:(?:vi|ti) )?ho (?:gia )?(?:detto|scritto)(?: di)?')} )?(?:stop+ ?)+(?:it|a tutto|tutto|all|basta|promotions?|marketing|(?:ai |i |con i |a |alle |le |con )?${MESSAGES}|${NO_INTEREST})?`,
     '(?:i want to )?unsubscribe(?: me)?(?: from (?:this|your|the) \\w+)?',
     'opt ?out',
     '(?:interromp|blocc)\\w+ (?:le )?(?:promozioni|promo)',
@@ -217,9 +217,14 @@ export function optOutRequest(
   const all = words(raw);
   if (!all) return null;
   // In capitals it is the word they were told to write, whatever else is
-  // there. Unless they always write in capitals, are open NON STOP or tell
-  // us a name.
-  if (/^\W*STOP\b(?![&-]\w)/.test(raw)) return 'yes';
+  // there. Unless they always write in capitals, are open NON STOP, tell us
+  // a name or ask about something ("STOP MOTION, quanto costa?").
+  if (
+    /^\W*STOP\b(?![&-]\w)/.test(raw) &&
+    (!raw.includes('?') || /^\W*STOP\s*[^\s\w]/.test(raw))
+  ) {
+    return 'yes';
+  }
   if (
     /(?<!\b[Nn][Oo][Nn][\s-]*)\bSTOP\W*$/.test(raw) &&
     raw !== raw.toUpperCase() &&

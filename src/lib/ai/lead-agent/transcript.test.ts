@@ -81,7 +81,8 @@ describe('toTranscript', () => {
       { content_text: long }
     );
     expect(spoken).toContain('quanto costa?');
-    expect(typed).toHaveLength(1500);
+    // As much as WhatsApp lets them write.
+    expect(typed).toHaveLength(4096);
   });
 
   it('leaves out our messages that never arrived', () => {

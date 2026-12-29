@@ -226,6 +226,49 @@ describe('decideLeadTurn', () => {
     });
   });
 
+  it('has an invented figure corrected', async () => {
+    answers(
+      says('Un sito costa 990 €', 'Lo vedi su acme.it/x'),
+      says('Il prezzo te lo dice un collega')
+    );
+    await expect(decide()).resolves.toMatchObject({
+      ...sends('Il prezzo te lo dice un collega'),
+      outcome: 'continue',
+    });
+    // Whatever else was wrong is said at once: there is no third try.
+    expect(correction()).toContain('990 €');
+    expect(correction()).toContain('acme.it/x');
+  });
+
+  it('never sends an invented figure', async () => {
+    const invented = says(
+      'Certo! Un sito costa 990 €. Ne hai già uno?',
+      'Da noi 990 €.'
+    );
+    answers(invented, invented);
+    await expect(decide()).resolves.toMatchObject({
+      ...sends('Certo! Ne hai già uno?'),
+      outcome: 'continue',
+    });
+
+    const nothingElse = says('Un sito costa 990 €.');
+    answers(nothingElse, nothingElse);
+    await expect(decide()).resolves.toMatchObject({
+      messages: [],
+      outcome: 'needs_human',
+    });
+  });
+
+  it('may repeat the figures it was given', async () => {
+    answers(says('Con 990 euro, dici?'));
+    await decide({
+      messages: [{ role: 'user', content: 'posso spendere 990€' }],
+    });
+    answers(says('Un sito parte da 1.500 €'));
+    await decide({ config: { ...config, systemPrompt: 'Siti da 1500 euro' } });
+    expect(generateStructured).toHaveBeenCalledTimes(2);
+  });
+
   it.each([
     [
       'the knowledge base',

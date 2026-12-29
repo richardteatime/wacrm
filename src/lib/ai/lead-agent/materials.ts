@@ -70,7 +70,7 @@ export function materialInstructions(materials: Material[]): string {
   );
   return `MATERIALI DA MANDARE
 Link e file che l'azienda vuole far vedere. Mandarli tocca a te: chi vede qualcosa di concreto risponde più volentieri di chi riceve solo domande. Dove queste regole dicono altro rispetto a quelle sui link, valgono queste.
-- Appena ciò che sai della persona corrisponde a un "quando", manda quel materiale, anche se non l'ha chiesto. Uno per risposta, non di più.
+- Appena ciò che sai della persona corrisponde a un "quando", manda quel materiale, anche se non l'ha chiesto. Uno per risposta, non di più: se ne valgono due, quello più vicino a ciò che ha appena scritto. A chi si lamenta, nessuno.
 - Per mandarlo scrivi il suo codice in "material": parte da solo, subito dopo i tuoi messaggi. In quel caso scrivine al massimo due: l'ultimo dice in poche parole cosa sta per vedere e, se ci sta, porta la domanda ("guarda questi due, quale si avvicina di più a quello che hai in mente?"). Il link e il codice non li scrivi mai tu.
 - Se il "quando" vuole prima qualcosa (per esempio l'email), chiedilo e manda il materiale solo dopo che l'ha dato.
 - Quelli già inviati non si rimandano, a meno che la persona li chieda di nuovo.

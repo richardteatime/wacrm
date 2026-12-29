@@ -53,3 +53,15 @@ export function typingMs({ text, media }: LeadMessage): number {
 export function fullText(messages: string[]): string {
   return messages.join('\n');
 }
+
+/** `message` without the sentences that may not go out. */
+export function withoutSentences(
+  message: string,
+  isUnfit: (sentence: string) => boolean
+): string {
+  return message
+    .split(/(?<=[.!?])\s+|\n+/)
+    .filter((sentence) => !isUnfit(sentence))
+    .join(' ')
+    .trim();
+}

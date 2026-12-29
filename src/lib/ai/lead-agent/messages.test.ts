@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asRead, typingMs } from './messages';
+import { asRead, typingMs, withoutSentences } from './messages';
 
 const ms = (text: string) => typingMs({ text });
 
@@ -22,5 +22,25 @@ describe('asRead', () => {
     const media = { kind: 'image', url: '/x.png' } as const;
     expect(asRead({ text: 'Il negozio' })).toBe('Il negozio');
     expect(asRead({ text: 'Il negozio', media })).toBe('[immagine] Il negozio');
+  });
+});
+
+describe('withoutSentences', () => {
+  const without = (message: string) =>
+    withoutSentences(message, (sentence) => sentence.includes('990'));
+
+  it('drops only the ones that are unfit', () => {
+    expect(
+      without('Certo! Un sito costa 990 €. Ne hai già uno?\nDimmi pure.')
+    ).toBe('Certo! Ne hai già uno? Dimmi pure.');
+  });
+
+  it('does not take the full stop of a link for the end of one', () => {
+    const message = 'I lavori sono su acme.it/lavori. Che sito ti serve?';
+    expect(without(message)).toBe(message);
+  });
+
+  it('leaves nothing when that was the whole message', () => {
+    expect(without('Costa 990 €')).toBe('');
   });
 });
