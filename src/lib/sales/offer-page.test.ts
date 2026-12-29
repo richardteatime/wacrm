@@ -36,7 +36,7 @@ async function sign(over: Partial<SignatureRequest> = {}) {
     digest: found.view.digest,
     buyer: BUYER,
     accepts: true,
-    approves: true,
+    approves: 'marta  BIANCHI',
     ip: '10.0.0.1',
     userAgent: 'A phone',
     ...over,
@@ -152,7 +152,9 @@ describe('signing it', () => {
     expect(contract).toContain('Buyer: Marta Bianchi, BNCMRT, 1 Low Street');
     expect(contract).toContain('Signed on December 30, 2026 by Marta Bianchi');
     expect(contract).toContain('IP address: 10.0.0.1. Device: A phone.');
-    expect(contract).toContain(SETTINGS.clauses);
+    expect(contract).toContain(
+      `Second signature of Marta Bianchi, to approve one by one: ${SETTINGS.clauses}`
+    );
     expect(hash).toBe(createHash('sha256').update(contract).digest('hex'));
     expect(told()).toEqual(['offer_signed']);
 
@@ -179,7 +181,9 @@ describe('signing it', () => {
 
   it.each([
     ['mustAccept', { accepts: false }],
-    ['mustApprove', { approves: 'yes' }],
+    // A tick is not a signature, nor is half a name.
+    ['mustApprove', { approves: true }],
+    ['mustApprove', { approves: 'Marta' }],
     ['buyerData', { buyer: { ...BUYER, tax_id: ' ' } }],
     ['offerChanged', { digest: 'what it said yesterday' }],
   ])('is refused with %s', async (key, over) => {
@@ -188,10 +192,10 @@ describe('signing it', () => {
     expect(told()).toEqual([]);
   });
 
-  it('needs no second tick when there is nothing to approve', async () => {
+  it('takes one signature when there is nothing to approve', async () => {
     db.tables.sales_settings[0].clauses = null;
-    await sign({ approves: false });
-    expect(offer().signature?.contract).not.toContain('Approved one by one');
+    await sign({ approves: '' });
+    expect(offer().signature?.contract).not.toContain('Second signature');
   });
 
   it('is only for the text they have read', async () => {
@@ -206,7 +210,13 @@ describe('signing it', () => {
       signOffer(
         client(),
         found,
-        { ...request, accepts: true, approves: true, ip: '', userAgent: '' },
+        {
+          ...request,
+          accepts: true,
+          approves: BUYER.name,
+          ip: '',
+          userAgent: '',
+        },
         NOW
       )
     ).rejects.toEqual(refused('offerChanged'));

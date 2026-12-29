@@ -12,6 +12,7 @@ import { offerContract } from './offer-text';
 import {
   BUYER_KEYS,
   canBeSigned,
+  isSameName,
   offerStatus,
   readBuyer,
   type Buyer,
@@ -183,8 +184,9 @@ export async function declineOffer(
 export interface SignatureRequest {
   digest: unknown;
   buyer: unknown;
-  /** The two ticks. */
+  /** The tick for the offer and its contract. */
   accepts: unknown;
+  /** The name once more, for the clauses: no tick stands for a signature. */
   approves: unknown;
   ip: string;
   userAgent: string;
@@ -208,7 +210,7 @@ export async function signOffer(
   const buyer = { ...offer.buyer, ...typed };
   if (view.asks.some((key) => !buyer[key])) throw new InputError('buyerData');
   if (request.accepts !== true) throw new InputError('mustAccept');
-  if (view.clauses && request.approves !== true) {
+  if (view.clauses && !isSameName(request.approves, buyer.name)) {
     throw new InputError('mustApprove');
   }
 
@@ -262,7 +264,7 @@ export async function signOffer(
 const only = (asks: BuyerField[], buyer: Buyer): Partial<Buyer> =>
   Object.fromEntries(asks.map((key) => [key, buyer[key]]));
 
-/** At the foot of the contract: who, when, from where, and what they ticked. */
+/** At the foot of the contract: who, when, from where, and the clauses. */
 function signatureNote(
   name: string,
   { ip, userAgent }: SignatureRequest,
@@ -278,7 +280,7 @@ function signatureNote(
   }).format(now);
   return [
     t('signedBy', { name, at, ip, device: userAgent }),
-    ...(clauses ? [t('approved', { clauses })] : []),
+    ...(clauses ? [t('approved', { name, clauses })] : []),
   ].join('\n');
 }
 

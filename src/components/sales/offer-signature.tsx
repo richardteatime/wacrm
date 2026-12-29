@@ -6,6 +6,7 @@ import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { formatCents, withVat } from '@/lib/sales/money';
 import type { OfferView } from '@/lib/sales/offer-page';
 import type { Buyer, BuyerField } from '@/lib/sales/offers';
 import { cn } from '@/lib/utils';
@@ -20,7 +21,7 @@ const INPUT: Record<BuyerField, { type?: string; autoComplete?: string }> = {
 };
 const WIDE: BuyerField[] = ['name', 'address'];
 
-/** Who buys, the ticks, and the button that signs. */
+/** Who buys, what they accept, and the button that signs. */
 export function OfferSignature({
   offer,
   buyer,
@@ -38,7 +39,7 @@ export function OfferSignature({
 }) {
   const t = useTranslations('Offer');
   const [accepts, setAccepts] = useState(false);
-  const [approves, setApproves] = useState(false);
+  const [approves, setApproves] = useState('');
   const [isDeclining, setIsDeclining] = useState(false);
   const [busy, setBusy] = useState<'sign' | 'decline' | null>(null);
   const [error, setError] = useState('');
@@ -60,7 +61,7 @@ export function OfferSignature({
       const now = await post({ action: 'view' });
       if (now.offer?.digest !== offer.digest) {
         setAccepts(false);
-        setApproves(false);
+        setApproves('');
       }
     } catch {
       setError(t('networkError'));
@@ -103,16 +104,16 @@ export function OfferSignature({
         ))}
       </div>
 
-      <div className="space-y-4">
-        <Tick isOn={accepts} onChange={setAccepts}>
-          {t('accept', { number: offer.number })}
-        </Tick>
-        {offer.clauses && (
-          <Tick isOn={approves} onChange={setApproves}>
-            {offer.clauses}
-          </Tick>
-        )}
-      </div>
+      <label className="flex cursor-pointer gap-3 leading-relaxed">
+        <input
+          type="checkbox"
+          required
+          checked={accepts}
+          onChange={(event) => setAccepts(event.target.checked)}
+          className="accent-primary mt-1 size-5 shrink-0 cursor-pointer"
+        />
+        <span className="min-w-0">{t('accept', { number: offer.number })}</span>
+      </label>
 
       <div className="max-w-sm">
         <p className="border-foreground/50 flex min-h-12 items-end border-b pb-1 font-serif text-2xl leading-tight break-words italic">
@@ -123,7 +124,29 @@ export function OfferSignature({
         </p>
       </div>
 
+      {offer.clauses && (
+        <div className="space-y-5">
+          <p className="leading-relaxed whitespace-pre-line">{offer.clauses}</p>
+          <div className="max-w-sm space-y-2">
+            <Label htmlFor="approves" className="leading-snug">
+              {t('approve')}
+            </Label>
+            <Input
+              id="approves"
+              name="approves"
+              autoComplete="off"
+              required
+              maxLength={300}
+              value={approves}
+              onChange={(event) => setApproves(event.target.value)}
+              className="bg-card h-12 px-3 font-serif text-xl italic md:text-xl"
+            />
+          </div>
+        </div>
+      )}
+
       <div className="space-y-4">
+        <Recap offer={offer} />
         {error && (
           <p role="alert" className="text-destructive font-medium">
             {error}
@@ -135,7 +158,7 @@ export function OfferSignature({
           disabled={isPreview || busy !== null}
         >
           {busy === 'sign' && <Loader2 className="animate-spin" />}
-          {t('submit')}
+          {t(offer.price_cents > 0 ? 'submitToPay' : 'submit')}
         </Button>
         <p className="text-muted-foreground text-sm leading-relaxed">
           {isPreview ? t('previewSign') : t('signNote')}
@@ -181,25 +204,27 @@ export function OfferSignature({
   );
 }
 
-function Tick({
-  isOn,
-  onChange,
-  children,
-}: {
-  isOn: boolean;
-  onChange: (isOn: boolean) => void;
-  children: string;
-}) {
+/** Next to the button: what they buy, for how much, and for how long. */
+function Recap({ offer }: { offer: OfferView }) {
+  const t = useTranslations('Offer');
+  const {
+    package: sold,
+    price_cents,
+    vat_rate,
+    currency,
+    installments,
+  } = offer;
+  const total = formatCents(withVat(price_cents, vat_rate), currency);
+  const terms = [
+    installments > 1 && t('installments', { count: installments }),
+    sold.duration,
+  ].filter(Boolean);
   return (
-    <label className="flex cursor-pointer gap-3 leading-relaxed">
-      <input
-        type="checkbox"
-        required
-        checked={isOn}
-        onChange={(event) => onChange(event.target.checked)}
-        className="accent-primary mt-1 size-5 shrink-0 cursor-pointer"
-      />
-      <span className="min-w-0 whitespace-pre-line">{children}</span>
-    </label>
+    <div className="border-border border-t pt-5 leading-relaxed">
+      <p className="font-semibold">{t('recap', { name: sold.name, total })}</p>
+      {terms.length > 0 && (
+        <p className="text-muted-foreground">{terms.join(' · ')}</p>
+      )}
+    </div>
   );
 }

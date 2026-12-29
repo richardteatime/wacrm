@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { canBeSigned, offerStatus, readBuyer, type Offer } from './offers';
+import {
+  canBeSigned,
+  isSameName,
+  offerStatus,
+  readBuyer,
+  type Offer,
+} from './offers';
 import { anOffer, TODAY } from './testing/samples';
 
 const AT = '2026-12-28T12:00:00.000Z';
@@ -32,6 +38,18 @@ describe('offerStatus', () => {
   it('is withdrawn whatever else has happened', () => {
     expect(status({ withdrawn_at: AT, signed_at: AT })).toBe('withdrawn');
   });
+});
+
+it.each([
+  ['Nicolò D’Angelo', "  nicolo' DANGELO ", true],
+  ['Marta Bianchi', 'Marta', false],
+  ['Marta Bianchi', '', false],
+  ['...', '', false],
+  ['Marta Bianchi', true, false],
+  ['김민수', '김민수', true],
+  ['김민수', '김민지', false],
+])('knows whether %j is typed again as %j', (name, typed, expected) => {
+  expect(isSameName(typed, name)).toBe(expected);
 });
 
 it('can be signed until it is closed, and once', () => {

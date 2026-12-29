@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS sales_settings (
   -- The contract, with {{placeholders}}. Without one, the offer alone is
   -- accepted.
   contract    text,
-  -- The clauses that have to be approved one by one, with a tick of their own.
+  -- The clauses that have to be approved one by one, with a second signature.
   clauses     text,
   updated_at  timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT sales_settings_seller_shape CHECK (jsonb_typeof(seller) = 'object'),

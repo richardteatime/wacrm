@@ -63,7 +63,7 @@ describe('POST /api/offer/:token', () => {
       digest: body.offer.digest,
       buyer: { name: 'Marta', tax_id: 'BNC', address: '1 Low Street' },
       accepts: true,
-      approves: true,
+      approves: 'Marta',
     });
     expect(status).toBe(200);
     expect(after.offer).toMatchObject({

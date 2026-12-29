@@ -2654,7 +2654,7 @@
       "previewWithout": "Crea un paquete para ver el contrato con datos reales.",
       "missing": "En el contrato falta todavía: {fields}. Hasta que lo escribas arriba, las ofertas no se pueden enviar.",
       "clauses": "Cláusulas que se aprueban aparte",
-      "clausesHint": "El cliente aprueba este texto con una segunda casilla antes de firmar. Déjalo vacío si no hay."
+      "clausesHint": "El cliente aprueba este texto escribiendo su nombre por segunda vez. Déjalo vacío si no hay."
     }
   },
   "SignupPage": {
@@ -3509,7 +3509,7 @@
       "offerChanged": "La oferta ha cambiado mientras la leías. Revísala de nuevo y firma.",
       "buyerData": "Todavía faltan algunos de tus datos.",
       "mustAccept": "Para firmar, marca la casilla que dice que has leído y aceptas el contrato.",
-      "mustApprove": "Para firmar, marca también la casilla de las cláusulas que se aprueban una a una.",
+      "mustApprove": "Para firmar, vuelve a escribir el nombre debajo de las cláusulas, como lo has escrito arriba.",
       "previewOnly": "Has entrado en el CRM: esto es solo una vista previa. El cliente firma desde su teléfono u ordenador.",
       "day": "Elige un día.",
       "dayInFuture": "Ese día aún no ha llegado: elige hoy o antes.",
@@ -3665,7 +3665,7 @@
     "installments": "en {count} plazos: {list}",
     "installmentsPlusVat": "en {count} plazos, más IVA: {list}",
     "signedBy": "Firmado en línea por {name}, {at}. Dirección IP: {ip}. Dispositivo: {device}.",
-    "approved": "Aprobadas una a una, con una casilla aparte: {clauses}",
+    "approved": "Segunda firma de {name}, para aprobar una a una: {clauses}",
     "excluded": "No incluye: {list}"
   },
   "Sales": {
@@ -3725,6 +3725,7 @@
       "copyFailed": "No se pudo copiar. Permite al navegador usar el portapapeles e inténtalo de nuevo.",
       "actions": {
         "send": "Enviar por chat",
+        "sendCopy": "Enviar la copia",
         "copy": "Copiar enlace",
         "open": "Verla",
         "edit": "Editar",
@@ -3767,6 +3768,9 @@
         "description": "Sale ahora, por WhatsApp, con el enlace al final.",
         "label": "Mensaje",
         "words": "Aquí tienes la oferta de la que hablamos. Puedes leerla y firmarla desde esta página.",
+        "copyTitle": "Enviar la copia firmada de {number}",
+        "copyWords": "Aquí tienes tu copia del contrato firmado. La encontrarás siempre en este enlace, y desde ahí puedes guardarla en PDF.",
+        "copyDone": "Copia enviada",
         "tooLate": "El contacto no escribe desde hace más de un día, y WhatsApp ahora solo acepta plantillas aprobadas. Copia el enlace y envíalo de otra forma, o espera a que escriba.",
         "silenced": "Este contacto pidió no recibir mensajes.",
         "confirm": "Enviar",
@@ -3988,7 +3992,10 @@
     },
     "accept": "He leído la oferta {number} y su contrato, y los acepto.",
     "signatureLine": "Tu firma",
+    "approve": "Para aprobar estas cláusulas, vuelve a escribir el nombre, como arriba",
+    "recap": "{name}: {total} en total",
     "submit": "Acepto y firmo",
+    "submitToPay": "Firmar, con obligación de pago",
     "signNote": "Junto con la firma guardamos, como prueba, la fecha y hora, la dirección IP y el dispositivo.",
     "previewSign": "Es una vista previa: solo firma el cliente, desde su teléfono u ordenador.",
     "decline": "No me interesa",

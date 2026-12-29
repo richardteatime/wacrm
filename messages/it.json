@@ -2654,7 +2654,7 @@
       "previewWithout": "Crea un pacchetto per vedere il contratto con dati veri.",
       "missing": "Nel contratto manca ancora: {fields}. Finché non lo scrivi qui sopra, le offerte non si possono mandare.",
       "clauses": "Clausole da approvare a parte",
-      "clausesHint": "Il cliente approva questo testo con una seconda spunta, prima di firmare: per esempio le clausole vessatorie. Vuoto se non ce ne sono."
+      "clausesHint": "Il cliente approva questo testo scrivendo il suo nome una seconda volta: per esempio le clausole vessatorie. Vuoto se non ce ne sono."
     }
   },
   "SignupPage": {
@@ -3509,7 +3509,7 @@
       "offerChanged": "L’offerta è cambiata mentre la leggevi. Riguardala, poi firma.",
       "buyerData": "Manca ancora qualche tuo dato.",
       "mustAccept": "Per firmare, spunta la casella con cui dici di aver letto e accettato il contratto.",
-      "mustApprove": "Per firmare, spunta anche la casella delle clausole da approvare una per una.",
+      "mustApprove": "Per firmare, riscrivi il nome sotto le clausole, come l’hai scritto sopra.",
       "previewOnly": "Sei dentro al CRM: questa è solo un’anteprima. Il cliente firma dal suo telefono o computer.",
       "day": "Scegli un giorno.",
       "dayInFuture": "Quel giorno deve ancora arrivare: scegli oggi o prima.",
@@ -3665,7 +3665,7 @@
     "installments": "in {count} rate: {list}",
     "installmentsPlusVat": "in {count} rate, più IVA: {list}",
     "signedBy": "Firmato online da {name}, {at}. Indirizzo IP: {ip}. Dispositivo: {device}.",
-    "approved": "Approvate una per una, con una spunta a parte: {clauses}",
+    "approved": "Seconda firma di {name}, per l’approvazione specifica: {clauses}",
     "excluded": "Esclusi: {list}"
   },
   "Sales": {
@@ -3725,6 +3725,7 @@
       "copyFailed": "Copia non riuscita. Permetti al browser di usare gli appunti, poi riprova.",
       "actions": {
         "send": "Manda in chat",
+        "sendCopy": "Manda la copia",
         "copy": "Copia link",
         "open": "Guardala",
         "edit": "Modifica",
@@ -3767,6 +3768,9 @@
         "description": "Parte subito, su WhatsApp, con il link in fondo.",
         "label": "Messaggio",
         "words": "Ecco l’offerta di cui abbiamo parlato. La puoi leggere e firmare da questa pagina.",
+        "copyTitle": "Manda la copia firmata della {number}",
+        "copyWords": "Ecco la tua copia del contratto firmato. La ritrovi sempre a questo link, e da lì la puoi salvare in PDF.",
+        "copyDone": "Copia mandata",
         "tooLate": "Il contatto non scrive da più di un giorno, e WhatsApp adesso accetta solo modelli approvati. Copia il link e mandalo in un altro modo, oppure aspetta che scriva.",
         "silenced": "Questo contatto ha chiesto di non ricevere messaggi.",
         "confirm": "Manda",
@@ -3988,7 +3992,10 @@
     },
     "accept": "Ho letto l’offerta {number} e il suo contratto, e li accetto.",
     "signatureLine": "La tua firma",
+    "approve": "Per approvare queste clausole, riscrivi il nome come sopra",
+    "recap": "{name}: {total} in tutto",
     "submit": "Accetto e firmo",
+    "submitToPay": "Firmo, con obbligo di pagare",
     "signNote": "Insieme alla firma conserviamo, come prova, data e ora, indirizzo IP e dispositivo.",
     "previewSign": "È un’anteprima: firma solo il cliente, dal suo telefono o computer.",
     "decline": "Non mi interessa",

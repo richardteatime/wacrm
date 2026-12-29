@@ -2654,7 +2654,7 @@
       "previewWithout": "Create a package to see the contract with real details.",
       "missing": "The contract still needs: {fields}. Until you add it above, offers cannot be sent.",
       "clauses": "Clauses to approve one by one",
-      "clausesHint": "Clients tick this text separately before signing. Leave it empty if there are none."
+      "clausesHint": "Clients approve this text by typing their name a second time. Leave it empty if there are none."
     }
   },
   "SignupPage": {
@@ -3509,7 +3509,7 @@
       "offerChanged": "The offer has changed while you were reading it. Have another look, then sign.",
       "buyerData": "Some of your details are missing.",
       "mustAccept": "To sign, tick the box that says you have read and accept the contract.",
-      "mustApprove": "To sign, tick the box for the clauses approved one by one.",
+      "mustApprove": "To sign, type the name again under the clauses, as you wrote it above.",
       "previewOnly": "You are signed in to the CRM: this is only a preview. The client signs from their own phone or computer.",
       "day": "Choose a day.",
       "dayInFuture": "That day is still to come: choose today or earlier.",
@@ -3665,7 +3665,7 @@
     "installments": "in {count} instalments: {list}",
     "installmentsPlusVat": "in {count} instalments, plus VAT: {list}",
     "signedBy": "Signed online by {name}, {at}. IP address: {ip}. Device: {device}.",
-    "approved": "Approved one by one, with a tick of their own: {clauses}",
+    "approved": "Second signature of {name}, to approve one by one: {clauses}",
     "excluded": "Not included: {list}"
   },
   "Sales": {
@@ -3725,6 +3725,7 @@
       "copyFailed": "Could not copy. Allow the browser to use the clipboard, then try again.",
       "actions": {
         "send": "Send in chat",
+        "sendCopy": "Send the copy",
         "copy": "Copy link",
         "open": "See it",
         "edit": "Edit",
@@ -3767,6 +3768,9 @@
         "description": "It goes out now, on WhatsApp, with the link at the end.",
         "label": "Message",
         "words": "Here is the offer we talked about. You can read it and sign it from this page.",
+        "copyTitle": "Send the signed copy of {number}",
+        "copyWords": "Here is your copy of the signed contract. You will always find it at this link, and you can save it as a PDF from there.",
+        "copyDone": "Copy sent",
         "tooLate": "The contact last wrote more than a day ago, and WhatsApp now accepts only approved templates. Copy the link and send it another way, or wait for them to write.",
         "silenced": "This contact asked not to receive messages.",
         "confirm": "Send",
@@ -3988,7 +3992,10 @@
     },
     "accept": "I have read offer {number} and its contract, and I accept them.",
     "signatureLine": "Your signature",
+    "approve": "To approve these clauses, type the name again, as above",
+    "recap": "{name}: {total} in all",
     "submit": "I accept and sign",
+    "submitToPay": "Sign, with obligation to pay",
     "signNote": "With your signature we keep, as proof, the date and time, the IP address and the device.",
     "previewSign": "This is a preview: only the client can sign, from their own phone or computer.",
     "decline": "I’m not interested",

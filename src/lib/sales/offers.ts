@@ -106,6 +106,17 @@ export function readBuyer(value: unknown): Buyer {
   ) as unknown as Buyer;
 }
 
+/** The same name typed again: accents, capitals and spaces are let go. */
+export function isSameName(typed: unknown, name: string): boolean {
+  const letters = (text: string) =>
+    text
+      .normalize('NFKD')
+      .replace(/[^\p{L}\p{N}]/gu, '')
+      .toLowerCase();
+  const again = typeof typed === 'string' ? letters(typed) : '';
+  return again !== '' && again === letters(name);
+}
+
 /** The path of the page where it is read and signed. */
 export function offerPath(token: string): string {
   return `/offer/${token}`;

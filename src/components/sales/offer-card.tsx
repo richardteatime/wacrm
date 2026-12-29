@@ -60,8 +60,8 @@ const ACTIONS: Record<OfferStatus, { next: Action[]; more: Action[] }> = {
   },
   declined: { next: ['edit'], more: ['open', 'withdraw'] },
   expired: { next: ['edit'], more: ['open', 'paid', 'withdraw'] },
-  signed: { next: ['paid', 'open'], more: ['copy', 'withdraw'] },
-  paid: { next: [], more: ['open', 'copy'] },
+  signed: { next: ['paid', 'send'], more: ['open', 'copy', 'withdraw'] },
+  paid: { next: [], more: ['send', 'open', 'copy'] },
   withdrawn: { next: ['open'], more: [] },
 };
 
@@ -90,6 +90,11 @@ export function OfferCard({
   const path = offerPath(offer.token);
   const link = window.location.origin + path;
   const close = () => setDoing(null);
+  /** Once it is signed, what goes in the chat is their copy of it. */
+  const label = (action: Action) =>
+    action === 'send' && offer.signed_at
+      ? t('actions.sendCopy')
+      : t(`actions.${action}`);
 
   /** The link first: browsers copy only right after a click. */
   async function copy() {
@@ -173,7 +178,7 @@ export function OfferCard({
                     onClick={() => run(action)}
                   >
                     <Icon className="size-4" />
-                    {t(`actions.${action}`)}
+                    {label(action)}
                   </DropdownMenuItem>
                 );
               })}
@@ -210,7 +215,7 @@ export function OfferCard({
               disabled={isSaving}
             >
               <Icon className="size-3.5" />
-              {t(`actions.${action}`)}
+              {label(action)}
             </Button>
           );
         })}

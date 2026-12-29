@@ -25,7 +25,7 @@ export interface SalesSettings {
   offer_days: number;
   payment_url: string | null;
   contract: string | null;
-  /** The clauses approved one by one, next to a tick of their own. */
+  /** The clauses approved one by one, with a second signature. */
   clauses: string | null;
 }
 

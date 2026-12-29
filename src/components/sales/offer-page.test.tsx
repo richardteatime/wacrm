@@ -80,17 +80,31 @@ describe('an offer to decide on', () => {
     expect(text).not.toContain('{{');
   });
 
-  it('asks for what is missing, and for the two ticks', async () => {
+  it('asks for what is missing, a tick, and the name once more', async () => {
     const { html } = await page();
     const fields = [...html.matchAll(/<input[^>]* name="(\w+)"/g)];
     expect(fields.map(([, name]) => name)).toEqual([
       'name',
       'tax_id',
       'address',
+      'approves',
     ]);
-    expect(html.match(/type="checkbox"/g)).toHaveLength(2);
-    expect(html).toContain(copy.submit);
+    expect(html.match(/type="checkbox"/g)).toHaveLength(1);
+    expect(html).toContain(copy.approve);
     expect(html).toContain(copy.decline);
+    db.tables.sales_settings[0].clauses = null;
+    expect((await page()).html).not.toContain(copy.approve);
+  });
+
+  it('says next to the button what they buy, and that it is to be paid', async () => {
+    const { text, html } = await page();
+    expect(text).toContain(
+      'Shop: €3,660 in all Paid in 2 instalments · 10 days, then 90 by your side'
+    );
+    expect(html).toContain(copy.submitToPay);
+    const free = await page({ price_cents: 0 });
+    expect(free.html).toContain(copy.submit);
+    expect(free.html).not.toContain(copy.submitToPay);
   });
 
   it('cannot be signed by one of us', async () => {
@@ -120,7 +134,7 @@ describe('an offer that is over', () => {
   it('can still be signed by whoever has paid first', async () => {
     const { html, text } = await page({}, { isPaid: true });
     expect(text).toContain(copy.paidUnsigned);
-    expect(html).toContain(copy.submit);
+    expect(html).toContain(copy.submitToPay);
     expect(html).not.toContain(copy.decline);
   });
 
@@ -136,7 +150,7 @@ describe('an offer that is over', () => {
     const declined = await page({ declined_at: AT });
     expect(declined.text).toContain(copy.declinedTitle);
     // They may think again.
-    expect(declined.html).toContain(copy.submit);
+    expect(declined.html).toContain(copy.submitToPay);
   });
 
   it('says nothing more of itself once it is withdrawn', async () => {

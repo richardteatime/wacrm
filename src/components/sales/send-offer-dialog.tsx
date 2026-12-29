@@ -22,7 +22,10 @@ import type { Contact } from '@/types';
 import { Field, Problem } from './field';
 import { useSave } from './use-save';
 
-/** The link in the chat, with a few words, or why it cannot go there now. */
+/**
+ * The link in the chat, with a few words, or why it cannot go there now. To
+ * whoever has signed it is their copy, which has to be given to them.
+ */
 export function SendOfferDialog({
   offer,
   contact,
@@ -42,7 +45,8 @@ export function SendOfferDialog({
 }) {
   const t = useTranslations('Sales.offers.send');
   const tSales = useTranslations('Sales');
-  const [text, setText] = useState(() => t('words'));
+  const isCopy = offer.signed_at !== null;
+  const [text, setText] = useState(() => t(isCopy ? 'copyWords' : 'words'));
   const [problem, setProblem] = useState('');
   const { isSaving, save } = useSave(setProblem);
 
@@ -65,7 +69,7 @@ export function SendOfferDialog({
       content_text: [text.trim(), link].filter(Boolean).join('\n\n'),
     });
     if (isSent) {
-      toast.success(t('done'));
+      toast.success(t(isCopy ? 'copyDone' : 'done'));
       onClose();
     }
     await onSent();
@@ -75,7 +79,9 @@ export function SendOfferDialog({
     <Dialog open onOpenChange={(open) => !open && !isSaving && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{t('title', { number: offer.number })}</DialogTitle>
+          <DialogTitle>
+            {t(isCopy ? 'copyTitle' : 'title', { number: offer.number })}
+          </DialogTitle>
           <DialogDescription>{refusal ?? t('description')}</DialogDescription>
         </DialogHeader>
         {!refusal && (
