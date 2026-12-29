@@ -8,6 +8,7 @@ import { InputError, readText } from './input';
 import { tellTeam, type FoundOffer } from './offer-page';
 import type { Cancellation, Offer } from './offers';
 import { withdrawalReceipt } from './withdrawal';
+import { dropClientTag } from './write-clients';
 
 // The client withdraws from the contract, on the page they signed it on.
 // What they say is kept word for word, the team hears about it, and they are
@@ -58,6 +59,12 @@ export async function cancelOffer(
 
   const cancelled = { ...offer, cancelled_at: at, cancellation };
   await tellTeam(db, { offer: cancelled, client }, 'offer_cancelled');
+  const { account_id: accountId, contact_id: contactId } = offer;
+  if (contactId) {
+    await dropClientTag(db, { accountId, contactId }).catch((err) =>
+      console.error('[sales] still tagged as a client:', err)
+    );
+  }
   // They need not wait for WhatsApp to know that it is done.
   after(() =>
     sendReceipt(db, cancelled, timeZone).catch((err) =>

@@ -103,12 +103,13 @@ export function OfferCard({
   const buttons = (canSend ? next : (['open'] as Action[])).filter(
     (action) => action !== 'receipt' || isReceiptDue
   );
+  const isSigned = offer.signed_at !== null;
   const path = offerPath(offer.token);
   const link = window.location.origin + path;
   const close = () => setDoing(null);
   /** Once it is signed, what goes in the chat is their copy of it. */
   const label = (action: Action) =>
-    action === 'send' && offer.signed_at
+    action === 'send' && isSigned
       ? t('actions.sendCopy')
       : t(`actions.${action}`);
 
@@ -137,7 +138,7 @@ export function OfferCard({
   async function confirm(action: 'withdraw' | 'delete') {
     const isDone = await (action === 'delete'
       ? save('DELETE', `/api/offers/${offer.id}`)
-      : save('PATCH', `/api/offers/${offer.id}`, { action }));
+      : save('PATCH', `/api/offers/${offer.id}`, { action, signed: isSigned }));
     close();
     if (!isDone) return;
     toast.success(t(`${action}.done`));
@@ -290,7 +291,11 @@ export function OfferCard({
       {(doing === 'withdraw' || doing === 'delete') && (
         <ConfirmDialog
           title={t(`${doing}.title`, { number: offer.number })}
-          text={t(`${doing}.text`)}
+          text={t(
+            doing === 'withdraw' && isSigned
+              ? 'withdraw.signedText'
+              : `${doing}.text`
+          )}
           action={t(`actions.${doing}`)}
           isDestructive
           isSaving={isSaving}

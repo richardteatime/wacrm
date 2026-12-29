@@ -214,6 +214,19 @@ describe('markOfferSent', () => {
     );
   });
 
+  it('says who sells, even without a contract', async () => {
+    add({ sent_at: null });
+    const [settings] = db.tables.sales_settings;
+    settings.contract = null;
+    settings.seller = {};
+    await expect(markOfferSent(member(), OFFER)).rejects.toMatchObject({
+      key: 'contractIncomplete',
+    });
+    settings.seller = { name: 'Seller Ltd', tax_id: 'IT1' };
+    await markOfferSent(member(), OFFER);
+    expect(offers()[0].sent_at).toEqual(expect.any(String));
+  });
+
   it.each([
     ['offerClosed', { withdrawn_at: AT }],
     ['offerExpired', { valid_until: '2026-12-28' }],
@@ -226,27 +239,38 @@ describe('markOfferSent', () => {
 describe('taking an offer back', () => {
   it('closes the link, also of one that is signed', async () => {
     add({ signed_at: AT });
-    await withdrawOffer(member(), OFFER);
+    await withdrawOffer(member(), OFFER, { signed: true });
     const { withdrawn_at } = offers()[0];
     expect(withdrawn_at).toEqual(expect.any(String));
     vi.setSystemTime(`${TODAY}T13:00:00.000Z`);
-    await withdrawOffer(member(), OFFER);
+    await withdrawOffer(member(), OFFER, { signed: true });
     expect(offers()[0].withdrawn_at).toBe(withdrawn_at);
+  });
+
+  it('stops when it has been signed in the meantime', async () => {
+    add({ signed_at: AT });
+    await expect(
+      withdrawOffer(member(), OFFER, { signed: false })
+    ).rejects.toEqual(refused('alreadySigned'));
+    expect(offers()[0].withdrawn_at).toBeNull();
+    offers()[0].signed_at = null;
+    await withdrawOffer(member(), OFFER, { signed: false });
+    expect(offers()[0].withdrawn_at).toEqual(expect.any(String));
   });
 
   it('comes too late once it is paid', async () => {
     add();
     buy();
-    await expect(withdrawOffer(member(), OFFER)).rejects.toEqual(
+    await expect(withdrawOffer(member(), OFFER, {})).rejects.toEqual(
       refused('alreadyPaid')
     );
   });
 
   it('leaves alone what the client has withdrawn from', async () => {
     add(CANCELLED);
-    await expect(withdrawOffer(member(), OFFER)).rejects.toEqual(
-      refused('offerClosed')
-    );
+    await expect(
+      withdrawOffer(member(), OFFER, { signed: true })
+    ).rejects.toEqual(refused('offerClosed'));
     expect(offers()[0].withdrawn_at).toBeNull();
   });
 
@@ -316,6 +340,7 @@ describe('payOffer', () => {
           paid_on: null,
         },
       ],
+      p_updated_at: anOffer().updated_at,
     });
     expect(db.tables.tags.map(({ name }) => name)).toEqual([CLIENT_TAG]);
     expect(db.tables.contact_tags).toHaveLength(1);
@@ -331,12 +356,24 @@ describe('payOffer', () => {
     ).rejects.toEqual(refused('dayInFuture'));
   });
 
-  it('makes no client of whoever has withdrawn', async () => {
-    add(CANCELLED);
+  it.each([
+    ['whoever has withdrawn', CANCELLED],
+    ['an offer we took back', { withdrawn_at: AT }],
+  ])('makes no client of %s', async (_name, over) => {
+    add(over);
     await expect(payOffer(member(), OFFER, {})).rejects.toEqual(
       refused('offerClosed')
     );
     expect(start).not.toHaveBeenCalled();
+  });
+
+  it('has another look when the offer has just changed', async () => {
+    add();
+    start.mockReturnValue(null);
+    await expect(payOffer(member(), OFFER, {})).rejects.toEqual(
+      refused('changedMeanwhile')
+    );
+    expect(db.tables.contact_tags).toEqual([]);
   });
 
   it('works for a contact who is no longer there', async () => {

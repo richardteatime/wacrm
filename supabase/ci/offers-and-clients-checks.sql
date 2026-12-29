@@ -39,6 +39,10 @@ BEGIN
 END;
 $$;
 
+-- What `start_client` is told: when the offer was last changed.
+CREATE FUNCTION pg_temp.changed(p_offer uuid) RETURNS timestamptz LANGUAGE sql AS
+$$ SELECT updated_at FROM offers WHERE id = p_offer $$;
+
 -- Signed once, and for good.
 DO $$
 DECLARE
@@ -66,6 +70,11 @@ BEGIN
   EXCEPTION WHEN check_violation THEN NULL;
   END;
   UPDATE offers SET payment_url = 'https://pay.test', updated_at = now() WHERE id = v_offer;
+  BEGIN
+    DELETE FROM contacts WHERE id = 'c0000000-0000-4000-8000-000000000001';
+    RAISE EXCEPTION 'whoever signed was deleted, and nobody can find the offer any more';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
 END;
 $$;
 
@@ -92,6 +101,43 @@ BEGIN
 END;
 $$;
 
+-- And whoever was won without an offer, now and when they come back.
+DO $$
+DECLARE
+  v_owner   UUID := 'a0000000-0000-4000-8000-000000000001';
+  v_contact UUID := 'c0000000-0000-4000-8000-000000000009';
+  v_a       UUID := current_setting('ci.account_a')::uuid;
+  v_off     BOOLEAN;
+BEGIN
+  INSERT INTO contacts (id, user_id, account_id, phone) VALUES (v_contact, v_owner, v_a, '15550000009');
+  INSERT INTO deals (user_id, account_id, pipeline_id, stage_id, contact_id, title)
+  VALUES (v_owner, v_a, 'd0000000-0000-4000-8000-000000000001', 'e0000000-0000-4000-8000-000000000001',
+          v_contact, 'Bea');
+  INSERT INTO conversations (user_id, account_id, contact_id) VALUES (v_owner, v_a, v_contact)
+  RETURNING ai_autoreply_disabled INTO v_off;
+  IF v_off THEN
+    RAISE EXCEPTION 'an open deal keeps the agent out of the chat';
+  END IF;
+  UPDATE deals SET status = 'won' WHERE contact_id = v_contact;
+  IF NOT (SELECT ai_autoreply_disabled FROM conversations WHERE contact_id = v_contact) THEN
+    RAISE EXCEPTION 'the agent answers somebody who has bought';
+  END IF;
+  -- Somebody gave the chat back to it: that lasts, whatever else changes.
+  UPDATE conversations SET ai_autoreply_disabled = false WHERE contact_id = v_contact;
+  UPDATE deals SET status = 'won', value = 10 WHERE contact_id = v_contact;
+  IF (SELECT ai_autoreply_disabled FROM conversations WHERE contact_id = v_contact) THEN
+    RAISE EXCEPTION 'the agent was sent away again from a chat it was given back';
+  END IF;
+  DELETE FROM conversations WHERE contact_id = v_contact;
+  INSERT INTO conversations (user_id, account_id, contact_id) VALUES (v_owner, v_a, v_contact)
+  RETURNING ai_autoreply_disabled INTO v_off;
+  IF NOT v_off THEN
+    RAISE EXCEPTION 'the agent answers a client who writes for the first time';
+  END IF;
+  DELETE FROM contacts WHERE id = v_contact;
+END;
+$$;
+
 -- One client for each offer, of the account that made it.
 DO $$
 DECLARE
@@ -101,11 +147,15 @@ DECLARE
                         {"number": 2, "amount_cents": 75000, "due_on": "2026-02-01", "paid_on": null}]';
   v_client   UUID;
 BEGIN
-  IF start_client(current_setting('ci.account_b')::uuid, v_offer, '2026-01-02', v_payments) IS NOT NULL THEN
+  IF start_client(current_setting('ci.account_b')::uuid, v_offer, '2026-01-02', v_payments,
+                  pg_temp.changed(v_offer)) IS NOT NULL THEN
     RAISE EXCEPTION 'another account took the client';
   END IF;
-  v_client := start_client(v_a, v_offer, '2026-01-02', v_payments);
-  IF start_client(v_a, v_offer, '2026-01-03', v_payments) IS DISTINCT FROM v_client THEN
+  IF start_client(v_a, v_offer, '2026-01-02', v_payments, now() - interval '1 hour') IS NOT NULL THEN
+    RAISE EXCEPTION 'the instalments of an offer that has changed were taken';
+  END IF;
+  v_client := start_client(v_a, v_offer, '2026-01-02', v_payments, pg_temp.changed(v_offer));
+  IF start_client(v_a, v_offer, '2026-01-03', v_payments, pg_temp.changed(v_offer)) IS DISTINCT FROM v_client THEN
     RAISE EXCEPTION 'the same offer made two clients';
   END IF;
   IF (SELECT count(*) FROM clients WHERE name = 'Ada' AND started_on = '2026-01-02') <> 1
@@ -152,6 +202,9 @@ BEGIN
   IF (SELECT status FROM clients WHERE offer_id = v_offer) <> 'cancelled' THEN
     RAISE EXCEPTION 'whoever withdrew is still an active client';
   END IF;
+  IF (SELECT status FROM deals WHERE id = (SELECT deal_id FROM clients WHERE offer_id = v_offer)) <> 'lost' THEN
+    RAISE EXCEPTION 'the deal of whoever withdrew is still won';
+  END IF;
   UPDATE offers SET receipt_sent_at = now() WHERE id = v_offer;
   BEGIN
     UPDATE offers SET cancelled_at = NULL, cancellation = NULL, receipt_sent_at = NULL WHERE id = v_offer;
@@ -165,10 +218,16 @@ $$;
 -- client who had not paid after all leaves the offer as it was.
 DO $$
 DECLARE
+  v_a      UUID := current_setting('ci.account_a')::uuid;
+  v_offer  UUID := '0ff00000-0000-4000-8000-000000000002';
   v_client UUID;
 BEGIN
-  v_client := start_client(current_setting('ci.account_a')::uuid, '0ff00000-0000-4000-8000-000000000002',
-                           '2026-01-02', '[]');
+  UPDATE offers SET withdrawn_at = now() WHERE id = v_offer;
+  IF start_client(v_a, v_offer, '2026-01-02', '[]', pg_temp.changed(v_offer)) IS NOT NULL THEN
+    RAISE EXCEPTION 'an offer we had taken back made a client';
+  END IF;
+  UPDATE offers SET withdrawn_at = NULL WHERE id = v_offer;
+  v_client := start_client(v_a, v_offer, '2026-01-02', '[]', pg_temp.changed(v_offer));
   IF (SELECT d.title || ':' || s.name || ':' || d.status
       FROM clients c JOIN deals d ON d.id = c.deal_id JOIN pipeline_stages s ON s.id = d.stage_id
       WHERE c.id = v_client) IS DISTINCT FROM 'Ada · Shop:Won:won' THEN
@@ -209,7 +268,7 @@ SELECT set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-0000000
 SELECT pg_temp.expect_rows('another account', 0);
 DO $$
 BEGIN
-  PERFORM start_client(gen_random_uuid(), gen_random_uuid(), current_date, '[]');
+  PERFORM start_client(gen_random_uuid(), gen_random_uuid(), current_date, '[]', now());
   RAISE EXCEPTION 'a member can make a client by hand';
 EXCEPTION WHEN insufficient_privilege THEN NULL;
 END;

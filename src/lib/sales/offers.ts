@@ -98,9 +98,10 @@ export function offerStatus(
   if (isPaid) return 'paid';
   if (offer.withdrawn_at) return 'withdrawn';
   if (offer.signed_at) return 'signed';
-  if (offer.declined_at) return 'declined';
-  if (!offer.sent_at) return 'draft';
+  if (!offer.sent_at && !offer.declined_at) return 'draft';
+  // Whoever said no may think again, but not after the last day.
   if (offer.valid_until < today) return 'expired';
+  if (offer.declined_at) return 'declined';
   return offer.viewed_at ? 'viewed' : 'sent';
 }
 

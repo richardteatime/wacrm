@@ -31,8 +31,10 @@ describe('offerStatus', () => {
     expect(status({ ...expired, viewed_at: AT })).toBe('expired');
     // What is done is done.
     expect(status({ ...expired, signed_at: AT })).toBe('signed');
-    expect(status({ ...expired, declined_at: AT })).toBe('declined');
     expect(status({ ...expired, sent_at: null })).toBe('draft');
+    // Whoever said no may think again until then, and no later.
+    expect(status({ declined_at: AT })).toBe('declined');
+    expect(status({ ...expired, declined_at: AT })).toBe('expired');
   });
 
   it('is withdrawn whatever else has happened', () => {

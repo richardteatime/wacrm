@@ -71,6 +71,9 @@ import { pageAfterRangeError, pageAfterShrink } from '@/lib/contacts/page-bounds
 
 const PAGE_SIZE = 25;
 
+/** Why Postgres would not delete them: see `drop_unsigned_offers`. */
+const hasSignedOffer = ({ code }: { code: string }) => code === '23514';
+
 interface ContactWithTags extends Contact {
   tags?: Tag[];
 }
@@ -328,7 +331,9 @@ function ContactsPageInner() {
       .eq('id', deleteTarget.id);
 
     if (error) {
-      toast.error(t('toastFailedDelete'));
+      toast.error(
+        t(hasSignedOffer(error) ? 'toastSignedOffer' : 'toastFailedDelete')
+      );
     } else {
       toast.success(t('toastDeleted'));
       fetchContacts();
@@ -372,7 +377,13 @@ function ContactsPageInner() {
     const { error } = await supabase.from('contacts').delete().in('id', ids);
 
     if (error) {
-      toast.error(t('toastBulkFailedDelete'));
+      toast.error(
+        t(
+          hasSignedOffer(error)
+            ? 'toastBulkSignedOffer'
+            : 'toastBulkFailedDelete'
+        )
+      );
     } else {
       toast.success(t('toastBulkDeleted', { count: ids.length }));
       setSelected(new Set());

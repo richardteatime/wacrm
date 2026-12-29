@@ -61,7 +61,9 @@ export function ClientCalls({
                 <Mark call={call} isNext={call.number === next?.number} />
                 <span className="min-w-0 flex-1">
                   <span className="block">{call.title}</span>
-                  {(call.status !== 'open' || !isOver(client.status)) && (
+                  {(call.status !== 'open' ||
+                    call.starts_at !== null ||
+                    !isOver(client.status)) && (
                     <When call={call} today={account.today} />
                   )}
                 </span>

@@ -20,6 +20,7 @@ export function notificationHref(
   if (notification.type === 'daily_limit_reached') {
     return '/settings?tab=sending';
   }
+  if (notification.type === 'ai_stopped') return '/agents';
   if (notification.client_id) return `/clients/${notification.client_id}`;
   if (notification.type.startsWith('offer_') && notification.contact_id) {
     return `/contacts/${encodeURIComponent(notification.contact_id)}?tab=offers`;
@@ -56,6 +57,12 @@ export function notificationText(
   }
   if (notification.type === 'lead_needs_human') {
     return { title: t('leadNeedsHumanTitle'), body: notification.body };
+  }
+  if (notification.type === 'lead_wrote_again') {
+    return { title: t('leadWroteAgainTitle'), body: notification.body };
+  }
+  if (notification.type === 'ai_stopped') {
+    return { title: t('aiStoppedTitle'), body: t('aiStoppedBody') };
   }
   if (notification.type === 'opted_out_wrote_again') {
     return { title: t('wroteAgainTitle'), body: notification.body };

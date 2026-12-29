@@ -171,6 +171,17 @@ it('sends, withdraws or changes an offer, as asked', async () => {
   const change = { price_cents: 1, installments: 1, valid_until: '2099-01-02' };
   expect((await send(offer.PATCH, change, { id })).status).toBe(200);
   expect(db.tables.offers[0]).toMatchObject({ price_cents: 1, sent_at: null });
+  // Without a contract too, it has to say who sells.
+  expect(await send(offer.PATCH, { action: 'sent' }, { id })).toMatchObject({
+    status: 400,
+    body: { code: 'contractIncomplete' },
+  });
+  db.rawInsert('sales_settings', {
+    ...SETTINGS,
+    account_id: 'acc',
+    contract: null,
+    clauses: null,
+  });
   await send(offer.PATCH, { action: 'sent' }, { id });
   expect(db.tables.offers[0].sent_at).toEqual(expect.any(String));
   expect(await send(offer.DELETE, undefined, { id })).toMatchObject({

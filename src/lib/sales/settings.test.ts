@@ -33,7 +33,11 @@ describe('readSalesSettings', () => {
       contract: SETTINGS.contract,
       clauses: SETTINGS.clauses,
     });
-    expect(settings.seller).toMatchObject({ name: 'Seller Ltd', court: '' });
+    expect(settings.seller).toMatchObject({
+      name: 'Seller Ltd',
+      court: '',
+      privacy_url: '',
+    });
     expect(settings.seller).not.toHaveProperty('iban');
   });
 
@@ -53,6 +57,8 @@ describe('readSalesSettings', () => {
     // Left empty, which is not the same as none.
     ['withdrawalDays', { withdrawal_days: null }],
     ['paymentLink', { payment_url: 'pay.test' }],
+    // Whoever signs clicks on it.
+    ['privacyLink', { seller: { privacy_url: 'javascript:alert(1)' } }],
     ['unknownField', { contract: 'Between {{seler}} and {{buyer_name}}' }],
     ['contractTooLong', { contract: 'x'.repeat(MAX_CONTRACT_LENGTH + 1) }],
   ])('says that it is about the %s', (key, over) => {

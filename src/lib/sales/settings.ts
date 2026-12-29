@@ -74,9 +74,12 @@ export function readSalesSettings(body: unknown): SalesSettings {
   const [unknown] = unknownFields(contract);
   if (unknown) throw new InputError('unknownField', { field: unknown });
   return {
-    seller: Object.fromEntries(
-      SELLER_FIELDS.map((field) => [field, readText(seller[field], 300)])
-    ),
+    seller: {
+      ...Object.fromEntries(
+        SELLER_FIELDS.map((field) => [field, readText(seller[field], 300)])
+      ),
+      privacy_url: readLink(seller.privacy_url, 'privacyLink') ?? '',
+    },
     vat_rate: Math.round(vat * 100) / 100,
     offer_days: readInteger(fields.offer_days, {
       min: 1,

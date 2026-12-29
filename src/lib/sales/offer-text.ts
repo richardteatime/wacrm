@@ -82,6 +82,7 @@ function offerAlone(hasSheet: boolean): string {
     '{{package_name}}',
     ...(hasSheet ? ['{{package_sheet}}'] : []),
     t('price', { price: '{{price}}', terms: '{{payment_terms}}' }),
+    t('soldBy', { name: '{{seller_name}}', number: '{{seller_tax_id}}' }),
     t('accepted', { name: '{{buyer_name}}', date: '{{signature_date}}' }),
   ].join('\n');
 }

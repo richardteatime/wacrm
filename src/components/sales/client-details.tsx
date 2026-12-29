@@ -15,7 +15,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useCan } from '@/hooks/use-can';
-import { CLIENT_STATUSES } from '@/lib/sales/clients';
+import { CLIENT_STATUSES, isOver } from '@/lib/sales/clients';
 import type { ClientCard } from './client-view';
 import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
@@ -33,6 +33,10 @@ export function ClientDetails({
   const hasLaunch = client.package.calls.some(
     ({ anchor }) => anchor === 'launch'
   );
+  // Whoever has withdrawn from the contract does not become active again.
+  const statuses = client.offer.cancelled_at
+    ? CLIENT_STATUSES.filter(isOver)
+    : CLIENT_STATUSES;
   return (
     <Card>
       <CardHeader>
@@ -50,7 +54,7 @@ export function ClientDetails({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {CLIENT_STATUSES.map((status) => (
+                {statuses.map((status) => (
                   <SelectItem key={status} value={status}>
                     {t(`statuses.${status}`)}
                   </SelectItem>

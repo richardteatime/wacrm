@@ -25,7 +25,9 @@ export type PushKind =
   | 'lead_received'
   | 'lead_qualified'
   | 'lead_needs_human'
+  | 'lead_wrote_again'
   | 'opted_out_wrote_again'
+  | 'ai_stopped'
   | 'daily_limit_reached'
   | 'appointment_booked'
   | 'appointment_cancelled'
@@ -64,6 +66,18 @@ const KIND_COPY: Record<PushKind, { titleKey: string; bodyKey: string; url: stri
     bodyKey: 'leadNeedsHumanBody',
     url: '/notifications',
     tag: 'wacrm-lead-needs-human',
+  },
+  lead_wrote_again: {
+    titleKey: 'leadWroteAgainTitle',
+    bodyKey: 'leadWroteAgainBody',
+    url: '/notifications',
+    tag: 'wacrm-lead-wrote-again',
+  },
+  ai_stopped: {
+    titleKey: 'aiStoppedTitle',
+    bodyKey: 'aiStoppedBody',
+    url: '/notifications',
+    tag: 'wacrm-ai-stopped',
   },
   opted_out_wrote_again: {
     titleKey: 'wroteAgainTitle',

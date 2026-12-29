@@ -39,6 +39,7 @@ describe('offerContract', () => {
     expect(text).toMatch(/^# .*2026-007/);
     expect(text).toContain('€3,000 + VAT 22%');
     expect(text).toContain('{{buyer_name}}');
+    expect(text).toContain('Sold by Seller Ltd, tax number IT1.');
     const bare = aPackage({ includes: [], excludes: '' });
     const short = offerContract(anOffer({ package: bare }), none, TODAY);
     expect(short).not.toContain('package_sheet');

@@ -25,11 +25,19 @@ import { POST } from './route';
 let db: FakeLeadDb;
 const offer = () => db.tables.offers[0];
 
-async function post(body: unknown, token = 'the-link') {
+async function post(
+  body: unknown,
+  token = 'the-link',
+  type = 'application/json'
+) {
   const response = await POST(
     new Request('http://localhost', {
       method: 'POST',
-      headers: { 'x-forwarded-for': '10.0.0.1', 'user-agent': 'A phone' },
+      headers: {
+        'content-type': type,
+        'x-forwarded-for': '10.0.0.1',
+        'user-agent': 'A phone',
+      },
       body: JSON.stringify(body),
     }),
     { params: Promise.resolve({ token }) }
@@ -115,6 +123,14 @@ describe('POST /api/offer/:token', () => {
       user_agent: 'A phone',
     });
     expect(h.after).toHaveBeenCalledTimes(1);
+  });
+
+  it('listens to nothing another site can make their browser send', async () => {
+    for (const type of ['text/plain', 'text/plain; x=application/json']) {
+      const reply = await post({ action: 'decline' }, 'the-link', type);
+      expect(reply.status).toBe(409);
+    }
+    expect(offer().declined_at).toBeNull();
   });
 
   it('takes a no', async () => {

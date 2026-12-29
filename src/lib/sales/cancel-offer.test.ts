@@ -15,7 +15,8 @@ vi.mock('@/lib/push/send', () => ({ sendPushToUsers: vi.fn() }));
 import { cancelOffer } from './cancel-offer';
 import { findOffer } from './offer-page';
 import type { Offer } from './offers';
-import { anOffer, CLIENT, CONTACT, SETTINGS } from './testing/samples';
+import { aClient, anOffer, CLIENT, CONTACT, SETTINGS } from './testing/samples';
+import { CLIENT_TAG } from './write-offers';
 
 const NOW = '2026-12-29T23:30:00.000Z';
 const STATEMENT =
@@ -127,6 +128,27 @@ describe('withdrawing from the contract', () => {
     expect(h.engineSendText).not.toHaveBeenCalled();
   });
 
+  it('is still theirs after we have taken the offer back', async () => {
+    change({ withdrawn_at: '2026-12-29T12:00:00.000Z' });
+    await cancel();
+    expect((await find()).view.status).toBe('cancelled');
+    expect(told()).toEqual(['offer_cancelled']);
+  });
+
+  it('takes the tag of the clients off, unless they are one with another offer', async () => {
+    const tag_id = '55555555-5555-4555-8555-555555555555';
+    db.rawInsert('tags', { id: tag_id, account_id: 'acc', name: CLIENT_TAG });
+    db.rawInsert('contact_tags', { contact_id: CONTACT, tag_id });
+    db.rawInsert('clients', { ...aClient({ status: 'cancelled' }) });
+    db.rawInsert('clients', { ...aClient({ id: 'another' }) });
+    await cancel();
+    expect(db.tables.contact_tags).toHaveLength(1);
+    change({ cancelled_at: null, cancellation: null });
+    db.tables.clients.pop();
+    await cancel();
+    expect(db.tables.contact_tags).toEqual([]);
+  });
+
   it('says that it is too late, and since when', async () => {
     vi.setSystemTime('2027-01-11T22:59:00.000Z');
     expect((await find()).view.withdrawal).not.toBeNull();
@@ -141,7 +163,6 @@ describe('withdrawing from the contract', () => {
 
   it.each([
     ['nothing signed', { signed_at: null, signature: null }],
-    ['an offer we took back', { withdrawn_at: NOW }],
     [
       'no right to it',
       { signature: { ...SIGNED.signature, withdraw_until: null } },

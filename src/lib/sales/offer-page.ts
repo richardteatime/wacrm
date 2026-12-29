@@ -1,10 +1,16 @@
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { retireLeadAgent } from '@/lib/ai/lead-agent/takeover';
 import { zonedDayKey } from '@/lib/ai/usage-days';
 import { getT } from '@/lib/i18n/translate';
 import { alertAboutContact } from '@/lib/notifications/contact-alert';
 import { usableTimeZone } from '@/lib/whatsapp/sending-rules';
-import { fillContract, usesField, withBlanks } from './contract';
+import {
+  fillContract,
+  missingFields,
+  usesField,
+  withBlanks,
+} from './contract';
 import { longDay, longMoment, type Day } from './days';
 import { InputError } from './input';
 import { offerContract } from './offer-text';
@@ -20,6 +26,7 @@ import {
   type OfferStatus,
   type Signature,
 } from './offers';
+import type { PackageContent } from './packages';
 import { loadSalesSettings, type Seller } from './settings';
 import { lastWithdrawalDay, withdrawalStatement } from './withdrawal';
 
@@ -106,7 +113,6 @@ export async function findOffer(
   const { signature, cancelled_at, cancellation } = offer;
   const { name, tax_id, email, privacy_url } = settings.seller;
   const status = offerStatus(offer, today, client !== null);
-  const isInForce = status === 'signed' || status === 'paid';
   const signedOn = signature && zonedDayKey(offer.signed_at!, timeZone);
 
   return {
@@ -121,7 +127,7 @@ export async function findOffer(
       date,
       today,
       valid_until: offer.valid_until,
-      package: offer.package,
+      package: forTheClient(offer.package),
       price_cents,
       vat_rate,
       currency,
@@ -141,6 +147,7 @@ export async function findOffer(
           currency,
           installments,
           settings.withdrawal_days,
+          offer.message,
         ])
       ),
       withdrawal_days: settings.withdrawal_days,
@@ -151,8 +158,9 @@ export async function findOffer(
         hash: signature.hash,
         payment_url: offer.payment_url,
       },
+      // Their right does not go away because we have taken the offer back.
       withdrawal:
-        isInForce &&
+        !cancelled_at &&
         signature?.withdraw_until &&
         signature.withdraw_until >= today
           ? {
@@ -167,6 +175,12 @@ export async function findOffer(
       },
     },
   };
+}
+
+/** Which calls there are. What we prepare for each of them stays with us. */
+function forTheClient(sold: PackageContent): PackageContent {
+  const notes = { agenda: '', homework: '', bring: '' };
+  return { ...sold, calls: sold.calls.map((call) => ({ ...call, ...notes })) };
 }
 
 /** One row, or a list of them: it depends on what PostgREST makes of it. */
@@ -190,7 +204,17 @@ export async function markViewed(
     .is('signed_at', null)
     .select('id');
   if (error) throw error;
-  if (data.length > 0) await tellTeam(db, found, 'offer_viewed');
+  if (data.length === 0) return;
+  await leaveToPeople(db, offer);
+  await tellTeam(db, found, 'offer_viewed');
+}
+
+/** A draft whose link has got to them is an offer like any other. */
+async function leaveToPeople(db: SupabaseClient, offer: Offer): Promise<void> {
+  const { account_id: accountId, contact_id: contactId, sent_at } = offer;
+  if (!sent_at && contactId) {
+    await retireLeadAgent(db, { accountId, contactId });
+  }
 }
 
 export async function declineOffer(
@@ -233,8 +257,15 @@ export async function signOffer(
 ): Promise<void> {
   const { offer, view, timeZone } = found;
   if (offer.signed_at) throw new InputError('alreadySigned', undefined, 409);
+  const isLateDraft = view.status === 'draft' && offer.valid_until < view.today;
+  if (view.status === 'expired' || isLateDraft) {
+    throw new InputError('offerOver', { day: longDay(offer.valid_until) }, 409);
+  }
   if (!canBeSigned(view.status, false)) {
     throw new InputError('offerClosed', undefined, 409);
+  }
+  if (missingFields(view.contract).length > 0) {
+    throw new InputError('offerIncomplete', undefined, 409);
   }
   if (request.digest !== view.digest) {
     throw new InputError('offerChanged', undefined, 409);
@@ -299,7 +330,44 @@ export async function signOffer(
     .select('id');
   if (error) throw error;
   if (data.length === 0) throw new InputError('offerChanged', undefined, 409);
+  await leaveToPeople(db, offer);
+  await takeBackOthers(db, offer, at);
   await tellTeam(db, found, 'offer_signed');
+}
+
+/**
+ * They have chosen: of the other offers they were sent, none can be signed
+ * any more. One they have paid stays. Best effort, the signature is there.
+ */
+async function takeBackOthers(
+  db: SupabaseClient,
+  { id, account_id, contact_id }: Offer,
+  at: string
+): Promise<void> {
+  if (!contact_id) return;
+  const { data, error } = await db
+    .from('offers')
+    .select('id, clients(id)')
+    .eq('account_id', account_id)
+    .eq('contact_id', contact_id)
+    .neq('id', id)
+    .is('signed_at', null)
+    .is('withdrawn_at', null)
+    .not('sent_at', 'is', null);
+  const others = (data ?? [])
+    .filter(({ clients }) => onlyOne(clients) === null)
+    .map((other) => other.id);
+  if (others.length === 0 && !error) return;
+  const taken =
+    error ??
+    (
+      await db
+        .from('offers')
+        .update({ withdrawn_at: at, updated_at: at })
+        .in('id', others)
+        .is('signed_at', null)
+    ).error;
+  if (taken) console.error('[sales] other offers still open:', taken);
 }
 
 /** Only what the form asks for. */
@@ -319,6 +387,7 @@ export async function tellTeam(
   type: keyof typeof ALERT_TITLE
 ): Promise<void> {
   const { account_id: accountId, contact_id: contactId } = offer;
+  const isNameless = !contactId && !client;
   await alertAboutContact(db, {
     accountId,
     contactId,
@@ -326,6 +395,8 @@ export async function tellTeam(
     ...(!contactId && client && { client }),
     type,
     title: ALERT_TITLE[type],
-    detail: offer.package.name,
+    detail: [isNameless && offer.buyer.name, offer.package.name]
+      .filter(Boolean)
+      .join(' · '),
   });
 }

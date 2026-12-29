@@ -14,7 +14,7 @@ import {
   type SignatureRequest,
 } from './offer-page';
 import type { Offer } from './offers';
-import { anOffer, CONTACT, SETTINGS } from './testing/samples';
+import { anOffer, aPackage, CONTACT, SETTINGS } from './testing/samples';
 
 const NOW = new Date('2026-12-29T23:30:00.000Z');
 const BUYER = {
@@ -106,6 +106,15 @@ describe('findOffer', () => {
     });
   });
 
+  it('keeps to ourselves what we prepare for the calls', async () => {
+    const [call] = aPackage().calls;
+    const notes = { agenda: 'Sell them', homework: 'Ask', bring: 'Cards' };
+    change({ package: aPackage({ calls: [{ ...call, ...notes }] }) });
+    const { view, offer: kept } = await find();
+    expect(view.package.calls).toEqual([call]);
+    expect(kept.package.calls[0]).toMatchObject(notes);
+  });
+
   it('is paid once there is a client', async () => {
     for (const clients of [[{ id: 'c' }], { id: 'c' }]) {
       Object.assign(offer(), { clients });
@@ -128,10 +137,15 @@ describe('opening it', () => {
     expect(sendPushToUsers).toHaveBeenCalledTimes(1);
   });
 
-  it('means that somebody has sent it', async () => {
-    change({ sent_at: null });
+  it('means that somebody has sent it, and the agent leaves the chat', async () => {
+    db.rawInsert('conversations', { account_id: 'acc', contact_id: CONTACT });
+    await markViewed(client(), await find());
+    const [chat] = db.tables.conversations;
+    expect(chat).not.toHaveProperty('ai_autoreply_disabled');
+    change({ sent_at: null, viewed_at: null });
     await markViewed(client(), await find());
     expect(offer().sent_at).toBe(offer().viewed_at);
+    expect(chat.ai_autoreply_disabled).toBe(true);
   });
 
   it('is no news once it is withdrawn', async () => {
@@ -191,6 +205,36 @@ describe('signing it', () => {
     expect((await find()).view.withdrawal).toEqual(withdrawal);
   });
 
+  it('leaves them the two weeks, even if we take the offer back', async () => {
+    await sign();
+    change({ withdrawn_at: '2026-12-30T09:00:00.000Z' });
+    expect((await find()).view).toMatchObject({
+      status: 'withdrawn',
+      withdrawal: { until: '2027-01-13' },
+    });
+  });
+
+  it('closes the other offers they have been sent', async () => {
+    const sent = '2026-12-27T09:00:00.000Z';
+    const other = (id: string, over: object) =>
+      db.rawInsert('offers', {
+        ...anOffer({ id, token: id, sent_at: sent }),
+        clients: [],
+        ...over,
+      });
+    other('sent', {});
+    other('declined', { declined_at: sent });
+    other('draft', { sent_at: null });
+    other('signed', { signed_at: sent });
+    other('paid', { clients: [{ id: 'c' }] });
+    other('of-another', { contact_id: 'another' });
+    await sign();
+    const closed = db.tables.offers
+      .filter(({ withdrawn_at }) => withdrawn_at)
+      .map(({ id }) => id);
+    expect(closed).toEqual(['sent', 'declined']);
+  });
+
   it('is for good where nobody may withdraw', async () => {
     db.tables.sales_settings[0].withdrawal_days = 0;
     await sign();
@@ -232,7 +276,11 @@ describe('signing it', () => {
     await expect(sign({ digest })).rejects.toEqual(refused('offerChanged'));
     const before = (await find()).view.digest;
     db.tables.sales_settings[0].withdrawal_days = 30;
-    expect((await find()).view.digest).not.toBe(before);
+    const after = (await find()).view.digest;
+    expect(after).not.toBe(before);
+    // What we have promised next to it counts as well.
+    change({ message: 'With a free domain' });
+    expect((await find()).view.digest).not.toBe(after);
     // Changed in the very moment they sign.
     const found = await find();
     change({ updated_at: '2026-12-29T23:29:59.000Z' });
@@ -254,12 +302,37 @@ describe('signing it', () => {
     expect(offer().signed_at).toBeNull();
   });
 
-  it.each([
-    ['withdrawn', { withdrawn_at: '2026-12-29T09:00:00.000Z' }],
-    ['expired', { valid_until: '2026-12-29' }],
-  ])('is too late once it is %s', async (_name, over) => {
-    change(over);
+  it('is too late once it is withdrawn', async () => {
+    change({ withdrawn_at: '2026-12-29T09:00:00.000Z' });
     await expect(sign()).rejects.toEqual(refused('offerClosed'));
+  });
+
+  it.each([
+    ['sent', {}],
+    ['declined', { declined_at: '2026-12-28T12:00:00.000Z' }],
+    ['a draft', { sent_at: null }],
+  ])('is too late after the last day, once %s', async (_name, over) => {
+    change({ valid_until: '2026-12-29', ...over });
+    await expect(sign()).rejects.toMatchObject({
+      key: 'offerOver',
+      values: { day: 'December 29, 2026' },
+      status: 409,
+    });
+    // Whoever has paid may sign whenever they like.
+    Object.assign(offer(), { clients: [{ id: 'c' }] });
+    await sign();
+    expect(offer().signed_at).not.toBeNull();
+  });
+
+  it('waits until we have filled in our part of the contract', async () => {
+    const [settings] = db.tables.sales_settings;
+    settings.seller = { ...SETTINGS.seller, name: '' };
+    await expect(sign()).rejects.toEqual(refused('offerIncomplete'));
+    settings.contract = null;
+    await expect(sign()).rejects.toEqual(refused('offerIncomplete'));
+    settings.seller = SETTINGS.seller;
+    await sign();
+    expect(offer().signature?.contract).toContain('Seller Ltd, tax number IT1');
   });
 
   it('can follow a no, and a payment', async () => {
@@ -275,6 +348,16 @@ describe('signing it', () => {
     change({ buyer });
     await sign({ buyer: { ...BUYER, email: 'other@example.test' } });
     expect(offer().buyer.email).toBe('marta@example.test');
+  });
+});
+
+it('says who it was once they are no longer among the contacts', async () => {
+  change({ contact_id: null, buyer: { ...anOffer().buyer, name: 'Marta B.' } });
+  await sign();
+  expect(db.tables.notifications[0]).toMatchObject({
+    type: 'offer_signed',
+    contact_id: null,
+    body: 'Marta B. · Shop',
   });
 });
 

@@ -1,8 +1,10 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { removeNamedTags } from '@/lib/contacts/named-tag';
 import { loadSalesAccount } from './account';
 import { notFound, type Member } from './api';
 import {
   CLIENT_STATUSES,
+  isOver,
   type CallRecord,
   type CallStatus,
   type Client,
@@ -45,6 +47,20 @@ function readOneOf<T extends string>(value: unknown, known: readonly T[]): T {
   return found;
 }
 
+/** Whether they have withdrawn from the contract, and there is no way back. */
+async function hasWithdrawn(
+  { db }: Member,
+  { offer_id }: Client
+): Promise<boolean> {
+  const { data, error } = await db
+    .from('offers')
+    .select('cancelled_at')
+    .eq('id', offer_id)
+    .maybeSingle();
+  if (error) throw error;
+  return Boolean(data?.cancelled_at);
+}
+
 const pastDayOrNone = (value: unknown, today: Day) =>
   value === null ? null : readPastDay(value, today);
 
@@ -82,6 +98,9 @@ export async function updateClient(
   }
   if ('status' in fields) {
     changes.status = readOneOf(fields.status, CLIENT_STATUSES);
+    if (!isOver(changes.status) && (await hasWithdrawn(member, client))) {
+      throw new InputError('clientWithdrew', undefined, 409);
+    }
   }
   if ('notes' in fields) {
     changes.notes = readText(fields.notes, 5000) || null;
@@ -203,13 +222,19 @@ export async function undoClient(member: Member, id: string): Promise<void> {
     if (error) throw error;
   }
   const contactId = client.contact_id;
-  if (!contactId) return;
-  const { data: others, error } = await db
+  if (contactId) await dropClientTag(db, { accountId, contactId });
+}
+
+/** Unless they are still a client with another offer. */
+export async function dropClientTag(
+  db: SupabaseClient,
+  { accountId, contactId }: { accountId: string; contactId: string }
+): Promise<void> {
+  const { data, error } = await db
     .from('clients')
-    .select('id')
-    .eq('contact_id', contactId)
-    .limit(1);
+    .select('status')
+    .eq('contact_id', contactId);
   if (error) throw error;
-  if (others.length > 0) return;
+  if (data.some(({ status }) => !isOver(status))) return;
   await removeNamedTags(db, { accountId, contactId, names: [CLIENT_TAG] });
 }

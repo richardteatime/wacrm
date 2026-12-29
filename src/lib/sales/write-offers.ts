@@ -231,18 +231,29 @@ export async function markOfferSent(member: Member, id: string): Promise<void> {
   if (contactId) await retireLeadAgent(db, { accountId, contactId });
 }
 
-/** The link says that the offer is no longer there. */
-export async function withdrawOffer(member: Member, id: string): Promise<void> {
+/**
+ * The link says that the offer is no longer there. Of one they have signed,
+ * only whoever says so in `body`: on their screen it may still be open.
+ */
+export async function withdrawOffer(
+  member: Member,
+  id: string,
+  body: unknown
+): Promise<void> {
   const { offer, isPaid } = await loadOffer(member, id);
   if (isPaid) throw conflict('alreadyPaid');
   if (offer.cancelled_at) throw conflict('offerClosed');
   if (offer.withdrawn_at) return;
   const now = new Date().toISOString();
-  const { error } = await member.db
+  const taken = member.db
     .from('offers')
     .update({ withdrawn_at: now, updated_at: now })
     .eq('id', id);
+  const { data, error } = await (
+    asFields(body).signed === true ? taken : taken.is('signed_at', null)
+  ).select('id');
   if (error) throw error;
+  if (data.length === 0) throw conflict('alreadySigned');
 }
 
 /** Somebody has given them the receipt of their withdrawal. */
@@ -286,7 +297,7 @@ export async function payOffer(
     loadOffer(member, id),
     loadSalesAccount(db, accountId),
   ]);
-  if (offer.cancelled_at) throw conflict('offerClosed');
+  if (offer.cancelled_at || offer.withdrawn_at) throw conflict('offerClosed');
   const paidOn = readPastDay(asFields(body).paid_on ?? today, today);
   const payments = planPayments(
     offer.price_cents,
@@ -298,9 +309,11 @@ export async function payOffer(
     p_offer_id: id,
     p_started_on: paidOn,
     p_payments: payments,
+    p_updated_at: offer.updated_at,
   });
   if (error) throw error;
-  if (!clientId) throw notFound();
+  // The instalments are those of the offer as it was a moment ago.
+  if (!clientId) throw conflict('changedMeanwhile');
 
   const contactId = offer.contact_id;
   if (contactId) {

@@ -44,9 +44,19 @@ export function OfferStatusPanel({
     );
   }
 
+  /** As long as they may, whatever we have done with it in the meantime. */
+  const footer = withdrawal && (
+    <OfferWithdrawal
+      offer={offer}
+      withdrawal={withdrawal}
+      isPreview={isPreview}
+      post={post}
+      onDone={onDone}
+    />
+  );
   if (status === 'withdrawn') {
     return (
-      <Panel ref={ref} title={t('withdrawnTitle')}>
+      <Panel ref={ref} title={t('withdrawnTitle')} footer={footer}>
         <p>{signed ? t('withdrawnSigned') : t('withdrawnText')}</p>
         {signed && <PrintButton />}
       </Panel>
@@ -54,22 +64,7 @@ export function OfferStatusPanel({
   }
   if (signed) {
     return (
-      <Panel
-        ref={ref}
-        title={t('signedTitle')}
-        isGood
-        footer={
-          withdrawal && (
-            <OfferWithdrawal
-              offer={offer}
-              withdrawal={withdrawal}
-              isPreview={isPreview}
-              post={post}
-              onDone={onDone}
-            />
-          )
-        }
-      >
+      <Panel ref={ref} title={t('signedTitle')} isGood footer={footer}>
         <p>
           {t('signedText', { name: signed.name, day: longDay(signed.day) })}
         </p>

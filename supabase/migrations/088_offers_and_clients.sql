@@ -153,7 +153,9 @@ CREATE TRIGGER keep_signed_offer
   BEFORE UPDATE OR DELETE ON offers
   FOR EACH ROW EXECUTE FUNCTION public.keep_signed_offer();
 
--- Of a contact who is deleted, only what they signed is left.
+-- Of a contact who is deleted, only what they signed is left: on the page of
+-- the client. So whoever has signed is there to stay until they have paid, or
+-- until the offer is taken back.
 CREATE OR REPLACE FUNCTION public.drop_unsigned_offers()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -161,6 +163,15 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
+  IF EXISTS (
+    SELECT 1 FROM offers o
+    WHERE o.contact_id = OLD.id AND o.signed_at IS NOT NULL AND o.withdrawn_at IS NULL
+      -- Whoever withdrew from the contract is owed a receipt.
+      AND (o.cancelled_at IS NULL OR o.receipt_sent_at IS NULL)
+      AND NOT EXISTS (SELECT 1 FROM clients c WHERE c.offer_id = o.id)
+  ) AND EXISTS (SELECT 1 FROM accounts WHERE id = OLD.account_id) THEN
+    RAISE EXCEPTION 'contact % has signed an offer', OLD.id USING ERRCODE = 'check_violation';
+  END IF;
   DELETE FROM offers o
   WHERE o.contact_id = OLD.id AND o.signed_at IS NULL
     AND NOT EXISTS (SELECT 1 FROM clients c WHERE c.offer_id = o.id);
@@ -248,7 +259,8 @@ CREATE TABLE IF NOT EXISTS client_calls (
   CONSTRAINT client_calls_closed_check CHECK ((status = 'open') = (closed_on IS NULL))
 );
 
--- Whoever withdraws from the contract has nothing more to receive or to pay.
+-- Whoever withdraws from the contract has nothing more to receive or to pay,
+-- and is not a deal we have won.
 CREATE OR REPLACE FUNCTION public.stop_cancelled_client()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -257,6 +269,8 @@ AS $$
 BEGIN
   UPDATE clients SET status = 'cancelled', updated_at = now()
   WHERE offer_id = NEW.id AND status <> 'refunded';
+  UPDATE deals SET status = 'lost'
+  WHERE id = (SELECT deal_id FROM clients WHERE offer_id = NEW.id);
   RETURN NULL;
 END;
 $$;
@@ -281,7 +295,8 @@ BEGIN
   IF EXISTS (
     SELECT 1 FROM offers
     WHERE contact_id = NEW.contact_id AND sent_at IS NOT NULL AND withdrawn_at IS NULL
-  ) OR EXISTS (SELECT 1 FROM clients WHERE contact_id = NEW.contact_id) THEN
+  ) OR EXISTS (SELECT 1 FROM clients WHERE contact_id = NEW.contact_id)
+    OR EXISTS (SELECT 1 FROM deals WHERE contact_id = NEW.contact_id AND status = 'won') THEN
     NEW.ai_autoreply_disabled := true;
   END IF;
   RETURN NEW;
@@ -296,15 +311,40 @@ CREATE TRIGGER keep_agent_from_sold_contact
   BEFORE INSERT ON conversations
   FOR EACH ROW EXECUTE FUNCTION public.keep_agent_from_sold_contact();
 
+-- The same for whoever is marked as won by hand, without an offer.
+CREATE OR REPLACE FUNCTION public.retire_agent_from_won_deal()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  UPDATE conversations SET ai_autoreply_disabled = true
+  WHERE contact_id = NEW.contact_id AND account_id = NEW.account_id;
+  RETURN NULL;
+END;
+$$;
+
+ALTER FUNCTION public.retire_agent_from_won_deal() OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.retire_agent_from_won_deal() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS retire_agent_from_won_deal ON deals;
+CREATE TRIGGER retire_agent_from_won_deal
+  AFTER UPDATE OF status ON deals
+  FOR EACH ROW WHEN (NEW.status = 'won' AND OLD.status IS DISTINCT FROM 'won')
+  EXECUTE FUNCTION public.retire_agent_from_won_deal();
+
 -- The client of a paid offer, with the instalments to come and the deal that
 -- is won with it. Again on the same offer, it returns the client there
--- already is. NULL when the offer does not belong to the account.
+-- already is. NULL when the offer does not belong to the account, is no longer
+-- there, or has changed since `p_updated_at`.
 CREATE OR REPLACE FUNCTION public.start_client(
   p_account_id uuid,
   p_offer_id   uuid,
   p_started_on date,
   -- [{ number, amount_cents, due_on, paid_on }]
-  p_payments   jsonb
+  p_payments   jsonb,
+  p_updated_at timestamptz
 )
 RETURNS uuid
 LANGUAGE plpgsql
@@ -318,7 +358,8 @@ DECLARE
   v_name   text;
 BEGIN
   SELECT * INTO v_offer FROM offers
-  WHERE id = p_offer_id AND account_id = p_account_id AND cancelled_at IS NULL
+  WHERE id = p_offer_id AND account_id = p_account_id AND updated_at = p_updated_at
+    AND cancelled_at IS NULL AND withdrawn_at IS NULL
   FOR UPDATE;
   IF NOT FOUND THEN
     RETURN NULL;
@@ -374,9 +415,9 @@ BEGIN
 END;
 $$;
 
-ALTER FUNCTION public.start_client(uuid, uuid, date, jsonb) OWNER TO postgres;
-REVOKE ALL ON FUNCTION public.start_client(uuid, uuid, date, jsonb) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.start_client(uuid, uuid, date, jsonb) TO service_role;
+ALTER FUNCTION public.start_client(uuid, uuid, date, jsonb, timestamptz) OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.start_client(uuid, uuid, date, jsonb, timestamptz) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.start_client(uuid, uuid, date, jsonb, timestamptz) TO service_role;
 
 -- ------------------------------------------------------------
 -- Who reads what
@@ -411,7 +452,7 @@ ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_type_check;
 ALTER TABLE notifications
   ADD CONSTRAINT notifications_type_check
   CHECK (type IN ('conversation_assigned', 'lead_received', 'lead_qualified', 'lead_needs_human',
-                  'opted_out_wrote_again', 'daily_limit_reached',
+                  'lead_wrote_again', 'opted_out_wrote_again', 'ai_stopped', 'daily_limit_reached',
                   'appointment_booked', 'appointment_cancelled',
                   'offer_viewed', 'offer_signed', 'offer_declined', 'offer_cancelled',
                   'delivery_due', 'delivery_late', 'payment_late'));

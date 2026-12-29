@@ -7,7 +7,14 @@ vi.mock('@/lib/automations/engine', () => ({
 }));
 
 import type { Client } from './clients';
-import { aClient, CLIENT, CONTACT, NOBODY, TODAY } from './testing/samples';
+import {
+  aClient,
+  anOffer,
+  CLIENT,
+  CONTACT,
+  NOBODY,
+  TODAY,
+} from './testing/samples';
 import {
   undoClient,
   updateCall,
@@ -82,6 +89,19 @@ describe('updateClient', () => {
   ])('is refused with %s', async (key, body) => {
     await expect(update(body)).rejects.toEqual(refused(key));
     expect(client()).toMatchObject(aClient());
+  });
+
+  it('does not start again with whoever has withdrawn', async () => {
+    const cancelled_at = `${TODAY}T10:00:00.000Z`;
+    db.rawInsert('offers', { ...anOffer({ cancelled_at }) });
+    client().status = 'cancelled';
+    for (const status of ['active', 'paused']) {
+      await expect(update({ status })).rejects.toEqual(
+        refused('clientWithdrew')
+      );
+    }
+    await update({ status: 'refunded' });
+    expect(client().status).toBe('refunded');
   });
 
   it('sees only the clients of the account', async () => {

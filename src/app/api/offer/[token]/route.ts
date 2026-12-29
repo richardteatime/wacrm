@@ -38,7 +38,10 @@ export async function POST(request: Request, { params }: Params) {
     const found = await findOffer(db, token);
     if (!found) throw notFound();
 
-    const body = asFields(await readBody(request));
+    // Another site can make their browser send anything but JSON.
+    const type = request.headers.get('content-type') ?? '';
+    const isJson = type.startsWith('application/json');
+    const body = asFields(isJson ? await readBody(request) : null);
     const userAgent = request.headers.get('user-agent')?.slice(0, 300) ?? '';
     if (await isMemberOf(found.offer.account_id)) {
       // One of us having a look: not the client opening it, let alone more.
