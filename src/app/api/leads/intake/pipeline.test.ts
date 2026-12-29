@@ -136,8 +136,8 @@ describe('POST /api/leads/intake — pipeline configuration fails closed', () =>
   });
 
   it.each<[string, (db: FakeLeadDb) => void]>([
-    ['the stage is not in the pipeline', (db) => {
-      db.tables.pipeline_stages[0].pipeline_id = '9f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a';
+    ['the pipeline has no stages', (db) => {
+      db.tables.pipeline_stages.length = 0;
     }],
     ['the pipeline belongs to another account', (db) => {
       db.tables.pipelines[0].account_id = OTHER_ACCOUNT_ID;
@@ -191,6 +191,22 @@ describe('POST /api/leads/intake — automatic pipeline deal', () => {
       currency: 'EUR',
       status: 'open',
     });
+  });
+
+  it('uses the first stage left once somebody has deleted the configured one', async () => {
+    h.db.tables.pipeline_stages.splice(0, 1, {
+      id: '4d5e6f7a-8b9c-4d0e-8f2a-3b4c5d6e7f80',
+      pipeline_id: PIPELINE_ID,
+      name: 'Contattato',
+      position: 1,
+    });
+    h.db.tables.pipeline_stages.reverse();
+
+    expect((await post(lead)).status).toBe(201);
+
+    expect(h.db.tables.deals).toEqual([
+      expect.objectContaining({ stage_id: '4d5e6f7a-8b9c-4d0e-8f2a-3b4c5d6e7f80' }),
+    ]);
   });
 
   it('titles a nameless lead with its phone number', async () => {

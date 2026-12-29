@@ -8,7 +8,7 @@ import { addContactTagIfAbsent, removeContactTag } from '@/lib/contacts/tag-writ
 import { notifyLeadReceived } from '@/lib/notifications/lead-received';
 
 import type { NormalizedLead } from './intake';
-import { assertLeadPipeline, ensureLeadDeal, type LeadPipelineConfig } from './pipeline';
+import { ensureLeadDeal, findLeadStage, type LeadPipelineConfig } from './pipeline';
 import { UNROUTED_SEGMENT, routeLead } from './routing';
 
 const INTAKE_SELECT = 'id, contact_id, segment, tags, name, phone, answers';
@@ -272,7 +272,7 @@ export async function ingestLead(
   const existing = await findIntake(db, accountId, lead.externalId);
   if (existing) return toResult(db, accountId, existing, true, pipeline);
 
-  if (pipeline) await assertLeadPipeline(db, accountId, pipeline);
+  if (pipeline) await findLeadStage(db, accountId, pipeline);
 
   const route = routeLead(lead.attribution.form_id, lead.answers);
 

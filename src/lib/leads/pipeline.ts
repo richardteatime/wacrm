@@ -38,15 +38,17 @@ export function readLeadPipelineConfig(
 }
 
 /**
- * Throws unless the configured stage belongs to the configured pipeline
- * in `accountId`. Run before any intake write so a misconfigured
- * pipeline records nothing; the 068 trigger enforces the same rule.
+ * The stage new leads go to: the configured one or, once somebody has
+ * deleted that column, the first one left. Throws unless the configured
+ * pipeline is in `accountId` and has a stage. Run before any intake write
+ * so a misconfigured pipeline records nothing; the 068 trigger enforces
+ * the same rule.
  */
-export async function assertLeadPipeline(
+export async function findLeadStage(
   db: SupabaseClient,
   accountId: string,
   pipeline: LeadPipelineConfig
-): Promise<void> {
+): Promise<string> {
   const { data: pl, error: plError } = await db
     .from('pipelines')
     .select('id')
@@ -54,14 +56,16 @@ export async function assertLeadPipeline(
     .eq('account_id', accountId)
     .maybeSingle();
   if (plError) throw new Error(`lead pipeline lookup failed: ${plError.message}`);
-  const { data: stage, error: stageError } = await db
+  const { data: stages, error: stagesError } = await db
     .from('pipeline_stages')
     .select('id')
-    .eq('id', pipeline.stageId)
     .eq('pipeline_id', pipeline.pipelineId)
-    .maybeSingle();
-  if (stageError) throw new Error(`lead pipeline stage lookup failed: ${stageError.message}`);
-  if (!pl || !stage) throw new Error('lead pipeline stage is not in the intake account');
+    .order('position');
+  if (stagesError) throw new Error(`lead pipeline stage lookup failed: ${stagesError.message}`);
+  const ids = ((stages as { id: string }[] | null) ?? []).map((stage) => stage.id);
+  const stageId = ids.includes(pipeline.stageId) ? pipeline.stageId : ids[0];
+  if (!pl || !stageId) throw new Error('lead pipeline is not in the intake account');
+  return stageId;
 }
 
 const MAX_DEAL_VALUE = 9_999_999_999.99; // NUMERIC(12,2)
@@ -129,13 +133,14 @@ export async function ensureLeadDeal(
   if (existing) return existing;
 
   const auditUserId = await resolveAuditUserId(db, accountId);
+  const stageId = await findLeadStage(db, accountId, pipeline);
   const { data, error } = await db
     .from('deals')
     .insert({
       account_id: accountId,
       user_id: auditUserId,
       pipeline_id: pipeline.pipelineId,
-      stage_id: pipeline.stageId,
+      stage_id: stageId,
       contact_id: intake.contact_id,
       lead_intake_id: intake.id,
       title: leadDealTitle(intake),
