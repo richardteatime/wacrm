@@ -30,11 +30,21 @@ const SCALE_ANSWER_RULE: AnswerRule = {
   segment: 'scale',
 };
 
+/** The question the live form asks instead, and the two answers of who already sells online. */
+const LIVE_FORM_STORE_RULE: AnswerRule = {
+  field: 'qual_e_la_tua_situazione_attuale_nel_mondo_ecommerce',
+  equals: [
+    'ho_gia_uno_store_ma_non_ottengo_i_risultati_desiderati',
+    'ho_uno_store_attivo_e_voglio_migliorarlo',
+  ],
+  segment: 'scale',
+};
+
 export const LEAD_FORM_ROUTES: Readonly<Record<string, FormRoute>> = {
   '1215680477458510': {
     formKey: 'vendiora-v1',
     defaultSegment: 'ecommerce',
-    answerRules: [SCALE_ANSWER_RULE],
+    answerRules: [LIVE_FORM_STORE_RULE, SCALE_ANSWER_RULE],
   },
   'synthetic-form-ecommerce': { formKey: 'ecommerce-a', defaultSegment: 'ecommerce' },
   'synthetic-form-scale': {

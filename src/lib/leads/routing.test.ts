@@ -25,6 +25,16 @@ describe('routeLead — real VendiOra form', () => {
     );
   });
 
+  it.each([
+    ['ho_già_uno_store_ma_non_ottengo_i_risultati_desiderati.', 'scale'],
+    ['ho_uno_store_attivo_e_voglio_migliorarlo.', 'scale'],
+    ['voglio_partire_da_zero.', 'ecommerce'],
+    ['ho_seguito_corsi_o_percorsi_senza_ottenere_risultati.', 'ecommerce'],
+  ])('reads the answer the live form sends: %s', (answer, segment) => {
+    const answers = { qual_e_la_tua_situazione_attuale_nel_mondo_ecommerce: answer };
+    expect(routeLead(REAL_FORM, answers).segment).toBe(segment);
+  });
+
   it('keeps another starting point on ecommerce', () => {
     expect(routeLead(REAL_FORM, { punto_di_partenza: 'da_zero' }).segment).toBe('ecommerce');
   });
