@@ -39,11 +39,13 @@ export function transcriptionService(
  */
 export const HANDOFF_SENTINEL = '[[HANDOFF]]'
 
-/** Cap on generated reply length — keeps WhatsApp replies short and
- *  bounds token spend on the caller's own key. */
-export const MAX_OUTPUT_TOKENS = 1024
+/** Cap on a generated reply — bounds token spend on the caller's own key.
+ *  Most of it is room to think, which counts too on models that do. */
+export const MAX_OUTPUT_TOKENS = 4096
 
-const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
+/** Models that think take their time. Two calls in a row, as a turn of the
+ *  lead agent may need, still fit in the three minutes its job is held. */
+const DEFAULT_REQUEST_TIMEOUT_MS = 75_000
 const DEFAULT_CONTEXT_MESSAGE_LIMIT = 20
 
 /** Per-call provider timeout. Override with `AI_REQUEST_TIMEOUT_MS`. */

@@ -1,6 +1,8 @@
 import { AiError, type ProviderResult } from '../types'
 import { MAX_OUTPUT_TOKENS } from '../defaults'
 import {
+  incompleteResponse,
+  isCutShort,
   mergeConsecutive,
   normalizeUsage,
   providerHttpError,
@@ -14,7 +16,7 @@ const t = getT('LibErrors')
 const OPENAI_URL = 'https://api.openai.com/v1/chat/completions'
 
 interface OpenAiResponse {
-  choices?: { message?: { content?: string } }[]
+  choices?: { message?: { content?: string }; finish_reason?: string }[]
   usage?: {
     prompt_tokens?: number
     completion_tokens?: number
@@ -63,7 +65,9 @@ export async function generateOpenAi(args: ProviderArgs): Promise<ProviderResult
   }
 
   const data = (await res.json().catch(() => null)) as OpenAiResponse | null
-  const text = data?.choices?.[0]?.message?.content
+  const choice = data?.choices?.[0]
+  if (isCutShort(choice?.finish_reason)) throw incompleteResponse('OpenAI')
+  const text = choice?.message?.content
   if (!text || typeof text !== 'string' || !text.trim()) {
     throw new AiError(t('ai.emptyResponse', { provider: 'OpenAI' }), {
       code: 'empty_response',

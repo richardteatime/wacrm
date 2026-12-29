@@ -1,6 +1,7 @@
 import { AiError, type ChatMessage, type ProviderResult } from '../types'
 import { MAX_OUTPUT_TOKENS } from '../defaults'
 import {
+  incompleteResponse,
   mergeConsecutive,
   normalizeUsage,
   providerHttpError,
@@ -73,18 +74,14 @@ export async function generateAnthropic(args: ProviderArgs): Promise<ProviderRes
   }
 
   const data = (await res.json().catch(() => null)) as AnthropicResponse | null
-  // The schema only holds for a reply that ended normally: a refusal, a cut
-  // at the token limit or a failed schema match all come back as a 200.
-  if (schema && data?.stop_reason !== 'end_turn') {
-    throw new AiError(t('ai.emptyResponse', { provider: 'Anthropic' }), {
-      code: 'incomplete_response',
-    })
-  }
-  const text = data?.content
-    ?.filter((b) => b.type === 'text' && typeof b.text === 'string')
+  // A refusal, a cut at the token limit or a failed schema match all come
+  // back as a 200.
+  if (data?.stop_reason !== 'end_turn') throw incompleteResponse('Anthropic')
+  const texts = (data.content ?? [])
+    .filter((b) => b.type === 'text' && typeof b.text === 'string')
     .map((b) => b.text)
-    .join('')
-    .trim()
+  // With a schema the last one is the answer: earlier ones may be attempts.
+  const text = (schema ? texts.slice(-1) : texts).join('').trim()
   if (!text) {
     throw new AiError(t('ai.emptyResponse', { provider: 'Anthropic' }), {
       code: 'empty_response',

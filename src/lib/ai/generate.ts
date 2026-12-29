@@ -41,8 +41,20 @@ export async function generateStructured(
  * of the raw text. Throws `AiError` on any provider/network failure.
  */
 export async function generateReply(args: GenerateArgs): Promise<GenerateResult> {
-  const result = await callProvider(args)
+  const { messages } = args
+  // Claude refuses a chat that ends with our own words, or carries on from
+  // them: an automatic welcome, a draft when the team wrote last.
+  const isOurs = messages.at(-1)?.role === 'assistant'
+  const result = await callProvider({
+    ...args,
+    messages: isOurs ? [...messages, OUR_TURN] : messages,
+  })
   return parseGeneration(result.text, result.usage)
+}
+
+const OUR_TURN: ChatMessage = {
+  role: 'user',
+  content: '(The customer has not written anything else since.)',
 }
 
 async function callProvider(

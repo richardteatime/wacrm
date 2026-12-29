@@ -5,7 +5,7 @@ vi.mock('@/lib/webhooks/pinned-fetch', () => ({
   isBlockedDestinationError: () => false,
 }))
 import { generateReply, generateStructured, parseGeneration } from './generate'
-import { AiError, type AiConfig } from './types'
+import { AiError, type AiConfig, type ChatMessage } from './types'
 
 function config(overrides: Partial<AiConfig> = {}): AiConfig {
   return {
@@ -139,6 +139,7 @@ describe('generateReply — Anthropic', () => {
     const fetchMock = vi.fn().mockResolvedValue(
       okResponse({
         content: [{ type: 'text', text: 'Hi there!' }],
+        stop_reason: 'end_turn',
         usage: { input_tokens: 30, output_tokens: 6 },
       }),
     )
@@ -166,7 +167,10 @@ describe('generateReply — Anthropic', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
-        okResponse({ content: [{ type: 'text', text: '[[HANDOFF]]' }] }),
+        okResponse({
+          content: [{ type: 'text', text: '[[HANDOFF]]' }],
+          stop_reason: 'end_turn',
+        }),
       ),
     )
     const res = await generateReply({
@@ -179,26 +183,118 @@ describe('generateReply — Anthropic', () => {
   })
 
   it('drops a leading assistant turn so the payload starts on the customer', async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValue(okResponse({ content: [{ type: 'text', text: 'ok' }] }))
-    vi.stubGlobal('fetch', fetchMock)
+    const sent = await messagesSent([
+      { role: 'assistant', content: 'Welcome!' },
+      { role: 'user', content: 'Hi' },
+    ])
+    expect(sent).toEqual([{ role: 'user', content: 'Hi' }])
+  })
 
+  // It refuses a chat that ends with our words, or goes on from them.
+  it('is always asked something, even when the last word was ours', async () => {
+    const sent = await messagesSent([
+      { role: 'user', content: 'Hi' },
+      { role: 'assistant', content: 'Welcome!' },
+    ])
+    expect(sent).toHaveLength(3)
+    expect(sent.at(-1)).toMatchObject({ role: 'user' })
+  })
+
+  async function messagesSent(messages: ChatMessage[]): Promise<ChatMessage[]> {
+    const fetchMock = vi.fn().mockResolvedValue(
+      okResponse({
+        content: [{ type: 'text', text: 'ok' }],
+        stop_reason: 'end_turn',
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
     await generateReply({
       config: config({ provider: 'anthropic' }),
       systemPrompt: 'sys',
-      messages: [
-        { role: 'assistant', content: 'Welcome!' },
-        { role: 'user', content: 'Hi' },
-      ],
+      messages,
     })
-
-    const body = JSON.parse(fetchMock.mock.calls[0][1].body)
-    expect(body.messages[0].role).toBe('user')
-    expect(body.messages).toHaveLength(1)
-  })
+    return JSON.parse(fetchMock.mock.calls[0][1].body).messages
+  }
 })
 
+describe('generateReply — what no provider may get past us', () => {
+  const reply = (provider: AiConfig['provider'], response: Response) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
+    return generateReply({
+      config: config({ provider, baseUrl: 'https://8.8.8.8/v1' }),
+      systemPrompt: 'sys',
+      messages: [{ role: 'user', content: 'Hi' }],
+    })
+  }
+  const choice = (finish_reason: string) =>
+    okResponse({ choices: [{ message: { content: 'So the price' }, finish_reason }] })
+  const block = (stop_reason: string) =>
+    okResponse({ content: [{ type: 'text', text: 'So the price' }], stop_reason })
+
+  it.each([
+    ['anthropic', block('max_tokens')],
+    ['anthropic', block('refusal')],
+    ['openai', choice('length')],
+    ['openai', choice('content_filter')],
+    ['openai_compatible', choice('length')],
+    ['openai_compatible', choice('error')],
+  ] as const)('a reply that %s cut short', async (provider, response) => {
+    await expect(reply(provider, response)).rejects.toMatchObject({
+      code: 'incomplete_response',
+    })
+  })
+
+  it.each([
+    ['openai', choice('stop')],
+    // Some servers have words of their own for the end.
+    ['openai_compatible', choice('eos')],
+  ] as const)('but a whole one from %s is fine', async (provider, response) => {
+    await expect(reply(provider, response)).resolves.toMatchObject({ text: 'So the price' })
+  })
+
+  it.each([
+    [
+      'anthropic',
+      400,
+      {
+        type: 'invalid_request_error',
+        message: 'Your credit balance is too low to access the Anthropic API.',
+      },
+    ],
+    ['anthropic', 402, { type: 'billing_error', message: 'Payment required' }],
+    ['openai', 429, { code: 'insufficient_quota', message: 'You exceeded your current quota' }],
+    ['openai_compatible', 402, { code: 402, message: 'Insufficient credits' }],
+    ['openai_compatible', 403, { code: 403, message: 'Key limit exceeded (total limit)' }],
+  ] as const)('an account with %s that cannot pay (%i)', async (provider, status, error) => {
+    await expect(reply(provider, errResponse(status, { error }))).rejects.toMatchObject({
+      code: 'out_of_credit',
+    })
+  })
+
+  it.each([
+    [429, { message: 'Rate limit reached for requests' }, 'rate_limited'],
+    [
+      402,
+      { message: 'Too many at once', metadata: { limit_source: 'openrouter_in_flight_budget' } },
+      'provider_error',
+    ],
+    [500, { message: 'Overloaded' }, 'provider_error'],
+  ])('and one that only has to wait is not one of those (%i)', async (status, error, code) => {
+    await expect(
+      reply('openai_compatible', errResponse(status, { error })),
+    ).rejects.toMatchObject({ code })
+  })
+
+  it('an error that comes with a 200', async () => {
+    const error = { code: 402, message: 'Insufficient credits' }
+    await expect(reply('openai_compatible', okResponse({ error }))).rejects.toMatchObject({
+      code: 'out_of_credit',
+    })
+    await expect(
+      reply('openai_compatible', okResponse({ choices: [{ error: { message: 'gone' } }] })),
+    ).rejects.toMatchObject({ code: 'provider_error' })
+  })
+})
 
 describe('generateReply — OpenAI-compatible', () => {
   it('uses the configured endpoint and max_tokens', async () => {
@@ -231,7 +327,7 @@ describe('generateReply — OpenAI-compatible', () => {
     const [url, opts] = fetchMock.mock.calls[0]
     expect(url).toBe('https://8.8.8.8/v1/chat/completions')
     expect(opts.headers.Authorization).toBe('Bearer sk-test')
-    expect(JSON.parse(opts.body).max_tokens).toBe(1024)
+    expect(JSON.parse(opts.body).max_tokens).toBe(4096)
     expect(opts.redirect).toBe('manual')
   })
 
@@ -339,9 +435,12 @@ describe('generateStructured', () => {
     })
   })
 
-  it('has Anthropic enforce the schema', async () => {
+  it('has Anthropic enforce the schema, and takes its last word', async () => {
     const { result, body } = await call('anthropic', {
-      content: [{ type: 'text', text: '{}' }],
+      content: [
+        { type: 'text', text: 'Let me see.' },
+        { type: 'text', text: '{}' },
+      ],
       stop_reason: 'end_turn',
     })
     expect(result).toMatchObject({ text: '{}' })
@@ -366,7 +465,7 @@ describe('generateStructured', () => {
   })
 
   it('leaves ordinary replies as they were', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(okResponse({ content: [{ type: 'text', text: 'Hi' }], stop_reason: 'max_tokens' }))
+    const fetchMock = vi.fn().mockResolvedValue(okResponse({ content: [{ type: 'text', text: 'Hi' }], stop_reason: 'end_turn' }))
     vi.stubGlobal('fetch', fetchMock)
     await expect(
       generateReply({ config: config({ provider: 'anthropic' }), systemPrompt: 's', messages: args.messages }),

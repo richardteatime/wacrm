@@ -1,11 +1,15 @@
 import { AiError, type ProviderResult } from '../types'
 import { MAX_OUTPUT_TOKENS } from '../defaults'
 import {
+  incompleteResponse,
+  isCutShort,
   mergeConsecutive,
   normalizeUsage,
+  providerError,
   providerHttpError,
   toNetworkError,
   type ProviderArgs,
+  type ProviderErrorBody,
 } from './shared'
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf'
 import { isBlockedDestinationError, pinnedFetch } from '@/lib/webhooks/pinned-fetch'
@@ -130,8 +134,16 @@ export async function postOpenAiCompatible(
   }
 }
 
+const NAME = 'OpenAI-compatible provider'
+
 interface OpenAiCompatibleResponse {
-  choices?: { message?: { content?: string } }[]
+  /** OpenRouter may find out that something is wrong after its 200. */
+  error?: ProviderErrorBody
+  choices?: {
+    message?: { content?: string }
+    finish_reason?: string
+    error?: ProviderErrorBody
+  }[]
   usage?: {
     prompt_tokens?: number
     completion_tokens?: number
@@ -154,12 +166,16 @@ export async function generateOpenAiCompatible(
     timeoutMs,
   })
 
-  if (!res.ok) throw await providerHttpError('OpenAI-compatible provider', res)
+  if (!res.ok) throw await providerHttpError(NAME, res)
 
   const data = (await res.json().catch(() => null)) as OpenAiCompatibleResponse | null
-  const text = data?.choices?.[0]?.message?.content
+  const choice = data?.choices?.[0]
+  const error = data?.error ?? choice?.error
+  if (error) throw providerError(NAME, Number(error.code) || 502, error)
+  if (isCutShort(choice?.finish_reason)) throw incompleteResponse(NAME)
+  const text = choice?.message?.content
   if (!text || typeof text !== 'string' || !text.trim()) {
-    throw new AiError(t('ai.emptyResponse', { provider: 'OpenAI-compatible provider' }), {
+    throw new AiError(t('ai.emptyResponse', { provider: NAME }), {
       code: 'empty_response',
     })
   }

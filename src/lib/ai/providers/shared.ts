@@ -68,30 +68,63 @@ export async function providerHttpError(
   provider: string,
   res: Response,
 ): Promise<AiError> {
-  let detail = ''
+  let error: ProviderErrorBody = {}
   try {
-    const body = (await res.json()) as { error?: { message?: string } | string }
-    detail =
+    const body = (await res.json()) as { error?: ProviderErrorBody | string }
+    error =
       typeof body?.error === 'string'
-        ? body.error
-        : (body?.error?.message ?? '')
+        ? { message: body.error }
+        : (body?.error ?? {})
   } catch {
     // Non-JSON error body — fall back to the status line.
   }
+  return providerError(provider, res.status, error)
+}
 
-  const { status } = res
-  const code =
-    status === 401 || status === 403
+/** What providers put under `error`, sometimes in a 200 as well. */
+export interface ProviderErrorBody {
+  message?: string
+  code?: string | number
+  type?: string
+  metadata?: { limit_source?: string }
+}
+
+/** Each provider has its own way to say that the account cannot pay. */
+const OUT_OF_CREDIT_RE =
+  /insufficient_quota|billing|credit[ _]balance|spend_limit|key limit exceeded/i
+
+function isOutOfCredit(status: number, error: ProviderErrorBody): boolean {
+  if (status === 402) {
+    // OpenRouter, while other answers it has set money aside for are written.
+    return error.metadata?.limit_source !== 'openrouter_in_flight_budget'
+  }
+  return (
+    [400, 403, 429].includes(status) &&
+    OUT_OF_CREDIT_RE.test(`${error.code} ${error.type} ${error.message}`)
+  )
+}
+
+export function providerError(
+  provider: string,
+  status: number,
+  error: ProviderErrorBody,
+): AiError {
+  const detail = error.message ?? ''
+  const code = isOutOfCredit(status, error)
+    ? 'out_of_credit'
+    : status === 401 || status === 403
       ? 'invalid_key'
       : status === 429
         ? 'rate_limited'
         : 'provider_error'
   const base =
-    code === 'invalid_key'
-      ? t('ai.invalidKey', { provider })
-      : code === 'rate_limited'
-        ? t('ai.rateLimited', { provider })
-        : t('ai.apiError', { provider, status: String(status) })
+    code === 'out_of_credit'
+      ? t('ai.outOfCredit', { provider })
+      : code === 'invalid_key'
+        ? t('ai.invalidKey', { provider })
+        : code === 'rate_limited'
+          ? t('ai.rateLimited', { provider })
+          : t('ai.apiError', { provider, status: String(status) })
 
   return new AiError(detail ? `${base}: ${detail}` : base, {
     code,
@@ -99,6 +132,19 @@ export async function providerHttpError(
     // can show "invalid key"; everything else is an upstream 502.
     status: code === 'invalid_key' ? 401 : 502,
   })
+}
+
+/** The reply is a piece of one, cut by the token limit or by a filter: as a
+ *  message it would read as if it were whole. */
+export function incompleteResponse(provider: string): AiError {
+  return new AiError(t('ai.incompleteResponse', { provider }), {
+    code: 'incomplete_response',
+  })
+}
+
+/** What OpenAI and those who speak like it say when that happens. */
+export function isCutShort(finishReason: string | undefined): boolean {
+  return ['length', 'content_filter', 'error'].includes(finishReason ?? '')
 }
 
 /**
