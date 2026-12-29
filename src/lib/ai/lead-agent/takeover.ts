@@ -42,3 +42,20 @@ export async function stopLeadAgent(
     console.error('[lead agent] not paused after a person wrote:', err);
   }
 }
+
+/**
+ * They have an offer, or are a client: past what the agent is for. It stays
+ * out of the chat even if it is off now and switched on later, until somebody
+ * resumes it from the inbox. Best effort, like the above.
+ */
+export async function retireLeadAgent(
+  db: SupabaseClient,
+  args: { accountId: string; contactId: string }
+): Promise<void> {
+  const { error } = await db
+    .from('conversations')
+    .update({ ai_autoreply_disabled: true })
+    .eq('contact_id', args.contactId)
+    .eq('account_id', args.accountId);
+  if (error) console.error('[lead agent] still in the chat:', error);
+}

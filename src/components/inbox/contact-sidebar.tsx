@@ -36,6 +36,7 @@ import { getDateLocale } from "@/i18n/date-locale";
 import { contactHandle } from "@/lib/whatsapp/wa-identity";
 import { addContactTag, deleteContactTag } from "@/lib/contacts/tag-api";
 import { ContactCall } from "@/components/contacts/contact-call";
+import { ContactOffers } from "@/components/sales/contact-offers";
 import { OptOutStatus } from "@/components/contacts/opt-out";
 import type { OptOut } from "@/lib/whatsapp/opt-out";
 import { formatCurrency } from "@/lib/currency";
@@ -239,6 +240,14 @@ export function ContactSidebar({ contact, lastMessageAt, onOptOutChange }: Conta
             />
             <OptOutStatus contact={contact} onChange={onOptOutChange} />
           </div>
+
+          <ContactOffers
+            key={contact.id}
+            contact={contact}
+            version={lastMessageAt}
+            onChange={fetchContactData}
+            isAside
+          />
 
           {/* Divider */}
           <div className="my-4 border-t border-border" />

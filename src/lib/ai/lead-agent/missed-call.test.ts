@@ -149,6 +149,16 @@ describe('planMissedCall', () => {
     await expect(plan()).resolves.toMatchObject({ by: 'template' });
   });
 
+  it('leaves to people whoever has an offer', async () => {
+    db.rawInsert('offers', {
+      account_id: 'acc',
+      contact_id: CONTACT,
+      sent_at: '2026-12-28T14:30:00.000Z',
+      withdrawn_at: null,
+    });
+    await expect(plan()).resolves.toEqual({ by: null, why: 'has_offer' });
+  });
+
   it('does nothing while the agent is off', async () => {
     settings().auto_reply_mode = 'answer';
     await expect(plan()).resolves.toEqual({ by: null, why: 'agent_off' });

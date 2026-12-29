@@ -211,6 +211,9 @@ export const RATE_LIMITS = {
   whatsappHealth: { limit: 30, windowMs: 60_000 },
   whatsappMedia: { limit: 240, windowMs: 60_000 },
   automationTrigger: { limit: 30, windowMs: 60_000 },
+  /** Offer page (public, per-IP): opening, signing and declining. The
+   *  link is 192 random bits, so this is against scripts, not guesses. */
+  offerPage: { limit: 30, windowMs: 60_000 },
 } as const;
 
 /** Test-only helper. Clears the in-memory state so unit tests don't

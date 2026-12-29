@@ -217,7 +217,13 @@ export type NotificationType =
   | 'opted_out_wrote_again'
   | 'daily_limit_reached'
   | 'appointment_booked'
-  | 'appointment_cancelled';
+  | 'appointment_cancelled'
+  | 'offer_viewed'
+  | 'offer_signed'
+  | 'offer_declined'
+  | 'delivery_due'
+  | 'delivery_late'
+  | 'payment_late';
 
 export interface Notification {
   id: string;
@@ -229,6 +235,8 @@ export interface Notification {
   contact_id?: string;
   /** `lead_received` only: the lead intake that triggered it. */
   lead_intake_id?: string;
+  /** What is due for a client: which one. */
+  client_id?: string;
   /** Who triggered it. Null when an automation/system assigned it. */
   actor_user_id?: string;
   title: string;

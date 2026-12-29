@@ -138,4 +138,6 @@ app reads it from a header your proxy sets. Choose that header with
   answered without it; it is what writes to leads who stopped answering,
   or in the morning to those who missed a call the evening before, and
   what retries a turn after the AI provider was unreachable, or after
-  the container restarted halfway through one.
+  the container restarted halfway through one. It is also what tells the
+  team about its clients: a delivery that is due or late, an instalment
+  nobody has paid.

@@ -16,6 +16,7 @@ import { TemplateManager } from '@/components/settings/template-manager';
 import { QuickRepliesManager } from '@/components/settings/quick-replies-manager';
 import { FieldsAndTagsPanel } from '@/components/settings/fields-and-tags-panel';
 import { DealsSettings } from '@/components/settings/deals-settings';
+import { OffersSettings } from '@/components/settings/offers-settings';
 import { InboxSettings } from '@/components/settings/inbox-settings';
 import { SendingSettings } from '@/components/settings/sending-settings';
 import { CalendarSettings } from '@/components/settings/calendar-settings';
@@ -86,6 +87,7 @@ function SettingsPageInner() {
     sending: <SendingSettings />,
     calendar: <CalendarSettings />,
     deals: <DealsSettings />,
+    offers: <OffersSettings />,
     members: <MembersTab />,
     api: <ApiKeysSettings />,
   };

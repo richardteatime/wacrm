@@ -11,25 +11,19 @@ export async function alertAboutContact(
   db: SupabaseClient,
   alert: {
     accountId: string;
-    contactId: string;
+    /** Null for a client who is no longer among the contacts. */
+    contactId: string | null;
+    client?: { id: string; name: string };
     type: PushKind;
     title: string;
     /** Shown after the contact's name. */
     detail?: string;
   }
 ): Promise<void> {
-  const { accountId, contactId, type, title, detail } = alert;
+  const { accountId, contactId, client, type, title, detail } = alert;
   try {
-    const [conversation, contact] = await Promise.all([
-      db
-        .from('conversations')
-        .select('id, assigned_agent_id')
-        .eq('account_id', accountId)
-        .eq('contact_id', contactId)
-        .maybeSingle(),
-      db.from('contacts').select('name').eq('id', contactId).maybeSingle(),
-    ]);
-    const assignee = conversation.data?.assigned_agent_id as string | null;
+    const chat = contactId && (await loadChat(db, accountId, contactId));
+    const assignee = chat ? chat.assigneeId : null;
     const userIds = assignee
       ? [assignee]
       : await leadAlertUserIds(db, accountId);
@@ -39,10 +33,14 @@ export async function alertAboutContact(
         account_id: accountId,
         user_id: userId,
         type,
-        conversation_id: conversation.data?.id ?? null,
+        conversation_id: chat ? chat.id : null,
         contact_id: contactId,
+        ...(client && { client_id: client.id }),
         title,
-        body: [contact.data?.name, detail].filter(Boolean).join(' · ') || null,
+        body:
+          [client?.name ?? (chat ? chat.name : null), detail]
+            .filter(Boolean)
+            .join(' · ') || null,
       }))
     );
     if (error) throw error;
@@ -50,4 +48,25 @@ export async function alertAboutContact(
   } catch (err) {
     console.error('[contact alert]', type, err);
   }
+}
+
+async function loadChat(
+  db: SupabaseClient,
+  accountId: string,
+  contactId: string
+) {
+  const [conversation, contact] = await Promise.all([
+    db
+      .from('conversations')
+      .select('id, assigned_agent_id')
+      .eq('account_id', accountId)
+      .eq('contact_id', contactId)
+      .maybeSingle(),
+    db.from('contacts').select('name').eq('id', contactId).maybeSingle(),
+  ]);
+  return {
+    id: (conversation.data?.id ?? null) as string | null,
+    assigneeId: (conversation.data?.assigned_agent_id ?? null) as string | null,
+    name: (contact.data?.name ?? null) as string | null,
+  };
 }

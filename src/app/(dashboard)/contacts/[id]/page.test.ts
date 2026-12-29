@@ -26,11 +26,16 @@ vi.mock('@/components/contacts/import-modal', () => ({ ImportModal: () => null }
 vi.mock('@/components/contacts/custom-fields-manager', () => ({ CustomFieldsManager: () => null }));
 vi.mock('@/components/contacts/phone-country-select', () => ({ PhoneCountrySelect: () => null }));
 vi.mock('@/components/contacts/contact-detail-view', () => ({
-  ContactDetailView: (props: { open: boolean; contactId: string | null }) =>
+  ContactDetailView: (props: {
+    open: boolean;
+    contactId: string | null;
+    initialTab?: string;
+  }) =>
     createElement('div', {
       'data-testid': 'contact-detail',
       'data-open': String(props.open),
       'data-contact': props.contactId ?? '',
+      'data-tab': props.initialTab ?? '',
     }),
 }));
 
@@ -39,9 +44,12 @@ import ContactsPage from '../page';
 
 const CONTACT_ID = '3f0c2a7e-1b2d-4c5e-8f9a-0b1c2d3e4f5a';
 
-async function redirectTarget(id: string): Promise<string> {
+async function redirectTarget(id: string, tab?: string | string[]): Promise<string> {
   try {
-    await ContactRedirectPage({ params: Promise.resolve({ id }) });
+    await ContactRedirectPage({
+      params: Promise.resolve({ id }),
+      searchParams: Promise.resolve({ tab }),
+    });
   } catch (err) {
     const message = (err as Error).message;
     if (message.startsWith('NEXT_REDIRECT:')) return message.slice('NEXT_REDIRECT:'.length);
@@ -68,6 +76,15 @@ describe('/contacts/[id]', () => {
     expect(await redirectTarget(CONTACT_ID)).toBe(`/contacts?contact=${CONTACT_ID}`);
   });
 
+  it('keeps the tab to open', async () => {
+    expect(await redirectTarget(CONTACT_ID, 'offers')).toBe(
+      `/contacts?contact=${CONTACT_ID}&tab=offers`
+    );
+    expect(await redirectTarget(CONTACT_ID, ['a', 'b'])).toBe(
+      `/contacts?contact=${CONTACT_ID}`
+    );
+  });
+
   it('redirects a malformed id to the plain contacts list', async () => {
     expect(await redirectTarget('not-a-uuid?x=1')).toBe('/contacts');
   });
@@ -79,6 +96,11 @@ describe('/contacts?contact=<id>', () => {
     const html = renderContactsPage();
     expect(html).toContain('data-open="true"');
     expect(html).toContain(`data-contact="${CONTACT_ID}"`);
+  });
+
+  it('opens it on the tab of the deep link', () => {
+    nav.search = new URLSearchParams({ contact: CONTACT_ID, tab: 'offers' });
+    expect(renderContactsPage()).toContain('data-tab="offers"');
   });
 
   it('keeps the detail closed without a deep link or with a malformed id', () => {

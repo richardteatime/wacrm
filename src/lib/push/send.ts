@@ -29,6 +29,12 @@ export type PushKind =
   | 'daily_limit_reached'
   | 'appointment_booked'
   | 'appointment_cancelled'
+  | 'offer_viewed'
+  | 'offer_signed'
+  | 'offer_declined'
+  | 'delivery_due'
+  | 'delivery_late'
+  | 'payment_late'
 
 export interface PushPayload {
   title: string
@@ -81,6 +87,42 @@ const KIND_COPY: Record<PushKind, { titleKey: string; bodyKey: string; url: stri
     bodyKey: 'appointmentCancelledBody',
     url: '/notifications',
     tag: 'wacrm-appointment-cancelled',
+  },
+  offer_viewed: {
+    titleKey: 'offerViewedTitle',
+    bodyKey: 'offerViewedBody',
+    url: '/notifications',
+    tag: 'wacrm-offer-viewed',
+  },
+  offer_signed: {
+    titleKey: 'offerSignedTitle',
+    bodyKey: 'offerSignedBody',
+    url: '/notifications',
+    tag: 'wacrm-offer-signed',
+  },
+  offer_declined: {
+    titleKey: 'offerDeclinedTitle',
+    bodyKey: 'offerDeclinedBody',
+    url: '/notifications',
+    tag: 'wacrm-offer-declined',
+  },
+  delivery_due: {
+    titleKey: 'deliveryDueTitle',
+    bodyKey: 'deliveryDueBody',
+    url: '/notifications',
+    tag: 'wacrm-delivery-due',
+  },
+  delivery_late: {
+    titleKey: 'deliveryLateTitle',
+    bodyKey: 'deliveryLateBody',
+    url: '/notifications',
+    tag: 'wacrm-delivery-late',
+  },
+  payment_late: {
+    titleKey: 'paymentLateTitle',
+    bodyKey: 'paymentLateBody',
+    url: '/notifications',
+    tag: 'wacrm-payment-late',
   },
 }
 

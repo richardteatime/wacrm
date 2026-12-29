@@ -1,16 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { runDueLeadTurns, nudgeSilentLeads, sendDueFollowUps, recoverVoiceNotes } = vi.hoisted(
-  () => ({
-    runDueLeadTurns: vi.fn(),
-    nudgeSilentLeads: vi.fn(),
-    sendDueFollowUps: vi.fn(),
-    recoverVoiceNotes: vi.fn(),
-  }),
-)
+const {
+  runDueLeadTurns,
+  nudgeSilentLeads,
+  sendDueFollowUps,
+  recoverVoiceNotes,
+  remindAboutClients,
+} = vi.hoisted(() => ({
+  runDueLeadTurns: vi.fn(),
+  nudgeSilentLeads: vi.fn(),
+  sendDueFollowUps: vi.fn(),
+  recoverVoiceNotes: vi.fn(),
+  remindAboutClients: vi.fn(),
+}))
 vi.mock('@/lib/ai/admin-client', () => ({ supabaseAdmin: () => 'db' }))
 vi.mock('@/lib/whatsapp/voice-note', () => ({ recoverVoiceNotes }))
 vi.mock('@/lib/ai/lead-agent/queue', () => ({ runDueLeadTurns }))
+vi.mock('@/lib/sales/alerts', () => ({ remindAboutClients }))
 vi.mock('@/lib/ai/lead-agent/follow-ups', () => ({ nudgeSilentLeads, sendDueFollowUps }))
 
 import { GET, maxDuration } from './route'
@@ -27,6 +33,7 @@ beforeEach(() => {
   nudgeSilentLeads.mockReset().mockResolvedValue(3)
   sendDueFollowUps.mockReset().mockResolvedValue(1)
   recoverVoiceNotes.mockReset().mockResolvedValue(0)
+  remindAboutClients.mockReset().mockResolvedValue(4)
   vi.stubEnv('AUTOMATION_CRON_SECRET', 'segreto')
 })
 afterEach(() => vi.unstubAllEnvs())
@@ -35,9 +42,15 @@ describe('GET /api/ai/cron', () => {
   it('answers who is waiting, then writes to who is not', async () => {
     const res = await call('segreto')
     expect(res.status).toBe(200)
-    await expect(res.json()).resolves.toEqual({ processed: 2, nudges: 3, follow_ups: 1 })
+    await expect(res.json()).resolves.toEqual({
+      processed: 2,
+      nudges: 3,
+      follow_ups: 1,
+      reminders: 4,
+    })
     expect(runDueLeadTurns).toHaveBeenCalledBefore(nudgeSilentLeads)
     expect(recoverVoiceNotes).toHaveBeenCalledWith('db')
+    expect(remindAboutClients).toHaveBeenCalledWith('db')
   })
 
   it('stops starting things before the platform cuts it off', async () => {

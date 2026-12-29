@@ -2,7 +2,8 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is([data-mode="dark"] *));
+/* Not on `.paper` pages, which are always light. */
+@custom-variant dark (&:is([data-mode="dark"] *):not(:where(:has(.paper) *)));
 
 @theme inline {
   --color-background: var(--background);
@@ -229,6 +230,37 @@ html[data-theme="rose"] {
   --sidebar-primary: oklch(0.645 0.22 16);
   --sidebar-primary-foreground: oklch(0.985 0 0);
   --sidebar-ring: oklch(0.645 0.22 16);
+}
+
+/* ---- PAPER: what clients open, such as an offer to sign ----
+ * Light, in ink and navy, whatever the team has chosen for itself: the
+ * page says so with a `.paper` anywhere in it. */
+
+html:has(.paper) {
+  color-scheme: light;
+  --background: oklch(0.985 0.003 250);
+  --foreground: oklch(0.21 0.03 262);
+  --card: oklch(1 0 0);
+  --card-2: oklch(0.975 0.004 250);
+  --card-foreground: oklch(0.21 0.03 262);
+  --secondary: oklch(0.955 0.007 250);
+  --secondary-foreground: oklch(0.25 0.03 262);
+  --muted: oklch(0.955 0.007 250);
+  --muted-foreground: oklch(0.47 0.025 257);
+  --accent: oklch(0.955 0.007 250);
+  --accent-foreground: oklch(0.25 0.03 262);
+  --destructive: oklch(0.52 0.2 27);
+  --border: oklch(0.9 0.01 250);
+  --input: oklch(0.8 0.02 250);
+  --status-good: #0b7f0b;
+  --status-warning: #946100;
+  --status-critical: #c43232;
+  --primary: oklch(0.34 0.07 255);
+  --primary-foreground: oklch(0.99 0 0);
+  --primary-hover: oklch(0.42 0.08 255);
+  --primary-soft: oklch(0.34 0.07 255 / 0.07);
+  --primary-soft-2: oklch(0.34 0.07 255 / 0.14);
+  --ring: oklch(0.34 0.07 255);
 }
 
 @layer base {

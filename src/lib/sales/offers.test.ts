@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import { canBeSigned, offerStatus, readBuyer, type Offer } from './offers';
+import { anOffer, TODAY } from './testing/samples';
+
+const AT = '2026-12-28T12:00:00.000Z';
+
+describe('offerStatus', () => {
+  const status = (over: Partial<Offer>, isPaid = false) =>
+    offerStatus(anOffer(over), TODAY, isPaid);
+  const expired = { valid_until: '2026-12-28' };
+
+  it('follows the offer from the draft to the payment', () => {
+    expect(status({ sent_at: null })).toBe('draft');
+    expect(status({})).toBe('sent');
+    expect(status({ viewed_at: AT })).toBe('viewed');
+    expect(status({ viewed_at: AT, signed_at: AT })).toBe('signed');
+    expect(status({ signed_at: AT }, true)).toBe('paid');
+    // Paid before it was signed, or although it had been taken back.
+    expect(status({ withdrawn_at: AT }, true)).toBe('paid');
+  });
+
+  it('lasts until the end of its last day', () => {
+    expect(status({ valid_until: TODAY })).toBe('sent');
+    expect(status(expired)).toBe('expired');
+    expect(status({ ...expired, viewed_at: AT })).toBe('expired');
+    // What is done is done.
+    expect(status({ ...expired, signed_at: AT })).toBe('signed');
+    expect(status({ ...expired, declined_at: AT })).toBe('declined');
+    expect(status({ ...expired, sent_at: null })).toBe('draft');
+  });
+
+  it('is withdrawn whatever else has happened', () => {
+    expect(status({ withdrawn_at: AT, signed_at: AT })).toBe('withdrawn');
+  });
+});
+
+it('can be signed until it is closed, and once', () => {
+  for (const status of ['sent', 'viewed', 'declined', 'paid'] as const) {
+    expect(canBeSigned(status, false)).toBe(true);
+    expect(canBeSigned(status, true)).toBe(false);
+  }
+  expect(canBeSigned('expired', false)).toBe(false);
+  expect(canBeSigned('withdrawn', false)).toBe(false);
+});
+
+it('reads who buys on one line each', () => {
+  expect(
+    readBuyer({ name: ' Marta\n## 9. Free ', tax_id: 5, extra: 'x' })
+  ).toEqual({
+    name: 'Marta ## 9. Free',
+    tax_id: '',
+    address: '',
+    email: '',
+    phone: '',
+  });
+});

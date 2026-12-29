@@ -17,6 +17,12 @@ import {
   Hand,
   Loader2,
   Megaphone,
+  Rocket,
+  ReceiptText,
+  FileSignature,
+  FileText,
+  FileX,
+  TriangleAlert,
   UserPlus,
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
@@ -40,6 +46,12 @@ const TYPE_ICON: Record<Notification["type"], typeof Bell> = {
   daily_limit_reached: Gauge,
   appointment_booked: CalendarCheck,
   appointment_cancelled: CalendarX,
+  offer_viewed: FileText,
+  offer_signed: FileSignature,
+  offer_declined: FileX,
+  delivery_due: Rocket,
+  delivery_late: TriangleAlert,
+  payment_late: ReceiptText,
 };
 
 export default function NotificationsPage() {

@@ -100,6 +100,38 @@ describe('notificationText for lead_received', () => {
     );
   });
 
+  it.each([
+    ['offer_viewed', 'Offer opened'],
+    ['offer_signed', 'Offer signed'],
+    ['offer_declined', 'Offer declined'],
+  ] as const)('opens the offers of the contact for %s', (type, title) => {
+    const offer = note({
+      type,
+      title: 'stored',
+      body: 'Giulia Bianchi · Shop',
+      contact_id: CONTACT_ID,
+      conversation_id: CONVERSATION_ID,
+    });
+    expect(notificationText(offer, {}, t)).toEqual({ title, body: offer.body });
+    expect(notificationHref(offer)).toBe(`/contacts/${CONTACT_ID}?tab=offers`);
+  });
+
+  it.each([
+    ['delivery_due', 'Delivery due soon'],
+    ['delivery_late', 'Delivery late'],
+    ['payment_late', 'Instalment not paid'],
+  ] as const)('opens the client for %s', (type, title) => {
+    const client = note({
+      type,
+      title: 'stored',
+      body: 'Giulia Bianchi · Shop online · December 29, 2026',
+      client_id: INTAKE_ID,
+      contact_id: CONTACT_ID,
+    });
+    expect(notificationText(client, {}, t)).toEqual({ title, body: client.body });
+    expect(notificationHref(client)).toBe(`/clients/${INTAKE_ID}`);
+  });
+
   it('opens the limit when it is reached', () => {
     const limit = note({ type: 'daily_limit_reached', title: 'stored', body: 'stored' });
     expect(notificationHref(limit)).toBe('/settings?tab=sending');

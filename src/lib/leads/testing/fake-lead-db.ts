@@ -12,7 +12,8 @@ import { randomUUID } from 'node:crypto';
 //   - the 072 trigger: a deal's lead intake belongs to the deal's account;
 //   - migration 076: UNIQUE notifications (user, lead intake) with NULLs
 //     never colliding, and lead_intake_id referencing an existing intake;
-//   - migration 080: UNIQUE appointments (contact, time) unless cancelled.
+//   - migration 080: UNIQUE appointments (contact, time) unless cancelled;
+//   - migration 088: the UNIQUE keys of offers, clients and what they hold.
 // Tests therefore assert database effects, not mock call counts.
 
 type Row = Record<string, unknown>;
@@ -25,6 +26,11 @@ const UNIQUE_KEYS: Record<string, string[]> = {
   deals: ['lead_intake_id'],
   notifications: ['user_id', 'lead_intake_id'],
   ai_lead_states: ['conversation_id'],
+  sales_settings: ['account_id'],
+  offers: ['account_id', 'number'],
+  clients: ['offer_id'],
+  client_calls: ['client_id', 'number'],
+  client_payments: ['client_id', 'number'],
 };
 
 /** Columns whose NULL never collides (partial unique index / NULLS DISTINCT). */
@@ -71,6 +77,12 @@ export class FakeLeadDb {
       message_templates: [],
       broadcast_recipients: [],
       appointments: [],
+      packages: [],
+      sales_settings: [],
+      offers: [],
+      clients: [],
+      client_payments: [],
+      client_calls: [],
     };
   }
 
@@ -146,6 +158,12 @@ export class FakeLeadDb {
         'daily_limit_reached',
         'appointment_booked',
         'appointment_cancelled',
+        'offer_viewed',
+        'offer_signed',
+        'offer_declined',
+        'delivery_due',
+        'delivery_late',
+        'payment_late',
       ];
       if (!types.includes(String(row.type))) {
         return { code: '23514', message: 'notification type not allowed' };
@@ -199,8 +217,14 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
     if (options.count) this.counting = true;
     return this;
   }
+  /** A list is compared as Postgres writes it: `{"a","b"}`. */
   eq(column: string, value: unknown) {
-    this.filters.push((r) => cell(r, column) === value);
+    this.filters.push((r) => {
+      const actual = cell(r, column);
+      return (
+        (Array.isArray(actual) ? `{${actual.map((v) => JSON.stringify(v)).join(',')}}` : actual) === value
+      );
+    });
     return this;
   }
   neq(column: string, value: unknown) {

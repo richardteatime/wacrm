@@ -48,6 +48,7 @@ import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
 import { ContactReferralSourceLine } from '@/components/contacts/contact-referral-source';
 import { ContactLeadAnswers } from '@/components/contacts/contact-lead-answers';
 import { ContactCall } from '@/components/contacts/contact-call';
+import { ContactOffers } from '@/components/sales/contact-offers';
 import { OptOutStatus } from '@/components/contacts/opt-out';
 import { isSilenced } from '@/lib/whatsapp/opt-out';
 
@@ -56,6 +57,8 @@ interface ContactDetailViewProps {
   onOpenChange: (open: boolean) => void;
   contactId: string | null;
   onUpdated: () => void;
+  /** The tab it opens on: the details, or the one a link asks for. */
+  initialTab?: string;
 }
 
 export function ContactDetailView({
@@ -63,6 +66,7 @@ export function ContactDetailView({
   onOpenChange,
   contactId,
   onUpdated,
+  initialTab = 'details',
 }: ContactDetailViewProps) {
   const t = useTranslations('Contacts.detailView');
   const locale = useLocale();
@@ -470,7 +474,7 @@ export function ContactDetailView({
             </SheetHeader>
 
             {/* Tabs */}
-            <Tabs defaultValue="details" className="flex-1 flex flex-col min-h-0">
+            <Tabs defaultValue={initialTab} className="flex-1 flex flex-col min-h-0">
               <TabsList className="bg-muted/50 border-b border-border mx-4 mt-3 max-w-[calc(100%-2rem)] justify-start overflow-x-auto">
                 <TabsTrigger
                   value="details"
@@ -501,6 +505,12 @@ export function ContactDetailView({
                   className="data-active:bg-muted data-active:text-primary text-muted-foreground"
                 >
                   {t('tabs.deals')}
+                </TabsTrigger>
+                <TabsTrigger
+                  value="offers"
+                  className="data-active:bg-muted data-active:text-primary text-muted-foreground"
+                >
+                  {t('tabs.offers')}
                 </TabsTrigger>
               </TabsList>
 
@@ -765,6 +775,18 @@ export function ContactDetailView({
                     ))}
                   </div>
                 )}
+              </TabsContent>
+
+              {/* Offers Tab */}
+              <TabsContent value="offers" className="flex-1 overflow-y-auto px-4 py-3">
+                <ContactOffers
+                  contact={contact}
+                  onChange={() => {
+                    fetchTags();
+                    fetchDeals();
+                    onUpdated();
+                  }}
+                />
               </TabsContent>
             </Tabs>
           </div>

@@ -79,6 +79,7 @@ describe('planText', () => {
   });
 
   it.each([
+    ['has_offer', copy.has_offer],
     ['agent_off', copy.agent_off],
     ['opted_out', copy.opted_out],
     ['no_template', copy.no_template],

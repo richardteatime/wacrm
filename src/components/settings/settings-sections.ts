@@ -2,6 +2,7 @@ import {
   CalendarDays,
   Clock,
   Coins,
+  FileSignature,
   FileText,
   Inbox,
   KeyRound,
@@ -37,6 +38,7 @@ export const SETTINGS_SECTIONS = [
   'calendar',
   'fields',
   'deals',
+  'offers',
   'members',
   'api',
 ] as const;
@@ -66,6 +68,7 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
   calendar: { id: 'calendar', label: 'Calendar', icon: CalendarDays, group: 'workspace' },
   fields: { id: 'fields', label: 'Fields & tags', icon: Tags, group: 'workspace' },
   deals: { id: 'deals', label: 'Deals & currency', icon: Coins, group: 'workspace' },
+  offers: { id: 'offers', label: 'Offers and contract', icon: FileSignature, group: 'workspace' },
   members: { id: 'members', label: 'Team members', icon: UsersRound, group: 'workspace' },
   api: { id: 'api', label: 'API keys', icon: KeyRound, group: 'workspace' },
 };

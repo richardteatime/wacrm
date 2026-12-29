@@ -7,7 +7,10 @@ import type { Translate } from '@/lib/i18n/translate';
  * view when the lead has no contact (e.g. email-only).
  */
 export function notificationHref(
-  notification: Pick<Notification, 'type' | 'conversation_id' | 'contact_id'>
+  notification: Pick<
+    Notification,
+    'type' | 'conversation_id' | 'contact_id' | 'client_id'
+  >
 ): string | null {
   if (notification.type === 'lead_received') {
     return notification.contact_id
@@ -17,12 +20,25 @@ export function notificationHref(
   if (notification.type === 'daily_limit_reached') {
     return '/settings?tab=sending';
   }
+  if (notification.client_id) return `/clients/${notification.client_id}`;
+  if (notification.type.startsWith('offer_') && notification.contact_id) {
+    return `/contacts/${encodeURIComponent(notification.contact_id)}?tab=offers`;
+  }
   if (notification.conversation_id) return `/inbox?c=${notification.conversation_id}`;
   // Somebody who booked a call without ever writing.
   return notification.contact_id
     ? `/contacts/${encodeURIComponent(notification.contact_id)}`
     : null;
 }
+
+const SALES_TITLE: Partial<Record<Notification['type'], string>> = {
+  offer_viewed: 'offerViewedTitle',
+  offer_signed: 'offerSignedTitle',
+  offer_declined: 'offerDeclinedTitle',
+  delivery_due: 'deliveryDueTitle',
+  delivery_late: 'deliveryLateTitle',
+  payment_late: 'paymentLateTitle',
+};
 
 /** Localize system notifications without rewriting stored text or personal names. */
 export function notificationText(
@@ -52,6 +68,8 @@ export function notificationText(
   if (notification.type === 'appointment_cancelled') {
     return { title: t('appointmentCancelledTitle'), body: notification.body };
   }
+  const key = SALES_TITLE[notification.type];
+  if (key) return { title: t(key), body: notification.body };
   if (notification.type !== 'conversation_assigned') {
     return { title: notification.title, body: notification.body };
   }

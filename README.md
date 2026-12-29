@@ -61,6 +61,10 @@ the better pick: [wacrm vs Kommo](https://fabulacrm.tech/blog/wacrm-vs-kommo?utm
   notes.
 - **Contacts + tags + custom fields**, CSV import, deduplication.
 - **Sales pipelines** (Kanban) with deals linked to conversations.
+- **Offers and clients** — write what you sell and your contract in
+  Settings, send an offer as a link and have it signed online. Whoever
+  pays becomes a client, with the days left to deliver, the calls and
+  the instalments, and the team hears about a deadline before it passes.
 - **Broadcasts** with Meta-approved templates, delivery + read
   tracking, per-recipient variable substitution.
 - **No-code automations** — triggers on inbound messages, new

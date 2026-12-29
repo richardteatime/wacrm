@@ -5,6 +5,7 @@ import {
   nextAppointment,
   RECENT_CALL_MS,
 } from '@/lib/calendar/next-appointment';
+import { hasOffer } from '@/lib/sales/after-the-call';
 import {
   isSilenced,
   OPT_OUT_COLUMNS,
@@ -58,7 +59,10 @@ export async function loadPastCall(
 export type MissedCallPlan =
   | { by: 'agent'; at: string | null }
   | { by: 'template'; at: string | null; template: string }
-  | { by: null; why: 'agent_off' | 'opted_out' | 'no_template' | null };
+  | {
+      by: null;
+      why: 'has_offer' | 'agent_off' | 'opted_out' | 'no_template' | null;
+    };
 
 /** What marking this call as missed sets off. */
 export async function planMissedCall(
@@ -66,7 +70,7 @@ export async function planMissedCall(
   { accountId, contactId, start }: PastCall,
   now: Date = new Date()
 ): Promise<MissedCallPlan> {
-  const [chat, next, isOn, settings, rules] = await Promise.all([
+  const [chat, next, isSold, isOn, settings, rules] = await Promise.all([
     db
       .from('conversations')
       .select(`last_inbound_at, contact:contacts(${OPT_OUT_COLUMNS})`)
@@ -74,6 +78,7 @@ export async function planMissedCall(
       .eq('contact_id', contactId)
       .maybeSingle(),
     nextAppointment(db, contactId, now),
+    hasOffer(db, accountId, contactId),
     leadAgentRuns(db, accountId),
     db
       .from('ai_configs')
@@ -88,6 +93,7 @@ export async function planMissedCall(
   // Nowhere to write, nothing left to find, or nobody remembers.
   const isOld = now.getTime() - Date.parse(start) > RECENT_CALL_MS;
   if (!chat.data || next || isOld) return { by: null, why: null };
+  if (isSold) return { by: null, why: 'has_offer' };
   if (!isOn) return { by: null, why: 'agent_off' };
   const contact = chat.data.contact as unknown as OptOut | null;
   if (isSilenced(contact)) return { by: null, why: 'opted_out' };

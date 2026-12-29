@@ -91,7 +91,8 @@ function ContactsPageInner() {
   const searchParams = useSearchParams();
   /**
    * `?contact=<id>` deep link — `/contacts/<id>` (Lead Ads → Received
-   * leads) redirects here so the existing detail sheet opens directly.
+   * leads) redirects here so the existing detail sheet opens directly,
+   * on the tab that `&tab=` names.
    */
   const contactParam = searchParams.get('contact');
   const deepLinkContactId =
@@ -835,6 +836,11 @@ function ContactsPageInner() {
         onOpenChange={handleDetailOpenChange}
         contactId={detailContactId}
         onUpdated={fetchContacts}
+        initialTab={
+          detailContactId === deepLinkContactId
+            ? (searchParams.get('tab') ?? undefined)
+            : undefined
+        }
       />
 
       {/* Import Modal */}
