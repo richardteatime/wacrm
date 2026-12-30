@@ -84,7 +84,7 @@ describe('two times to offer', () => {
   it('come from the calendar, in the language of the template', async () => {
     slots('2026-12-28T17:00:00Z', '2026-12-29T11:30:00Z');
     expect(await offer('it')).toEqual([
-      'oggi alle 18:00 oppure domani alle 12:30',
+      'oggi alle 18 oppure domani alle 12:30',
     ]);
     expect(await offer('en_US')).toEqual([
       'today at 18:00 or tomorrow at 12:30',

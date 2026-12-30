@@ -129,20 +129,25 @@ export function dayName(
   return (known === 'es' ? 'el ' : '') + weekday.format(new Date(start));
 }
 
-/** "oggi alle 18:00 oppure domani alle 12:30", or a question to answer. */
+/** "oggi alle 18 oppure domani alle 12:30", or a question to answer. */
 export function sayTwoTimes(
   openings: string[],
   now: Date,
   timeZone: string,
   language: string
 ): string {
-  const words = WORDS[languageOf(language)];
+  const known = languageOf(language);
+  const words = WORDS[known];
   const two = pickTwo(openings, now, timeZone);
   if (two.length === 0) return words.noTimes;
-  const [first, second] = two.map((start) => ({
-    day: dayName(start, now, timeZone, language),
-    time: localStamp(start, timeZone).slice(11).replace(/^0/, ''),
-  }));
+  const [first, second] = two.map((start) => {
+    const time = localStamp(start, timeZone).slice(11).replace(/^0/, '');
+    return {
+      day: dayName(start, now, timeZone, language),
+      // "alle 18", as people say it. In English "at 18" is not a time.
+      time: known === 'en' ? time : time.replace(/:00$/, ''),
+    };
+  });
   return [
     `${first.day} ${words.at} ${first.time}`,
     words.or,

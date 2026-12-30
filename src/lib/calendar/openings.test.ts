@@ -103,22 +103,22 @@ describe('sayTwoTimes', () => {
     const say = (openings: string[], language = 'it') =>
       sayTwoTimes(openings, NOW, ROME, language);
     expect(say([rome(28, '18:00'), rome(29, '12:30')])).toBe(
-      'oggi alle 18:00 oppure domani alle 12:30'
+      'oggi alle 18 oppure domani alle 12:30'
     );
     expect(say([rome(29, '12:30'), rome(29, '18:00')])).toBe(
-      'domani alle 12:30 oppure alle 18:00'
+      'domani alle 12:30 oppure alle 18'
     );
     expect(say([rome(31, '09:00'), rome(31, '11:00')])).toBe(
-      'giovedì alle 9:00 oppure alle 11:00'
+      'giovedì alle 9 oppure alle 11'
     );
     expect(say([rome(28, '18:00'), rome(29, '12:30')], 'en_US')).toBe(
       'today at 18:00 or tomorrow at 12:30'
     );
     expect(say([rome(28, '18:00'), rome(29, '12:30')], 'pt_BR')).toBe(
-      'hoje às 18:00 ou amanhã às 12:30'
+      'hoje às 18 ou amanhã às 12:30'
     );
     expect(say([rome(28, '18:00'), rome(30, '12:30')], 'es')).toBe(
-      'hoy a las 18:00 o el miércoles a las 12:30'
+      'hoy a las 18 o el miércoles a las 12:30'
     );
     expect(say([rome(28, '18:00'), rome(29, '12:30')], 'fr')).toBe(
       'today at 18:00 or tomorrow at 12:30'

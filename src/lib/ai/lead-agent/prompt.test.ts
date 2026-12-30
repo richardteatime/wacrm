@@ -237,7 +237,7 @@ describe('the calendar in the prompt', () => {
       '"call_start"',
       'Adesso: lunedì 28 dicembre 2026 alle ore 10:10',
       'https://cal.com/ada/intro',
-      'Da proporre per primi: oggi alle 18:00 oppure domani alle 12:30',
+      'Da proporre per primi: oggi alle 18 oppure domani alle 12:30',
       'lunedì 28 dicembre, 2026-12-28: 18:00\nmartedì 29 dicembre, 2026-12-29: 12:30, 13:00',
     ]) {
       expect(prompt).toContain(text);

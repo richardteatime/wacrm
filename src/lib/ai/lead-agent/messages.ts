@@ -49,6 +49,33 @@ export function typingMs({ text, media }: LeadMessage): number {
   return Math.min(MIN_PAUSE_MS + typed.length * PER_CHAR_MS, MAX_PAUSE_MS);
 }
 
+const ABBREVIATION =
+  'art|avv|ca|cell|dott|dr|ecc|es|etc|gent|ing|max|min|mrs?|nr|num|pag|prof|sigg?|spett|sra?|st|tel|vs';
+
+/** Between two sentences, not in "1. scegli", "S.r.l. che" or "ecc. che". */
+const FULL_STOP = new RegExp(
+  `(?<=\\p{L}{2}|\\p{N}|[)"'”’»])(?<!^\\p{N}+|(?<!\\p{L})(?:${ABBREVIATION}))\\. +(?=\\p{L})`,
+  'gimu'
+);
+
+/**
+ * Without the marks nobody types in a chat, which models put back whatever
+ * they are told: colons above all, dashes, exclamation marks, full stops.
+ * Times, links, smileys and "..." keep theirs.
+ */
+export function asTyped(text: string): string {
+  return (
+    text
+      // Between words a comma says the same.
+      .replace(/ *[:;] +(?=[\p{L}\p{N}])(?!\S*(?::\/\/|@))/gu, ', ')
+      .replace(/(?<!\?)!+ +(?=[\p{L}\p{N}])| +[—–] +/gu, ', ')
+      .replace(/ *[:;](?= |$)/gm, '')
+      .replace(/!+(?=\s|$)/gm, '')
+      .replace(FULL_STOP, '\n')
+      .replace(/(?<!\.)\. *$/gm, '')
+  );
+}
+
 /** Everything the lead reads, to check it as a whole. */
 export function fullText(messages: string[]): string {
   return messages.join('\n');

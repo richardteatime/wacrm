@@ -20,7 +20,12 @@ import {
 import { findUnknownFigures } from './amounts';
 import { extractLinks, findUnknownLinks } from './links';
 import { findMaterial, isAmong, materialCodes, toMessage } from './materials';
-import { fullText, withoutSentences, type LeadMessage } from './messages';
+import {
+  asTyped,
+  fullText,
+  withoutSentences,
+  type LeadMessage,
+} from './messages';
 import {
   buildLeadSystemPrompt,
   type Initiative,
@@ -124,7 +129,7 @@ function toMessages(
   // Some write the link as well: once is enough.
   const isMissing = material && !isAmong(material, messages);
   return [
-    ...messages.map((text) => ({ text })),
+    ...messages.map((text) => ({ text: asTyped(text) })),
     ...(isMissing ? [toMessage(material)] : []),
   ];
 }
