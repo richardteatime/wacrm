@@ -47,16 +47,31 @@ function theirWords(messages: ChatMessage[]) {
   };
 }
 
-/** "sei un bot?", "parlo con una persona vera?", "è una risposta automatica?" */
-const ASKS_PLAINLY =
-  /(?:(?<!\p{L})(?:sei|siete|lei [eè]['’]?|parlo con|parlando con|are you|(?:talking|speaking) (?:to|with)|eres|hablo con)\s+(?:(?:tu|davvero|proprio|forse|really)\s+)*(?:una?\s+|un['’]\s?|an?\s+)?(?:(?:vera|real)\s+)?(?:persona|person|uman[oa]|human[oa]?|essere umano|(?:chat)?bot|robot|(?:ai|ia)(?=\s*\?|\s+o\s)|intelligenza artificiale|risponditore|macchina|machine|operat(?:ore|rice)|assistente|ver[oa]|reale?)|(?<![\p{L}'’])(?:[eè]['’]?|is this|es)\s+(?:una?\s+|an?\s+)?(?:(?:chat)?bot|robot|risponditore|macchina|machine|(?:messaggio|risposta) automatic[oa]))(?!\p{L})[^?\n]*\?/iu;
+const ADDRESS = String.raw`(?<!\p{L})(?:sei|siete|lei [eè]['’]?|parlo con|parlando con|are you|(?:talking|speaking) (?:to|with)|eres|hablo con)\s+(?:(?:tu|davvero|proprio|forse|really)\s+)*(?:una?\s+|un['’]\s?|l['’]|an?\s+)?(?:(?:vera|real)\s+)?`;
+const ASKS_PLAINLY = [
+  // "sei un bot?", "sto parlando con un operatore?", "sei un'AI o una persona?"
+  new RegExp(
+    ADDRESS +
+      String.raw`(?:(?:chat)?bot|robot|(?:ai|ia)(?=\s*\?|\s+o\s)|intelligenza artificiale|risponditore|macchina|machine|operat(?:ore|rice)|assistente|uman[oa]|human[oa]?|essere umano)(?!\p{L})[^?\n]*\?`,
+    'iu'
+  ),
+  // "sei una persona vera?", not "sei una persona seria?" or "a real company?"
+  new RegExp(
+    ADDRESS +
+      String.raw`(?:person[ae]?|ver[oa]|reale?)(?=\s*[?,]|\s+(?:o|or|ver[oaie]|real[ei]?|uman[oaie]|human|fisic[ah]e?|in carne|del|qui)(?!\p{L}))[^?\n]*\?`,
+    'iu'
+  ),
+  // "è un messaggio automatico?"
+  /(?<![\p{L}'’])(?:[eè]['’]?|is this|es)\s+(?:una?\s+|an?\s+)?(?:(?:chat)?bot|robot|risponditore|macchina|machine|(?:messaggio|risposta) automatic[oa])(?!\p{L})[^?\n]*\?/iu,
+];
 
 /** Do they ask it plainly, and get no answer? */
 export function dodgesTheQuestion(
   reply: string,
   messages: ChatMessage[]
 ): boolean {
-  return ASKS_PLAINLY.test(theirWords(messages).now) && !OWNS_UP.test(reply);
+  const { now } = theirWords(messages);
+  return ASKS_PLAINLY.some((asks) => asks.test(now)) && !OWNS_UP.test(reply);
 }
 
 const KEEPS_QUIET =

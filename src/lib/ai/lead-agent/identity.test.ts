@@ -61,6 +61,9 @@ describe('dodgesTheQuestion', () => {
     'Lei è un operatore o un sistema automatico?',
     'è un messaggio automatico?',
     'are you a real person?',
+    'sei una persona o cosa?',
+    'siete persone vere?',
+    "sei l'assistente di Giulia?",
   ])('wants «%s» answered', (question) => {
     expect(dodges(question, 'no no, tranquilla, dimmi pure')).toBe(true);
     expect(dodges(question, 'sono un agente AI, dimmi pure')).toBe(false);
@@ -77,6 +80,9 @@ describe('dodgesTheQuestion', () => {
     'siete persone serie?',
     'posso parlare con una persona?',
     'sei una persona gentile, grazie',
+    'sei una persona seria?',
+    'siete una vera azienda?',
+    'are you a real company?',
   ])('sees no such question in «%s»', (question) => {
     expect(dodges(question, 'dimmi pure')).toBe(false);
   });
