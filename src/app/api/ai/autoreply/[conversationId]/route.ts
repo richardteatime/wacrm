@@ -1,7 +1,10 @@
 import { after, NextResponse } from 'next/server'
-import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabaseAdmin } from '@/lib/ai/admin-client'
-import { enqueueLeadTurn, runDueLeadTurns } from '@/lib/ai/lead-agent/queue'
+import {
+  enqueueLeadTurn,
+  reopenLastMessage,
+  runDueLeadTurns,
+} from '@/lib/ai/lead-agent/queue'
 import { leadAgentRuns } from '@/lib/ai/lead-agent/takeover'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
@@ -103,7 +106,7 @@ export async function POST(request: Request, { params }: Params) {
       )
     }
 
-    if (!paused) await answerWhoIsWaiting(supabase, accountId, conversationId)
+    if (!paused) await answerWhoIsWaiting(accountId, conversationId)
     return NextResponse.json({ success: true, paused })
   } catch (err) {
     return toErrorResponse(err)
@@ -118,13 +121,14 @@ const WHATSAPP_WINDOW_MS = 24 * 3_600_000
  * chat has already been given back.
  */
 async function answerWhoIsWaiting(
-  supabase: SupabaseClient,
   accountId: string,
   conversationId: string,
 ): Promise<void> {
   try {
-    if (!(await leadAgentRuns(supabase, accountId))) return
-    const { data: last, error } = await supabase
+    // Members may not read all of the AI settings (migration 092).
+    const db = supabaseAdmin()
+    if (!(await leadAgentRuns(db, accountId))) return
+    const { data: last, error } = await db
       .from('messages')
       .select('sender_type, created_at')
       .eq('conversation_id', conversationId)
@@ -137,7 +141,8 @@ async function answerWhoIsWaiting(
       last?.sender_type === 'customer' &&
       Date.now() - Date.parse(last.created_at) < WHATSAPP_WINDOW_MS
     if (!isWaiting) return
-    await enqueueLeadTurn(supabaseAdmin(), { accountId, conversationId })
+    await reopenLastMessage(db, conversationId)
+    await enqueueLeadTurn(db, { accountId, conversationId })
     // As in the webhook: `/api/ai/cron` runs it, should we stop meanwhile.
     after(() =>
       runDueLeadTurns({ conversationId }).catch((err) =>

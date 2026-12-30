@@ -454,6 +454,29 @@ beforeEach(() => {
   })
 })
 
+describe('inbound webhook: automations and the AI', () => {
+  /** Only this trigger sets off an automation, one that writes. */
+  const writesOn = (trigger: string) =>
+    h.runAutomationsForTrigger.mockImplementation(
+      async (input) => input.triggerType === trigger,
+    )
+
+  it.each(['new_message_received', 'keyword_match'])(
+    'leaves the answer to the automation: %s',
+    async (trigger) => {
+      writesOn(trigger)
+      await runWebhook()
+      expect(h.dispatchInboundToAiReply).not.toHaveBeenCalled()
+    },
+  )
+
+  it('answers all the same after a welcome', async () => {
+    writesOn('first_inbound_message')
+    await runWebhook()
+    expect(h.dispatchInboundToAiReply).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('inbound webhook: idempotent insert (#367)', () => {
   it('a genuine first delivery persists once and fans out downstream', async () => {
     await runWebhook()
@@ -612,12 +635,11 @@ describe('inbound webhook: what the AI is told about a message', () => {
   it('is text when there is something to read', async () => {
     await expect(kindOf()).resolves.toBe('text')
   })
-  it('is what it says, and when it came', async () => {
+  it('is what it says', async () => {
     await runWebhook()
-    expect(h.dispatchInboundToAiReply.mock.calls[0][0]).toMatchObject({
-      text: h.state.upsertCalls[0].row.content_text,
-      receivedAt: expect.any(String),
-    })
+    expect(h.dispatchInboundToAiReply.mock.calls[0][0].text).toBe(
+      h.state.upsertCalls[0].row.content_text,
+    )
   })
   it('is text for a photo with a caption, as before', async () => {
     await expect(

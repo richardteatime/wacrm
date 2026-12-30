@@ -58,7 +58,7 @@ vi.mock('@/lib/rate-limit', () => ({
   RATE_LIMITS: { aiAutoReplyAccount: {} },
 }));
 
-import { queueLostTurns, runDueLeadTurns } from './queue';
+import { queueLostTurns, reopenLastMessage, runDueLeadTurns } from './queue';
 
 const ACCOUNT = 'acc';
 const CONVERSATION = 'conv';
@@ -1460,6 +1460,19 @@ describe('a lead who asks us to stop', () => {
     );
     expect(h.applyLeadOutcome).toHaveBeenCalledTimes(1);
     expect(job()).toMatchObject({ status: 'done', phase: 'effects' });
+  });
+});
+
+describe('a chat given back to the agent', () => {
+  it.each([
+    ['a turn went over', 1, 0],
+    ['is still waiting', 0, 0],
+  ])('answers what %s', async (_name, before, after) => {
+    db.tables.ai_lead_states = [
+      { conversation_id: CONVERSATION, answered_inbound: before },
+    ];
+    await reopenLastMessage(db as never, CONVERSATION);
+    expect(db.tables.ai_lead_states[0].answered_inbound).toBe(after);
   });
 });
 

@@ -5,6 +5,7 @@ const h = vi.hoisted(() => ({
   db: null as unknown,
   after: vi.fn(),
   enqueueLeadTurn: vi.fn(),
+  reopenLastMessage: vi.fn(),
   runDueLeadTurns: vi.fn(),
 }))
 vi.mock('next/server', async (original) => ({
@@ -13,11 +14,12 @@ vi.mock('next/server', async (original) => ({
 }))
 vi.mock('@/lib/auth/account', async (original) => ({
   ...(await original<typeof import('@/lib/auth/account')>()),
-  requireRole: async () => ({ supabase: h.db, accountId: 'acc', userId: 'sara' }),
+  requireRole: async () => ({ supabase: asMember, accountId: 'acc', userId: 'sara' }),
 }))
-vi.mock('@/lib/ai/admin-client', () => ({ supabaseAdmin: () => 'admin' }))
+vi.mock('@/lib/ai/admin-client', () => ({ supabaseAdmin: () => h.db }))
 vi.mock('@/lib/ai/lead-agent/queue', () => ({
   enqueueLeadTurn: h.enqueueLeadTurn,
+  reopenLastMessage: h.reopenLastMessage,
   runDueLeadTurns: h.runDueLeadTurns,
 }))
 
@@ -25,6 +27,13 @@ import { POST } from './route'
 
 let db: FakeLeadDb
 const HOUR = 3_600_000
+/** What a member may read, as after migration 092. */
+const asMember = {
+  from(table: string) {
+    if (table === 'ai_configs') throw new Error('permission denied')
+    return db.from(table)
+  },
+}
 
 const call = (body: unknown, conversationId = 'conv') =>
   POST(
@@ -42,6 +51,7 @@ const wrote = (sender_type: string, hoursAgo: number, status = 'delivered') =>
 beforeEach(() => {
   h.after.mockReset()
   h.enqueueLeadTurn.mockReset().mockResolvedValue(undefined)
+  h.reopenLastMessage.mockReset().mockResolvedValue(undefined)
   h.runDueLeadTurns.mockReset().mockResolvedValue(1)
   db = new FakeLeadDb({ accountId: 'acc', ownerId: 'owner' })
   h.db = db
@@ -82,7 +92,8 @@ describe('POST /api/ai/autoreply/:conversationId', () => {
       ai_reply_count: 0,
       ai_handoff_summary: null,
     })
-    expect(h.enqueueLeadTurn).toHaveBeenCalledWith('admin', {
+    expect(h.reopenLastMessage).toHaveBeenCalledWith(db, 'conv')
+    expect(h.enqueueLeadTurn).toHaveBeenCalledWith(db, {
       accountId: 'acc',
       conversationId: 'conv',
     })

@@ -171,7 +171,6 @@ describe('recoverVoiceNotes', () => {
       contactId: 'ct',
       configOwnerUserId: '',
       kind: 'other',
-      receivedAt: message('voice').created_at,
     });
     expect(message('voice').content_text).toBe('');
     await expect(recover()).resolves.toBe(0);

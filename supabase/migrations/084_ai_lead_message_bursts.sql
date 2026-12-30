@@ -214,11 +214,16 @@ AS $$
         WHERE j.conversation_id = c.id
           AND (j.status IN ('queued', 'running') OR j.created_at >= c.last_inbound_at)
       )
-      -- A flow or an automation may have answered instead.
+      -- A flow or an automation may have answered instead, or be about to.
       AND NOT EXISTS (
         SELECT 1 FROM messages m
         WHERE m.conversation_id = c.id AND m.sender_type <> 'customer'
           AND m.status <> 'failed' AND m.created_at >= c.last_inbound_at
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM automation_pending_executions p
+        WHERE p.contact_id = c.contact_id AND p.status IN ('pending', 'running')
+          AND p.created_at >= c.last_inbound_at AND p.run_at < p.created_at + interval '1 hour'
       )
       AND COALESCE(s.answered_inbound, 0) < (
         SELECT count(*) FROM messages m

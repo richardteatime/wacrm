@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { findUnknownFigures } from './amounts';
 
 const SOURCES = [
+  'A blog: da 800 a 1.400 €. An app is 1490 + IVA.',
   'Sites from 1.500 €, shops from €2,900. Hosting 49 euro a month. Paid in one go: 10% off. Call us on 02 1234 5678.',
   '{"budget":"da_500_€_a_1.000_€"}',
   'My number is +39 333 1234567, my account IT60X0542811101000000123456',
@@ -19,6 +20,8 @@ describe('findUnknownFigures', () => {
     'il numero è 02-12345678',
     'ti chiamiamo al 333 1234567?',
     'il conto è IT60 X054 2811 1010 0000 0123 456',
+    'di solito si parte da 800 €, l’app viene 1.490 € + IVA',
+    'il 40% di chi compra lascia un riscontro, o manda lo scontrino',
     'il primo mese è 0 €',
     'le call sono 3\n1 500 € per il sito, 49 € al mese',
     // Neither prices nor discounts.

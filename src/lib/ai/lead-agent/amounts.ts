@@ -10,9 +10,11 @@ const AMOUNT_RE = new RegExp(
   `${CURRENCY}\\s?(${NUMBER})(${THOUSANDS})|(${NUMBER})(${THOUSANDS})\\s?${CURRENCY}`,
   'giu'
 );
+/** In what we were given: "da 800 a 1.500 €", "1490 + IVA". */
+const ANY_NUMBER_RE = new RegExp(`(${NUMBER})(${THOUSANDS})`, 'giu');
 const PERCENT_RE = new RegExp(`(${NUMBER})\\s?%`, 'gu');
 /** Other percentages are not promises: "100% online". */
-const DISCOUNT_RE = /scont|discount|descuent|descont|\boff\b|할인/i;
+const DISCOUNT_RE = /\bscont(?!r)|discount|descuent|descont|\boff\b|할인/i;
 const PHONE_RE =
   /(?:\+|\b0)\d(?:[\s./-]?\d){7,13}\b|\b\d{3}[\s.-]?\d{3}[\s.-]?\d{3,4}\b/g;
 const IBAN_RE = /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{2,4}){3,8}\b/g;
@@ -20,9 +22,7 @@ const DATE_RE = /\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b/g;
 
 /** "1.500,00", "1,500", "1 500" and "1,5k" are the same 1500. */
 function toNumber(written: string, thousands = ''): number {
-  const plain = written
-    .replace(/[.,\s](?=\d{3}(?!\d))/g, '')
-    .replace(',', '.');
+  const plain = written.replace(/[.,\s](?=\d{3}(?!\d))/g, '').replace(',', '.');
   return Number(plain) * (thousands.trim() ? 1000 : 1);
 }
 
@@ -54,13 +54,15 @@ const squeezed = (text: string) => text.replace(/\s/g, '').toUpperCase();
 export function findUnknownFigures(reply: string, sources: string[]): string[] {
   // Lead Ads writes the answers of a form as "da_500_€_a_1.000_€".
   const given = sources.join('\n').replace(/_/g, ' ');
-  const isNew = (known: Figure[]) => {
-    const values = new Set(known.map(({ value }) => value));
-    return ({ value }: Figure) => value !== '0' && !values.has(value);
-  };
-  const amounts = amountsIn(reply).filter(isNew(amountsIn(given)));
+  const known = new Set(
+    Array.from(given.matchAll(ANY_NUMBER_RE), ([, number, thousands]) =>
+      String(toNumber(number, thousands))
+    ).concat('0')
+  );
+  const isNew = ({ value }: Figure) => !known.has(value);
+  const amounts = amountsIn(reply).filter(isNew);
   const discounts = DISCOUNT_RE.test(reply)
-    ? percentsIn(reply).filter(isNew(percentsIn(given)))
+    ? percentsIn(reply).filter(isNew)
     : [];
 
   const codes = squeezed(given);

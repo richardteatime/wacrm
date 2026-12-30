@@ -100,6 +100,23 @@ export async function enqueueLeadTurn(
 }
 
 /**
+ * The last thing they wrote is still to be answered, even if a turn went over
+ * it: its reply never left, or it passed the chat on without a word.
+ */
+export async function reopenLastMessage(
+  db: SupabaseClient,
+  conversationId: string
+): Promise<void> {
+  const inbound = await countInbound(db, conversationId);
+  const { error } = await db
+    .from('ai_lead_states')
+    .update({ answered_inbound: inbound - 1 })
+    .eq('conversation_id', conversationId)
+    .gte('answered_inbound', inbound);
+  if (error) throw error;
+}
+
+/**
  * Queue a turn for whoever wrote a few minutes ago and has none: we stopped,
  * for a release say, between taking the message and asking for its answer.
  */

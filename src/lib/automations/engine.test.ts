@@ -865,7 +865,7 @@ describe("wait_for_reply", () => {
     vi.mocked(engineSendText).mock.calls.map(([a]) => (a as { text: string }).text);
 
   async function trigger(text: string) {
-    await runAutomationsForTrigger({
+    return runAutomationsForTrigger({
       accountId: ACCOUNT,
       triggerType: "new_message_received",
       contactId: "c1",
@@ -885,6 +885,43 @@ describe("wait_for_reply", () => {
     h.state.owned = { id: "c1" };
     h.state.ownedConversation = { id: "conv1" };
     h.state.automations = [menuAutomation()];
+  });
+
+  describe("whether a run writes to the contact", () => {
+    const wait = (amount: number, unit: string, position = 0) =>
+      step(`w${position}`, "wait", position, { amount, unit });
+    const send = (position: number, parent?: { id: string; branch: "yes" | "no" }) =>
+      step(`s${position}`, "send_message", position, say("Our prices"), parent);
+    const TAG = step("tag", "remove_tag", 0, { tag_id: "t" });
+
+    it.each<[string, Record<string, unknown>[], boolean]>([
+      ["at once", [TAG, send(1)], true],
+      ["with a menu", userMenu(), true],
+      ["in a few minutes", [wait(5, "minutes"), send(1)], true],
+      ["after two short waits", [wait(20, "minutes"), wait(20, "minutes", 1), send(2)], true],
+      [
+        "in one of the branches that follow",
+        [
+          wait(5, "minutes"),
+          step("cond", "condition", 1, contains("x")),
+          send(0, { id: "cond", branch: "no" }),
+        ],
+        true,
+      ],
+      ["never", [TAG], false],
+      ["never, after a while", [wait(5, "minutes"), TAG], false],
+      ["tomorrow", [wait(1, "days"), send(1)], false],
+      ["an hour from now, all told", [wait(30, "minutes"), wait(30, "minutes", 1), send(2)], false],
+    ])("%s", async (_name, steps, writes) => {
+      h.state.steps = steps;
+      await expect(trigger("Hii")).resolves.toBe(writes);
+    });
+
+    it("not when the message did not leave", async () => {
+      h.state.steps = [send(0)];
+      vi.mocked(engineSendText).mockRejectedValueOnce(new Error("Meta"));
+      await expect(trigger("Hii")).resolves.toBe(false);
+    });
   });
 
   it("parks after the buttons instead of evaluating the condition on the trigger text", async () => {

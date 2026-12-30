@@ -17,12 +17,6 @@ const h = vi.hoisted(() => ({
   notifyAiStopped: vi.fn(),
   state: {
     conv: null as Record<string, unknown> | null,
-    /** What the automations did for this contact. */
-    runs: [] as {
-      trigger_event: string
-      created_at: string
-      steps_executed: { step_type: string; status: string }[]
-    }[],
     claim: true as boolean,
     updatePayload: null as Record<string, unknown> | null,
     updates: [] as { payload: Record<string, unknown>; isNull: string[] }[],
@@ -55,27 +49,6 @@ vi.mock('@/lib/notifications/sending-alerts', () => ({
 vi.mock('./admin-client', () => ({
   supabaseAdmin: () => ({
     from: (table: string) => {
-      if (table === 'automation_logs') {
-        let triggers: string[] = []
-        const chain = {
-          select: () => chain,
-          eq: () => chain,
-          in: (_column: string, types: string[]) => {
-            triggers = types
-            return chain
-          },
-          gte: (_column: string, since: string) =>
-            Promise.resolve({
-              data: h.state.runs.filter(
-                (run) =>
-                  triggers.includes(run.trigger_event) &&
-                  run.created_at >= since,
-              ),
-              error: null,
-            }),
-        }
-        return chain
-      }
       if (table === 'messages') {
         const chain = {
           select: () => chain,
@@ -124,17 +97,6 @@ const ARGS = {
   contactId: 'contact-1',
   configOwnerUserId: 'user-1',
   inboundMessageId: 'wamid.inbound-1',
-  receivedAt: '2026-12-30T10:00:00+00:00',
-}
-
-/** An automation run that ends by writing to the contact. */
-const ANSWER = {
-  trigger_event: 'keyword_match',
-  created_at: '2026-12-30T10:00:01+00:00',
-  steps_executed: [
-    { step_type: 'add_tag', status: 'success' },
-    { step_type: 'send_message', status: 'success' },
-  ],
 }
 
 function aiConfig(overrides: Partial<AiConfig> = {}): AiConfig {
@@ -159,7 +121,6 @@ beforeEach(() => {
     ai_autoreply_disabled: false,
     ai_reply_count: 0,
   }
-  h.state.runs = []
   h.state.claim = true
   h.state.updatePayload = null
   h.state.updates = []
@@ -202,26 +163,6 @@ describe('dispatchInboundToAiReply — eligibility gates', () => {
     expect(h.retrieveKnowledge).toHaveBeenCalled()
     const systemPrompt = h.generateReply.mock.calls[0][0].systemPrompt as string
     expect(systemPrompt).toContain('Returns accepted within 30 days.')
-  })
-
-  it('stands down when an automation has answered the message', async () => {
-    h.state.runs = [ANSWER]
-    await dispatchInboundToAiReply(ARGS)
-    expect(h.generateReply).not.toHaveBeenCalled()
-    expect(h.engineSendText).not.toHaveBeenCalled()
-    expect(h.sendTypingIndicator).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    ['only tagged the contact', { steps_executed: [{ step_type: 'add_tag', status: 'success' }] }],
-    ['failed to send', { steps_executed: [{ step_type: 'send_message', status: 'failed' }] }],
-    ['has yet to send', { steps_executed: [{ step_type: 'wait', status: 'success' }] }],
-    ['welcomed a new contact', { trigger_event: 'first_inbound_message' }],
-    ['answered an earlier message', { created_at: '2026-12-30T09:59:59+00:00' }],
-  ])('answers when an automation %s', async (_name, run) => {
-    h.state.runs = [{ ...ANSWER, ...run }]
-    await dispatchInboundToAiReply(ARGS)
-    expect(h.engineSendText).toHaveBeenCalledTimes(1)
   })
 
   it('does not send when the atomic slot claim loses the race', async () => {
@@ -490,15 +431,6 @@ describe('dispatchInboundToAiReply — qualify mode', () => {
     await dispatchInboundToAiReply(ARGS)
     expect(h.enqueueLeadTurn).not.toHaveBeenCalled()
   })
-
-  it.each(['new_message_received', 'keyword_match', 'interactive_reply'])(
-    'stays out when an automation has answered: %s',
-    async (trigger_event) => {
-      h.state.runs = [{ ...ANSWER, trigger_event }]
-      await dispatchInboundToAiReply(ARGS)
-      expect(h.enqueueLeadTurn).not.toHaveBeenCalled()
-    },
-  )
 
   it('never throws, even when the queue is unreachable', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})

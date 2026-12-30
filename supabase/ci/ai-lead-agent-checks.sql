@@ -338,6 +338,14 @@ BEGIN
     ['who wrote long ago', $c$UPDATE conversations SET last_inbound_at = now() - interval '16 minutes'$c$],
     ['who got an answer', $c$INSERT INTO messages (conversation_id, sender_type, content_text)
       VALUES ('d0000000-0000-4000-8000-000000000007', 'bot', 'here I am')$c$],
+    ['who is about to hear from an automation', $c$WITH a AS (
+        INSERT INTO automations (user_id, account_id, name, trigger_type)
+        VALUES ('a0000000-0000-4000-8000-000000000001', current_setting('ci.account_a')::uuid, 'Prices', 'keyword_match')
+        RETURNING id
+      )
+      INSERT INTO automation_pending_executions (automation_id, user_id, account_id, contact_id, next_step_position, run_at)
+      SELECT id, 'a0000000-0000-4000-8000-000000000001', current_setting('ci.account_a')::uuid,
+             'c0000000-0000-4000-8000-000000000007', 1, now() + interval '5 minutes' FROM a$c$],
     ['who has nothing left to be answered', $c$INSERT INTO ai_lead_states (conversation_id, account_id, answered_inbound)
       VALUES ('d0000000-0000-4000-8000-000000000007', current_setting('ci.account_a')::uuid, 1)$c$],
     ['who has a turn queued', $c$INSERT INTO ai_turn_jobs (conversation_id, account_id, created_at)

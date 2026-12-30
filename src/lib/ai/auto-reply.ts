@@ -18,8 +18,6 @@ import {
   loadAccountMetaCredentials,
 } from '@/lib/flows/meta-send'
 import { sendTypingIndicator } from '@/lib/whatsapp/meta-api'
-import { SEND_STEPS } from '@/lib/automations/send-steps'
-import type { AutomationLogStepResult } from '@/types'
 import {
   notifyAiStopped,
   notifyNoAnswer,
@@ -44,24 +42,23 @@ interface DispatchArgs {
   kind?: 'text' | 'tap' | 'other'
   /** What it says, for the alert when nobody is going to answer it. */
   text?: string
-  /** The time of the message in the chat, ISO. */
-  receivedAt: string
 }
 
 /**
  * AI auto-reply for a freshly-arrived inbound message.
  *
  * Invoked from the WhatsApp webhook's `after()` block, only when no
- * deterministic flow consumed the message (flows win). Mirrors the flow
- * runner's contract: it owns its try/catch and NEVER throws — a failing
- * or slow LLM call must not affect the webhook's 200 to Meta.
+ * deterministic flow consumed the message and no automation answers it
+ * (both win). That one is active says little: a keyword may not match, an
+ * "out of office" stays quiet during the day. Mirrors the flow runner's
+ * contract: it owns its try/catch and NEVER throws — a failing or slow LLM
+ * call must not affect the webhook's 200 to Meta.
  *
  * In `qualify` mode the reply is not written here: a turn is queued for the
  * lead agent (see `lead-agent/queue.ts`) and run a few seconds later.
  *
  * Eligibility gates (any → silent no-op):
  *   - AI off / auto-reply disabled for the account
- *   - an automation has already answered this message
  *   - a human agent is assigned (they own the thread)
  *   - auto-reply was disabled for this conversation (prior handoff)
  *     — in both of these people are told that somebody is waiting
@@ -92,13 +89,6 @@ export async function dispatchInboundToAiReply(
     const config = await loadAiConfig(accountId)
     if (!config || !config.autoReplyEnabled) return
     if (!config.leadAgent && kind !== 'text') return
-
-    // Deterministic, user-configured responders win over the LLM — the
-    // caller already excludes messages a Flow consumed, and has run the
-    // automations for this one. That one of them is active says little: a
-    // keyword may not match, an "out of office" stays quiet during the day.
-    // So we stand down only when one has answered this very message.
-    if (await isAnswered(db, args)) return
 
     const { data: conv, error: convErr } = await db
       .from('conversations')
@@ -249,34 +239,6 @@ export async function dispatchInboundToAiReply(
     console.error('[ai auto-reply] dispatch failed:', err)
     await notifyAiStopped(supabaseAdmin(), accountId, err)
   }
-}
-
-/** They react to what a message says. The others, like a welcome at the first
- *  one, do not answer it. */
-const ANSWERING_TRIGGERS = [
-  'new_message_received',
-  'keyword_match',
-  'interactive_reply',
-]
-
-/** Has an automation answered this message? */
-async function isAnswered(
-  db: ReturnType<typeof supabaseAdmin>,
-  { contactId, receivedAt }: DispatchArgs,
-): Promise<boolean> {
-  const { data, error } = await db
-    .from('automation_logs')
-    .select('steps_executed')
-    .eq('contact_id', contactId)
-    .in('trigger_event', ANSWERING_TRIGGERS)
-    .gte('created_at', receivedAt)
-  if (error) throw error
-  const steps = data.flatMap(
-    (run) => run.steps_executed as AutomationLogStepResult[],
-  )
-  return steps.some(
-    (step) => SEND_STEPS.has(step.step_type) && step.status === 'success',
-  )
 }
 
 async function hasNewerInbound(

@@ -80,8 +80,12 @@ export interface DispatchInput {
  * Must never throw — callers use fire-and-forget from the webhook.
  * All errors are caught and logged; per-automation failures are
  * recorded into automation_logs with status='failed'.
+ *
+ * Returns whether one of them writes to the contact: it has, or it will
+ * within the hour. A message that sets one off has its answer.
  */
-export async function runAutomationsForTrigger(input: DispatchInput): Promise<void> {
+export async function runAutomationsForTrigger(input: DispatchInput): Promise<boolean> {
+  let writes = false
   try {
     const db = supabaseAdmin()
 
@@ -101,11 +105,11 @@ export async function runAutomationsForTrigger(input: DispatchInput): Promise<vo
         .maybeSingle()
       if (ownErr) {
         console.error('[automations] contact ownership check failed:', ownErr)
-        return
+        return false
       }
       if (!owned) {
         console.warn('[automations] contact not in account, refusing dispatch', input.contactId)
-        return
+        return false
       }
     }
 
@@ -124,14 +128,14 @@ export async function runAutomationsForTrigger(input: DispatchInput): Promise<vo
         .maybeSingle()
       if (convErr) {
         console.error('[automations] conversation ownership check failed:', convErr)
-        return
+        return false
       }
       if (!conv) {
         console.warn(
           '[automations] conversation not in account, refusing dispatch',
           input.context.conversation_id,
         )
-        return
+        return false
       }
     }
 
@@ -144,14 +148,14 @@ export async function runAutomationsForTrigger(input: DispatchInput): Promise<vo
 
     if (error) {
       console.error('[automations] fetch failed:', error)
-      return
+      return false
     }
-    if (!automations || automations.length === 0) return
+    if (!automations || automations.length === 0) return false
 
     for (const automation of automations as Automation[]) {
       if (!triggerMatches(automation, input.context)) continue
       try {
-        await executeAutomation(automation, input)
+        if (await executeAutomation(automation, input)) writes = true
       } catch (err) {
         console.error('[automations] execute failed:', automation.id, err)
       }
@@ -159,6 +163,7 @@ export async function runAutomationsForTrigger(input: DispatchInput): Promise<vo
   } catch (err) {
     console.error('[automations] dispatch failed:', err)
   }
+  return writes
 }
 
 /**
@@ -451,7 +456,8 @@ export async function requeueStalledExecutions(now: Date = new Date()): Promise<
 // Internal execution
 // ------------------------------------------------------------
 
-async function executeAutomation(automation: Automation, input: DispatchInput) {
+/** Returns whether the run writes to the contact, now or in a while. */
+async function executeAutomation(automation: Automation, input: DispatchInput): Promise<boolean> {
   const db = supabaseAdmin()
 
   const { data: log, error: logErr } = await db
@@ -482,9 +488,10 @@ async function executeAutomation(automation: Automation, input: DispatchInput) {
 
   if (logErr || !log) {
     console.error('[automations] cannot create log:', logErr)
-    return
+    return false
   }
 
+  const run = { writes: false }
   await executeStepsFrom({
     automation,
     contactId: input.contactId ?? null,
@@ -494,6 +501,7 @@ async function executeAutomation(automation: Automation, input: DispatchInput) {
     startPosition: 0,
     logId: log.id,
     triggerEvent: input.triggerType,
+    run,
   })
 
   // Atomic counter update via the SQL function from migration 007.
@@ -506,6 +514,7 @@ async function executeAutomation(automation: Automation, input: DispatchInput) {
   if (rpcErr) {
     console.error('[automations] increment counter failed:', rpcErr)
   }
+  return run.writes
 }
 
 interface ExecuteArgs {
@@ -518,6 +527,8 @@ interface ExecuteArgs {
   logId: string | null
   triggerEvent: string
   scopeChain?: readonly string[]
+  /** Shared by all of its scopes. Nobody asks once it has been parked. */
+  run?: { writes: boolean }
 }
 
 /**
@@ -559,7 +570,7 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
   let status: 'success' | 'partial' | 'failed' = 'success'
   let errorMessage: string | null = null
 
-  for (const step of steps as AutomationStep[]) {
+  for (const [index, step] of (steps as AutomationStep[]).entries()) {
     // `wait` is the suspension point: enqueue and stop processing this
     // scope. The cron endpoint will pick it up later.
     if (step.step_type === 'wait') {
@@ -582,6 +593,7 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
         status: 'success',
         detail: tLog('waiting', { amount: cfg.amount, unit: cfg.unit }),
       })
+      if (args.run && (await writesSoon(steps.slice(index)))) args.run.writes = true
       return suspend(args, results, errorMessage)
     }
 
@@ -625,6 +637,7 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
         await assertWithinHours(db, args.automation.account_id)
       }
       const detail = await runStep(step, args)
+      if (args.run && SEND_STEPS.has(step.step_type)) args.run.writes = true
       if (waitsForReply(step)) {
         await parkForReply(step, args)
         results.push({
@@ -684,6 +697,28 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
     await appendResults(args.logId, results, null, errorMessage)
   }
   return status === 'failed' ? 'failed' : 'completed'
+}
+
+/**
+ * Will a run that stops here write to the contact while the conversation is
+ * still going on? `steps` starts with its wait. Of a condition, either branch
+ * will do: which one it takes is not known yet.
+ */
+async function writesSoon(steps: AutomationStep[]): Promise<boolean> {
+  let waited = 0
+  for (const step of steps) {
+    if (step.step_type === 'wait') waited += waitMs(step.step_config as WaitStepConfig)
+    if (waited >= LONG_WAIT_MINUTES * 60_000) return false
+    if (SEND_STEPS.has(step.step_type)) return true
+    if (step.step_type === 'condition') {
+      const { data } = await supabaseAdmin()
+        .from('automation_steps')
+        .select('step_type')
+        .eq('parent_step_id', step.id)
+      if ((data ?? []).some((child) => SEND_STEPS.has(child.step_type))) return true
+    }
+  }
+  return false
 }
 
 /** Record a parked scope's results and report the suspension upward. */
@@ -923,7 +958,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         return tLog('tagAddedNoDispatch', { tag: cfg.tag_id, depth })
       }
 
-      await runAutomationsForTrigger({
+      const writes = await runAutomationsForTrigger({
         accountId: args.automation.account_id,
         triggerType: 'tag_added',
         contactId: args.contactId,
@@ -936,6 +971,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
           },
         },
       })
+      if (args.run && writes) args.run.writes = true
       return tLog('tagAdded', { tag: cfg.tag_id })
     }
 

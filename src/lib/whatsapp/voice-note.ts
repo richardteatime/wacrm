@@ -114,9 +114,7 @@ export async function recoverVoiceNotes(db: SupabaseClient): Promise<number> {
   const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
   const { data, error } = await db
     .from('messages')
-    .select(
-      'id, conversation_id, created_at, conversations!inner(account_id, contact_id)'
-    )
+    .select('id, conversation_id, conversations!inner(account_id, contact_id)')
     .eq('sender_type', 'customer')
     .eq('content_type', 'audio')
     .is('content_text', null)
@@ -145,7 +143,6 @@ export async function recoverVoiceNotes(db: SupabaseClient): Promise<number> {
       contactId: conversation.contact_id,
       configOwnerUserId: '', // only signs answers to texts
       kind: 'other',
-      receivedAt: row.created_at,
     });
     recovered++;
   }
