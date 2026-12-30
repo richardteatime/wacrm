@@ -26,7 +26,10 @@ BEGIN
   INSERT INTO message_templates (user_id, account_id, name, language, body_text, status)
   VALUES (v_owner, v_a, 'first', 'it', 'Ciao', 'APPROVED'),
          (v_owner, v_a, 'second', 'it', 'Ciao', 'APPROVED'),
-         (v_owner, v_a, 'earlier', 'it', 'Ciao', 'APPROVED');
+         (v_owner, v_a, 'earlier', 'it', 'Ciao', 'APPROVED'),
+         (v_owner, v_a, 'third', 'it', 'Ciao', 'APPROVED'),
+         (v_owner, v_a, 'fourth', 'it', 'Ciao', 'APPROVED'),
+         (v_owner, v_a, 'fifth', 'it', 'Ciao', 'APPROVED');
 
   -- Wrote 50 hours ago, got an answer a minute later, and then silence.
   INSERT INTO contacts (id, user_id, account_id, phone)
@@ -205,6 +208,30 @@ SELECT pg_temp.expect('silent again after an answer: not the first again', NULL,
   $$SELECT pg_temp.already_sent('{first}', '100 hours')$$);
 SELECT pg_temp.expect('a new form starts over', 'first',
   $$SELECT pg_temp.already_sent('{first,second}', '30 days'), pg_temp.fill_form('51 hours')$$);
+
+-- Five of them reach four weeks of silence, for somebody who only ever filled
+-- in the form.
+CREATE FUNCTION pg_temp.five(p_sent text[], p_silence interval, p_since_last interval) RETURNS void LANGUAGE sql AS $$
+  UPDATE ai_configs SET followup_steps =
+    '[{"hours":48,"template":"first","language":"it"}, {"hours":72,"template":"second","language":"it"},
+      {"hours":168,"template":"third","language":"it"}, {"hours":336,"template":"fourth","language":"it"},
+      {"hours":672,"template":"fifth","language":"it"}]';
+  SELECT pg_temp.never_wrote(), pg_temp.fill_form(p_silence + interval '1 minute');
+  UPDATE messages SET created_at = now() - p_silence;
+  UPDATE conversations SET last_message_at = now() - p_since_last;
+  INSERT INTO ai_lead_states (conversation_id, account_id, followups_sent, next_followup_at)
+  SELECT id, account_id, p_sent, now() - p_since_last + interval '12 hours' FROM conversations;
+$$;
+SELECT pg_temp.expect('the third after a week', 'third',
+  $$SELECT pg_temp.five('{first,second}', '169 hours', '97 hours')$$);
+SELECT pg_temp.expect('the fifth after four weeks', 'fifth',
+  $$SELECT pg_temp.five('{first,second,third,fourth}', '673 hours', '337 hours')$$);
+SELECT pg_temp.expect('no sixth', NULL,
+  $$SELECT pg_temp.five('{first,second,third,fourth,fifth}', '700 hours', '28 hours')$$);
+-- They come in order, each within two days of its time: whoever missed one
+-- gets none of those after it.
+SELECT pg_temp.expect('the first was missed', NULL,
+  $$SELECT pg_temp.five('{}', '169 hours', '169 hours')$$);
 
 DO $$
 DECLARE

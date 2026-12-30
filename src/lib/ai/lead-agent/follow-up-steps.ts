@@ -10,7 +10,7 @@ export interface FollowUpStep extends SavedTemplate {
 }
 
 export const FOLLOW_UP_LIMITS = {
-  max: 3,
+  max: 5,
   /** Between one and the next, and before the first. */
   gapHours: 12,
   maxHours: 30 * 24,

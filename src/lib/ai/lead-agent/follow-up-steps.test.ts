@@ -30,6 +30,7 @@ beforeEach(() => {
     template({ name: 'hello', body_text: 'Ciao {{1}}, {{2}}?' }),
     template({ name: 'code', header_type: 'text', header_content: '{{1}}' }),
     template({ name: 'theirs', account_id: 'b' }),
+    ...['tips', 'video', 'goodbye'].map((name) => template({ name })),
   ];
 });
 
@@ -58,13 +59,28 @@ describe('parseFollowUpSteps', () => {
     ]);
   });
 
+  it('reach four weeks of silence', async () => {
+    const steps = [
+      step(),
+      step({ hours: 72, template: 'hello', variables: { '1': 'a', '2': 'b' } }),
+      step({ hours: 168, template: 'tips' }),
+      step({ hours: 336, template: 'video' }),
+      step({ hours: 672, template: 'goodbye' }),
+    ];
+    await expect(parse(steps)).resolves.toEqual(steps);
+  });
+
   it('may be emptied', async () => {
     await expect(parse([])).resolves.toEqual([]);
   });
 
   it.each([
-    ['something else', 'soon', 'at most 3'],
-    ['too many', [12, 24, 36, 48].map((hours) => step({ hours })), 'at most 3'],
+    ['something else', 'soon', 'at most 5'],
+    [
+      'too many',
+      [12, 24, 36, 48, 60, 72].map((hours) => step({ hours })),
+      'at most 5',
+    ],
     ['nothing in particular', [null], 'Follow-up 1'],
     ['a fraction of an hour', [step({ hours: 48.5 })], 'from 12 to 720'],
     ['text for the hours', [step({ hours: '48' })], 'from 12 to 720'],
