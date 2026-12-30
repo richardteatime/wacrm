@@ -191,9 +191,11 @@ If the server cannot reach `graph.facebook.com` at all:
 4. Confirm the webhook itself: in the Meta App → WhatsApp →
    Configuration, the callback URL must be `https://<your host>/api/whatsapp/webhook`,
    the verify token must match the one saved here, and the `messages`
-   field must be subscribed. `META_APP_SECRET` in the server
-   environment must be *that* app's secret, or every delivery is
-   rejected with a 401 before wacrm looks at it.
+   field must be subscribed. *That* app's secret must be in
+   `META_APP_SECRET` in the server environment, or saved by the same
+   account in Lead Ads, or every delivery is rejected with a 401 before
+   wacrm looks at it. The app must also be in Live mode: in Dev mode Meta
+   does not send every webhook.
 
 ## Where the mapping lives
 

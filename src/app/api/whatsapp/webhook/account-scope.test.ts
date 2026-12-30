@@ -379,4 +379,47 @@ describe('webhook deliveries from several Meta apps stay inside their own accoun
     await deliver(SECOND_APP_SECRET, statusEntry('waba-1', 'pn-1', 'wamid.first'))
     expect(fetchMock).toHaveBeenCalledTimes(callsForFirstDelivery)
   })
+
+  describe('when the environment does not list the app of an account', () => {
+    beforeEach(() => {
+      vi.stubEnv('META_APP_SECRET', 'secret-of-no-app')
+      h.tables.meta_lead_ads_configs = [
+        {
+          account_id: 'acc-1',
+          app_id: '1001',
+          page_id: '9001',
+          app_secret_encrypted: encrypt(FIRST_APP_SECRET),
+          page_access_token_encrypted: encrypt('page-token'),
+          verify_token_encrypted: encrypt('verify-token'),
+        },
+      ]
+    })
+
+    it('accepts the one that already delivers its leads', async () => {
+      const response = await deliver(FIRST_APP_SECRET, messageEntry('waba-1', 'pn-1'))
+      expect(response.status).toBe(200)
+      expect(config('acc-1')?.registered_at).not.toBeNull()
+      await deliver(FIRST_APP_SECRET, statusEntry('waba-1', 'pn-1', 'wamid.first'))
+      expect(recipient('recipient-1')?.status).toBe('failed')
+    })
+
+    it('does not let that one speak for another account', async () => {
+      await deliver(FIRST_APP_SECRET, messageEntry('waba-2', 'pn-2'))
+      expect(config('acc-2')?.registered_at).toBeNull()
+      await deliver(
+        FIRST_APP_SECRET,
+        templateEntry('waba-2', 'message_template_status_update', {
+          event: 'DISABLED',
+          message_template_id: '222',
+        }),
+      )
+      expect(template('template-2')?.status).toBe('APPROVED')
+    })
+
+    it('refuses everybody else', async () => {
+      const response = await deliver(SECOND_APP_SECRET, messageEntry('waba-2', 'pn-2'))
+      expect(response.status).toBe(401)
+      expect(config('acc-2')?.registered_at).toBeNull()
+    })
+  })
 })

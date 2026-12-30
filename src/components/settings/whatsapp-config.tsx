@@ -1053,6 +1053,7 @@ export function WhatsAppConfig() {
                     <li dangerouslySetInnerHTML={{ __html: t.raw('step4_3') }} />
                     <li dangerouslySetInnerHTML={{ __html: t.raw('step4_4') }} />
                     <li>{t('step4_5')}</li>
+                    <li>{t('step4_6')}</li>
                   </ol>
                 </AccordionContent>
               </AccordionItem>

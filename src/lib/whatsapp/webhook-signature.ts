@@ -54,6 +54,8 @@ function signatureMatches(rawBody: string, signatureHeader: string, secret: stri
 export interface WebhookSigner {
   secret: string
   hasOtherApps: boolean
+  /** The only accounts it speaks for, when they saved the secret themselves. */
+  accountIds?: string[]
 }
 
 export function verifyMetaWebhookSignature(

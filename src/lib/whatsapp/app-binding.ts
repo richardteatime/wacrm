@@ -1,8 +1,9 @@
 import crypto from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { findSigningSecret, loadStoredLeadAdsConfigs } from '@/lib/meta-lead-ads/config'
 import { decrypt } from './encryption'
 import { checkAppSecretOwnsToken } from './meta-api'
-import type { WebhookSigner } from './webhook-signature'
+import { verifyMetaWebhookSignature, type WebhookSigner } from './webhook-signature'
 
 export interface AppBindingConfig {
   id: string
@@ -48,11 +49,39 @@ async function rememberBinding(
   }
 }
 
+/**
+ * The app that signed a delivery, or null when it is none of ours. Those in
+ * the environment come first. An account whose leads already arrive has saved
+ * the secret of its app in Lead Ads: that app can deliver its messages too,
+ * and nobody else's. A failed lookup throws, so that Meta tries again.
+ */
+export async function findWebhookSigner(
+  db: SupabaseClient,
+  rawBody: string,
+  signatureHeader: string | null,
+): Promise<WebhookSigner | null> {
+  const listed = verifyMetaWebhookSignature(rawBody, signatureHeader)
+  if (listed || !signatureHeader) return listed
+
+  const { configs } = await loadStoredLeadAdsConfigs(db)
+  const secret = findSigningSecret(
+    rawBody,
+    signatureHeader,
+    configs.map((config) => config.appSecret),
+  )
+  if (secret === null) return null
+  const accountIds = configs
+    .filter((config) => config.appSecret === secret)
+    .map((config) => config.accountId)
+  return { secret, hasOtherApps: true, accountIds }
+}
+
 export async function isSignedByAccountApp(
   db: SupabaseClient,
   config: AppBindingConfig,
   signer: WebhookSigner,
 ): Promise<boolean> {
+  if (signer.accountIds) return signer.accountIds.includes(config.account_id)
   if (!signer.hasOtherApps) return true
 
   let accessToken: string

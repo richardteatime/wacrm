@@ -18,8 +18,9 @@ app secrets. This page walks through the three setups.
 
 Meta signs every webhook delivery with the secret of the App the WABA
 is subscribed to. wacrm checks that signature against
-`META_APP_SECRET` before it looks at the body, then routes the payload
-to the account whose row holds the `phone_number_id` in the delivery.
+`META_APP_SECRET`, then against the secrets saved in Lead Ads, before it
+looks at the body, then routes the payload to the account whose row holds
+the `phone_number_id` in the delivery.
 When several apps are listed, it also checks that the signing app is the
 one behind that account's access token (see setup B).
 
@@ -47,6 +48,11 @@ On save, wacrm verifies the number with the token, registers it
 WABA to the app (`POST /{waba_id}/subscribed_apps`).
 From then on Meta delivers every WABA's events to the one callback URL
 and wacrm fans them out by `phone_number_id`.
+
+**Leads already arrive from that app?** An account that saved its Meta App
+in **Lead Ads** needs nothing in `META_APP_SECRET` to put its WhatsApp
+number on the same app. Deliveries signed with the secret saved there are
+accepted, for that account only.
 
 Constraints:
 
@@ -78,7 +84,8 @@ so wacrm needs all of them.
    Whitespace around commas is ignored, empty slots are dropped. A
    delivery is accepted when its `X-Hub-Signature-256` matches **any**
    listed secret; each comparison is constant-time. An empty or
-   comma-only value still fails closed — every request is rejected.
+   comma-only value still fails closed — every request is rejected,
+   except those of an app saved in Lead Ads (see setup A).
 3. Each wacrm account connects its number exactly as in setup A, using a
    token generated inside the Business portfolio that owns its app.
    The save subscribes the WABA to *that* app (the one the token
@@ -136,7 +143,7 @@ template header upload.
   subscribe the WABA to its app — re-enter the token and save again.
 * A webhook delivery that is rejected with 401 means no configured
   secret produced its signature — the WABA is subscribed to an app
-  whose secret is missing from `META_APP_SECRET`.
+  whose secret is neither in `META_APP_SECRET` nor saved in Lead Ads.
 * A webhook delivery that returns 200 but stores nothing, with
   `[webhook] delivery for account … ignored` in the server log, failed the
   app check from setup B. The rest of the line gives the reason. Generate
