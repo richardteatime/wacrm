@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { BOOKING_FORM_ID } from '@/lib/leads/routing';
 import { isPlaceholderContactName } from '@/lib/whatsapp/wa-identity';
 import { retrieveKnowledge } from '../knowledge';
 import type { AiConfig, ChatMessage } from '../types';
@@ -8,6 +9,8 @@ import type { LeadFacts } from './prompt';
 // errors throw: answering without the price list would look like an
 // answer, while a failed turn is simply retried.
 
+/** The ad, the website, the calendar: people go through more than one. */
+const MAX_FORMS = 5;
 const MAX_ANSWERS = 30;
 const MAX_ANSWER_CHARS = 300;
 
@@ -20,7 +23,7 @@ export async function loadLeadFacts(
   accountId: string,
   contactId: string
 ): Promise<LeadFacts> {
-  const [contact, intake] = await Promise.all([
+  const [contact, intakes] = await Promise.all([
     db
       .from('contacts')
       .select('name, phone, email, wa_username, wa_user_id, referral_source')
@@ -29,20 +32,26 @@ export async function loadLeadFacts(
       .maybeSingle(),
     db
       .from('lead_intakes')
-      .select('form_name, campaign_name, segment, name, email, answers')
+      .select(
+        'form_id, form_name, campaign_name, segment, name, email, answers'
+      )
       .eq('contact_id', contactId)
       .eq('account_id', accountId)
       .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle(),
+      .limit(MAX_FORMS),
   ]);
   if (contact.error) throw contact.error;
-  if (intake.error) throw intake.error;
+  if (intakes.error) throw intakes.error;
 
   const person = contact.data;
-  const form = intake.data;
+  const forms = intakes.data ?? [];
+  // Booking a call is not where somebody came from, unless it is all we have.
+  const form = forms.find((f) => f.form_id !== BOOKING_FORM_ID) ?? forms[0];
   const ad = person?.referral_source as { headline?: string } | null;
-  const answers = Object.entries((form?.answers ?? {}) as object);
+  // All they said, and the last word on what they said twice.
+  const answers = Object.entries(
+    Object.assign({}, ...forms.map((f) => f.answers).reverse()) as object
+  );
   return {
     name:
       form?.name ??

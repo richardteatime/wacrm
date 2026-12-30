@@ -1,4 +1,4 @@
--- Who gets a follow-up, and who does not (migration 081), run by
+-- Who gets a follow-up, and who does not (migrations 081 and 093), run by
 -- `.github/workflows/migrations.yml` against the freshly migrated
 -- database. One lead who is due, then one change at a time. Everything
 -- happens in one transaction and is rolled back, so now() stands still.
@@ -145,9 +145,16 @@ CREATE FUNCTION pg_temp.never_wrote() RETURNS void LANGUAGE sql AS $$
   UPDATE conversations SET last_inbound_at = NULL;
 $$;
 CREATE FUNCTION pg_temp.fill_form(p_ago interval) RETURNS void LANGUAGE sql AS $$
-  INSERT INTO lead_intakes (account_id, contact_id, external_id, external_id_kind, segment, phone,
+  INSERT INTO lead_intakes (account_id, contact_id, external_id, external_id_kind, segment, tags, phone,
                             raw_payload, created_at)
-  SELECT account_id, id, 'lead-1', 'content_hash', 'site', phone, '{}', now() - p_ago FROM contacts;
+  SELECT account_id, id, 'lead-1', 'content_hash', 'site', '{form:ad,segment:site}', phone, '{}',
+         now() - p_ago FROM contacts;
+$$;
+-- The website or the calendar, after that: it joins the deal they have.
+CREATE FUNCTION pg_temp.fill_another(p_ago interval, p_tags text[]) RETURNS void LANGUAGE sql AS $$
+  INSERT INTO lead_intakes (account_id, contact_id, external_id, external_id_kind, segment, tags, phone,
+                            raw_payload, created_at)
+  SELECT account_id, id, 'lead-2', 'content_hash', 'site', p_tags, phone, '{}', now() - p_ago FROM contacts;
 $$;
 SELECT pg_temp.expect('only ever got a broadcast', NULL, 'SELECT pg_temp.never_wrote()');
 SELECT pg_temp.expect('never answered the welcome, sent just before the form was recorded', 'first',
@@ -162,6 +169,12 @@ SELECT pg_temp.expect('the same, a month later', 'first',
 SELECT pg_temp.expect('the welcome never arrived', NULL,
   $$SELECT pg_temp.never_wrote(), pg_temp.fill_form('51 hours'); UPDATE messages SET status = 'failed'$$);
 SELECT pg_temp.expect('just filled in another form', NULL, $$SELECT pg_temp.fill_form('1 hour')$$);
+SELECT pg_temp.expect('went on to the website after the welcome', 'first',
+  $$SELECT pg_temp.never_wrote(), pg_temp.fill_form('2998 minutes'), pg_temp.fill_another('2980 minutes', '{form:site}')$$);
+SELECT pg_temp.expect('booked a call after the welcome and called it off', 'first',
+  $$SELECT pg_temp.never_wrote(), pg_temp.fill_form('2998 minutes'), pg_temp.fill_another('2980 minutes', '{}');
+    INSERT INTO appointments (account_id, contact_id, starts_at, booked_by, status)
+    SELECT account_id, id, now() + interval '1 day', 'contact', 'cancelled' FROM contacts$$);
 SELECT pg_temp.expect('was never answered by the agent', NULL,
   $$UPDATE ai_lead_states SET answered_inbound = 0$$);
 

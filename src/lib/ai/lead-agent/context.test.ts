@@ -38,6 +38,7 @@ describe('loadLeadFacts', () => {
     intake({
       name: 'M.',
       form_name: 'Vecchio',
+      answers: { citta: 'Milano', budget: '500' },
       created_at: '2026-01-01T00:00:00Z',
     });
     intake({
@@ -52,9 +53,33 @@ describe('loadLeadFacts', () => {
       name: 'Marco Rossi',
       email: 'marco@posta.it',
       source: 'Siti web',
-      answers: { citta: 'Pavia' },
+      answers: { citta: 'Pavia', budget: '500' },
     });
     expect((facts.answers.note as string).length).toBe(300);
+  });
+
+  it('adds what they said booking a call, which is not where they came from', async () => {
+    contact({ name: 'Marco' });
+    intake({
+      name: 'Marco',
+      campaign_name: 'Natale',
+      answers: { budget: '500' },
+      created_at: '2026-01-01T00:00:00Z',
+    });
+    intake({
+      name: 'Marco R.',
+      form_id: 'cal.com',
+      form_name: 'Prima call',
+      answers: { cosa_vendi: 'Caffè' },
+      created_at: '2026-01-02T00:00:00Z',
+    });
+    await expect(loadLeadFacts(client(), ACCOUNT, 'ct')).resolves.toMatchObject(
+      {
+        name: 'Marco',
+        source: 'Natale',
+        answers: { budget: '500', cosa_vendi: 'Caffè' },
+      }
+    );
   });
 
   it('knows an ad lead by the ad, and a phone number is not a name', async () => {
