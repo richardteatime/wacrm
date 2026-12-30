@@ -14,6 +14,8 @@ const t = getT('LibErrors')
 
 const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages'
 const ANTHROPIC_VERSION = '2023-06-01'
+/** Some older models refuse a request that sets it. */
+const TAKES_EFFORT = /^claude-[a-z]+-(?:[5-9]|\d\d)(?:-|$)/
 
 interface AnthropicResponse {
   content?: { type?: string; text?: string }[]
@@ -46,6 +48,7 @@ function normalizeForAnthropic(messages: ChatMessage[]): ChatMessage[] {
  */
 export async function generateAnthropic(args: ProviderArgs): Promise<ProviderResult> {
   const { apiKey, model, systemPrompt, messages, timeoutMs, schema, maxOutputTokens } = args
+  const effort = TAKES_EFFORT.test(model) ? args.effort : undefined
 
   let res: Response
   try {
@@ -61,7 +64,12 @@ export async function generateAnthropic(args: ProviderArgs): Promise<ProviderRes
         system: systemPrompt,
         max_tokens: maxOutputTokens ?? MAX_OUTPUT_TOKENS,
         messages: normalizeForAnthropic(messages),
-        ...(schema && { output_config: { format: { type: 'json_schema', schema } } }),
+        ...((schema || effort) && {
+          output_config: {
+            ...(effort && { effort }),
+            ...(schema && { format: { type: 'json_schema', schema } }),
+          },
+        }),
       }),
       signal: AbortSignal.timeout(timeoutMs),
     })

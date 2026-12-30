@@ -10,6 +10,7 @@ import { HANDOFF_SENTINEL, aiRequestTimeoutMs } from './defaults'
 import { generateOpenAi } from './providers/openai'
 import { generateOpenAiCompatible } from './providers/openai-compatible'
 import { generateAnthropic } from './providers/anthropic'
+import type { ProviderArgs } from './providers/shared'
 
 export interface GenerateArgs {
   config: AiConfig
@@ -23,6 +24,7 @@ export interface GenerateStructuredArgs extends GenerateArgs {
   /** JSON Schema for the reply. A request, not a guarantee: validate. */
   schema: object
   maxOutputTokens: number
+  effort?: ProviderArgs['effort']
 }
 
 /**
@@ -60,7 +62,7 @@ const OUR_TURN: ChatMessage = {
 async function callProvider(
   args: GenerateArgs & Partial<GenerateStructuredArgs>,
 ): Promise<ProviderResult> {
-  const { config, systemPrompt, messages, schema, maxOutputTokens } = args
+  const { config, systemPrompt, messages, schema, maxOutputTokens, effort } = args
   const timeoutMs = aiRequestTimeoutMs()
   const providerArgs = {
     apiKey: config.apiKey,
@@ -71,6 +73,7 @@ async function callProvider(
     baseUrl: config.baseUrl,
     schema,
     maxOutputTokens,
+    effort,
   }
 
   switch (config.provider) {

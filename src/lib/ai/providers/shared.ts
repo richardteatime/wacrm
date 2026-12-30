@@ -21,6 +21,9 @@ export interface ProviderArgs {
   schema?: object
   /** Defaults to `MAX_OUTPUT_TOKENS`. */
   maxOutputTokens?: number
+  /** How long to think before answering, where the model lets us say it.
+   *  Defaults to what the provider thinks best. */
+  effort?: 'low' | 'medium' | 'high'
 }
 
 /**

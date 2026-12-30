@@ -31,7 +31,7 @@ import {
 import { framed, VOICE_NOTE } from './transcript';
 
 /** A decision takes a few hundred tokens; the rest is room to think. */
-const MAX_DECISION_TOKENS = 8192;
+const MAX_DECISION_TOKENS = 16_384;
 /** The first answer, plus one chance to correct it. */
 const MAX_MODEL_CALLS = 2;
 /** Times it may answer again because the call it wanted was not to be had. */
@@ -193,6 +193,8 @@ function modelFor(input: Omit<LeadTurnInput, 'book'>): Ask {
           materials: codes,
         }),
         maxOutputTokens: MAX_DECISION_TOKENS,
+        // The instructions are long, and with less they are not all followed.
+        effort: 'high',
       });
       input.onUsage?.(usage);
 

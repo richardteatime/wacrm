@@ -414,12 +414,17 @@ describe('generateStructured', () => {
   const schema = { type: 'object', properties: {} }
   const args = { systemPrompt: 'sys', messages: [{ role: 'user' as const, content: 'Hi' }], schema, maxOutputTokens: 4096 }
 
-  async function call(provider: AiConfig['provider'], json: unknown) {
+  async function call(provider: AiConfig['provider'], json: unknown, more: { model?: string; effort?: 'high' } = {}) {
     const fetchMock = vi.fn().mockResolvedValue(okResponse(json))
     vi.stubGlobal('fetch', fetchMock)
     const result = await generateStructured({
       ...args,
-      config: config({ provider, baseUrl: provider === 'openai_compatible' ? 'https://8.8.8.8/v1' : null }),
+      effort: more.effort,
+      config: config({
+        provider,
+        baseUrl: provider === 'openai_compatible' ? 'https://8.8.8.8/v1' : null,
+        ...(more.model && { model: more.model }),
+      }),
     }).catch((err: unknown) => err)
     return { result, body: JSON.parse(fetchMock.mock.calls[0][1].body) }
   }
@@ -448,6 +453,20 @@ describe('generateStructured', () => {
       max_tokens: 4096,
       output_config: { format: { type: 'json_schema', schema } },
     })
+  })
+
+  it.each([
+    ['claude-haiku-5-5', 'high'],
+    ['claude-sonnet-5', 'high'],
+    ['claude-haiku-4-5', undefined],
+    ['claude-3-5-sonnet-20241022', undefined],
+  ])('has %s think as hard as asked, if it can', async (model, effort) => {
+    const { body } = await call(
+      'anthropic',
+      { content: [{ type: 'text', text: '{}' }], stop_reason: 'end_turn' },
+      { model, effort: 'high' },
+    )
+    expect(body.output_config).toEqual({ effort, format: { type: 'json_schema', schema } })
   })
 
   it.each(['max_tokens', 'refusal', 'schema_enforcement_failed'])(
