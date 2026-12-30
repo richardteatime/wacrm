@@ -117,6 +117,31 @@ Behavior on both `POST /api/leads/intake` and `POST /api/meta/leadgen/webhook`:
 - No WhatsApp API call is made by the intake routes themselves. On the first intake that attaches a `segment:*` tag to a contact, `tag_added` is dispatched for that tag only (`form:*` never dispatches). Segment welcome automations hang off that trigger; a segment without a configured automation (e.g. `sito`) sends nothing. Exact retries and a second lead id on an already-tagged phone dispatch nothing. Follow-ups are later T5 slices.
 - Known limit: if a user deletes an automatic deal and the same lead is delivered again, the deal is recreated.
 
+## Website form
+
+`POST /api/leads/site` takes the form of a website straight from the visitor's browser. No secret can be kept in a page, so it answers only the sites in `LEAD_SITE_ORIGINS` (exact origins, comma separated, e.g. `https://acme.it`). Without it, every request gets `403`. The account and the pipeline are those of `LEAD_INTAKE_ACCOUNT_ID` and `LEAD_PIPELINE_*`; a wrong value gives `503` before any write.
+
+```json
+{
+  "form": "Landing name",
+  "name": "...", "phone": "...", "email": "...",
+  "answers": [{ "question": "Da dove parti?", "answer": "..." }],
+  "campaign": "...", "adset": "...", "ad": "...",
+  "consent": true,
+  "website": ""
+}
+```
+
+- Only these fields are read; the whole body (20 KB at most) is stored as received. The form id is the host name of the site, and its segments are in `src/lib/leads/routing.ts`.
+- `consent` must be `true`. `website` is a field people do not see: when it is filled in, the answer is a normal `201` and nothing is recorded.
+- Ten forms in ten minutes from one address, then `429`.
+- A new form returns `201`, the same one again on the same day `200` with `"duplicate":true`. Errors are `{ "ok": false, "error": "..." }`.
+- Somebody already in the CRM, by phone or else by email, stays one lead: while they have an open deal in the pipeline, the form is added to their card and there is no second deal, segment tag, welcome or (on the same day) alert. The one-deal-per-intake rule above still holds for Meta leads.
+
+## Calls booked from the link
+
+The calendar webhook (Settings, Calendar) records the call of whoever booked it, found by phone or else by email. In the `LEAD_INTAKE_ACCOUNT_ID` account it also keeps what they wrote on the booking page as one more form on their card, with the number they gave. Somebody who is not in the CRM becomes a contact with a deal (`form:call`, `segment:call`); the segment welcome does not start, and the only alert is that of the call. Without a usable number they are left out.
+
 ## Synthetic lead contract
 
 Each payload contains:

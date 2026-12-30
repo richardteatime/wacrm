@@ -53,6 +53,34 @@ export async function findExistingContact(
   return pickBestPhoneMatch(data as ExistingContact[], phone);
 }
 
+/**
+ * The contact with one of these numbers, or else with one of these emails.
+ * People often give one number to an ad and another to a form or a calendar.
+ */
+export async function findPerson(
+  db: SupabaseClient,
+  accountId: string,
+  { phones, emails }: { phones: string[]; emails: string[] },
+): Promise<string | null> {
+  for (const phone of phones) {
+    const contact = await findExistingContact(db, accountId, phone);
+    if (contact) return contact.id;
+  }
+  for (const email of emails) {
+    const { data, error } = await db
+      .from("contacts")
+      .select("id")
+      .eq("account_id", accountId)
+      .ilike("email", email.replace(/[\\%_]/g, "\\$&"))
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) throw error;
+    if (data) return data.id;
+  }
+  return null;
+}
+
 export function pickBestPhoneMatch<T extends { phone: string }>(
   candidates: T[],
   phone: string,

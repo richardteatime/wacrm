@@ -37,6 +37,19 @@ export function readLeadPipelineConfig(
   return { ok: true, pipeline: { pipelineId, stageId } };
 }
 
+export interface LeadAccount {
+  accountId: string;
+  pipeline: LeadPipelineConfig | null;
+}
+
+/** The account the leads go to and its pipeline. Null (fail closed) when either is set wrong. */
+export function readLeadAccount(env: Record<string, string | undefined>): LeadAccount | null {
+  const accountId = (env.LEAD_INTAKE_ACCOUNT_ID ?? '').trim();
+  const setting = readLeadPipelineConfig(env);
+  if (!isUuid(accountId) || !setting.ok) return null;
+  return { accountId, pipeline: setting.pipeline };
+}
+
 /**
  * The stage new leads go to: the configured one or, once somebody has
  * deleted that column, the first one left. Throws unless the configured
@@ -115,6 +128,32 @@ async function findLeadDeal(
     .maybeSingle();
   if (error) throw new Error(`lead deal lookup failed: ${error.message}`);
   return (data as { id: string } | null)?.id ?? null;
+}
+
+export interface OpenDeal {
+  id: string;
+  created_at: string;
+}
+
+/** The deal somebody is already working on for this contact, the newest one. */
+export async function findOpenDeal(
+  db: SupabaseClient,
+  accountId: string,
+  pipeline: LeadPipelineConfig,
+  contactId: string
+): Promise<OpenDeal | null> {
+  const { data, error } = await db
+    .from('deals')
+    .select('id, created_at')
+    .eq('account_id', accountId)
+    .eq('pipeline_id', pipeline.pipelineId)
+    .eq('contact_id', contactId)
+    .eq('status', 'open')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(`open deal lookup failed: ${error.message}`);
+  return data as OpenDeal | null;
 }
 
 /**

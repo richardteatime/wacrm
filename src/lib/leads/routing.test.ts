@@ -40,6 +40,30 @@ describe('routeLead — real VendiOra form', () => {
   });
 });
 
+describe('routeLead — website and calendar', () => {
+  it.each([
+    [{}, 'ecommerce'],
+    [{ da_dove_parti: 'Da zero, senza idea di prodotto' }, 'ecommerce'],
+    [{ da_dove_parti: 'Ho già uno store ma vendo poco' }, 'scale'],
+    [
+      { qual_e_il_tuo_obiettivo_principale: 'Aumentare le vendite di uno store esistente' },
+      'scale',
+    ],
+  ])('sends the website form with %o to %s', (answers, segment) => {
+    expect(routeLead('ecomvendiora.it', answers)).toEqual({
+      segment,
+      tags: ['form:site', `segment:${segment}`],
+    });
+  });
+
+  it('keeps who only booked a call apart', () => {
+    expect(routeLead('cal.com', {})).toEqual({
+      segment: 'call',
+      tags: ['form:call', 'segment:call'],
+    });
+  });
+});
+
 describe('routeLead — unchanged behaviour', () => {
   it.each([['999000111'], ['unknown-form'], [undefined]])(
     'leaves form %s unrouted',

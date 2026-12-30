@@ -30,8 +30,11 @@ const receive = (event: Partial<CalendarEvent> = {}) =>
     previousUid: null,
     start: START,
     reference: null,
+    title: 'First call',
+    name: 'Marco',
     emails: ['marco@acme.it'],
     phones: ['+39 333 1234567'],
+    answers: [],
     ...event,
   });
 /** What `bookCall` leaves while it waits for Cal.com. */
@@ -64,7 +67,10 @@ beforeEach(() => {
     account_role: 'owner',
   });
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
 
 describe('a call booked from the link', () => {
   it('is recorded, tagged and announced once', async () => {
@@ -95,7 +101,8 @@ describe('a call booked from the link', () => {
     expect(calls().map((call) => call.contact_id)).toEqual([MARCO, MARCO]);
   });
 
-  it('is ignored when it is with nobody we know', async () => {
+  it('is ignored when it is with nobody we know and leads go elsewhere', async () => {
+    vi.stubEnv('LEAD_INTAKE_ACCOUNT_ID', MARCO);
     await receive({ phones: ['+44 20 7946 0000'], emails: ['x_y@acme.it'] });
     await receive({ phones: [], emails: [] });
     expect(calls()).toEqual([]);
@@ -112,6 +119,98 @@ describe('a call booked from the link', () => {
     expect(calls()).toMatchObject([{ status: 'booked' }]);
     expect(tags()).toEqual(['lead:booked']);
     expect(alerts()).toEqual(['appointment_booked']);
+  });
+});
+
+describe('a call booked by somebody new', () => {
+  const PIPELINE = '44444444-4444-4444-8444-444444444444';
+  const NEW = '55555555-5555-4555-8555-555555555555';
+  const ada: Partial<CalendarEvent> = {
+    name: 'Ada',
+    emails: ['ada@acme.it'],
+    phones: ['+44 20', '+39 347 7654321'],
+    answers: [{ question: 'What do you sell?', answer: 'Coffee' }],
+  };
+
+  beforeEach(() => {
+    vi.stubEnv('LEAD_INTAKE_ACCOUNT_ID', ACC);
+    vi.stubEnv('LEAD_PIPELINE_ID', PIPELINE);
+    vi.stubEnv('LEAD_PIPELINE_STAGE_NEW_ID', NEW);
+    db.rawInsert('pipelines', { id: PIPELINE, account_id: ACC });
+    db.rawInsert('pipeline_stages', {
+      id: NEW,
+      pipeline_id: PIPELINE,
+      position: 0,
+    });
+  });
+
+  it('makes them a lead, with a deal and the alert of the call alone', async () => {
+    await receive(ada);
+    await receive(ada); // Cal.com may say it twice
+
+    const contact = db.tables.contacts[1];
+    expect(contact).toMatchObject({
+      name: 'Ada',
+      phone: '393477654321',
+      email: 'ada@acme.it',
+    });
+    expect(calls()).toMatchObject([
+      { contact_id: contact.id, status: 'booked' },
+    ]);
+    expect(db.tables.deals).toMatchObject([
+      { contact_id: contact.id, stage_id: NEW, title: 'Lead call · Ada' },
+    ]);
+    expect(db.tables.lead_intakes).toMatchObject([
+      {
+        external_id: 'cal.com:u1',
+        form_name: 'First call',
+        answers: { what_do_you_sell: 'Coffee' },
+      },
+    ]);
+    expect(tags()).toEqual(['form:call', 'segment:call', 'lead:booked']);
+    expect(alerts()).toEqual(['appointment_booked']);
+    // No welcome from the segment: only what starts from a call booked.
+    expect(runAutomationsForTrigger).toHaveBeenCalledTimes(1);
+  });
+
+  it('follows them when they move it or call it off', async () => {
+    await receive(ada);
+    await receive({ ...ada, uid: 'u2', previousUid: 'u1', start: LATER });
+    await receive({ ...ada, uid: 'u2', start: LATER, status: 'cancelled' });
+    expect(db.tables.contacts).toHaveLength(2);
+    expect(db.tables.deals).toHaveLength(1);
+    expect(calls()).toMatchObject([{ starts_at: LATER, status: 'cancelled' }]);
+  });
+
+  it('keeps what somebody we know said, and the number they gave this time', async () => {
+    const marco = {
+      phones: ['+39 347 7654321'], // another one: the email tells it is him
+      answers: ada.answers,
+    };
+    await receive(marco);
+    await receive(marco);
+    expect(calls()).toMatchObject([{ contact_id: MARCO }]);
+    expect(db.tables.contacts).toMatchObject([{ phone: '393331234567' }]);
+    expect(db.tables.lead_intakes).toMatchObject([
+      {
+        contact_id: MARCO,
+        phone: '393477654321',
+        answers: { what_do_you_sell: 'Coffee' },
+        tags: [],
+      },
+    ]);
+    // Nothing else: they may well be a client already.
+    expect(db.tables.deals).toEqual([]);
+    expect(tags()).toEqual(['lead:booked']);
+    expect(alerts()).toEqual(['appointment_booked']);
+  });
+
+  it('leaves out who gives no usable number, or calls off before we knew', async () => {
+    await receive({ ...ada, phones: ['12'] });
+    await receive({ ...ada, status: 'cancelled' });
+    expect(db.tables.contacts).toHaveLength(1);
+    expect(db.tables.lead_intakes).toEqual([]);
+    expect(calls()).toEqual([]);
   });
 });
 

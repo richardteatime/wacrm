@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isUuid } from '@/lib/api/v1/pagination';
-import { findExistingContact } from '@/lib/contacts/dedupe';
+import { findPerson } from '@/lib/contacts/dedupe';
 import { removeNamedTags } from '@/lib/contacts/named-tag';
+import { ingestBooker } from '@/lib/leads/booker';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { announceCall, BOOKED_TAG, setCallTag } from './appointments';
 import type { CalendarEvent } from './calcom';
@@ -41,9 +42,9 @@ const CALL_COLUMNS =
   'id, contact_id, external_id, starts_at, status, booked_by';
 
 /**
- * Record what Cal.com says about a call. Nothing to record when it is with
- * somebody the CRM does not know. The same event can come twice, late, or
- * before the answer to our own booking.
+ * Record what Cal.com says about a call. Who booked it without being in the
+ * CRM becomes a lead first, or is left out when they give no number. The
+ * same event can come twice, late, or before the answer to our own booking.
  */
 export async function applyCalendarEvent(
   db: SupabaseClient,
@@ -63,7 +64,13 @@ export async function applyCalendarEvent(
   }
 
   const contactId =
-    known?.contact_id ?? (await findContact(db, accountId, event));
+    known?.contact_id ??
+    (await ingestBooker(
+      db,
+      accountId,
+      event,
+      await findPerson(db, accountId, event)
+    ));
   if (!contactId) return;
   // Asked for by the agent and never confirmed, then booked by hand.
   known ??= await findCallAt(db, contactId, event.start);
@@ -162,28 +169,4 @@ async function findCallAt(
     .maybeSingle();
   if (error) throw error;
   return data as Call | null;
-}
-
-async function findContact(
-  db: SupabaseClient,
-  accountId: string,
-  { phones, emails }: CalendarEvent
-): Promise<string | null> {
-  for (const phone of phones) {
-    const contact = await findExistingContact(db, accountId, phone);
-    if (contact) return contact.id;
-  }
-  for (const email of emails) {
-    const { data, error } = await db
-      .from('contacts')
-      .select('id')
-      .eq('account_id', accountId)
-      .ilike('email', email.replace(/[\\%_]/g, '\\$&'))
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (error) throw error;
-    if (data) return data.id;
-  }
-  return null;
 }

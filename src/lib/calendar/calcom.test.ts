@@ -207,10 +207,16 @@ describe('parseCalendarEvent', () => {
       email: { label: 'email_address', value: 'marco@acme.it' },
       attendeePhoneNumber: { label: 'phone', value: '+39 333 1234567' },
     },
+    userFieldsResponses: {
+      goal: { label: 'What do you sell?', value: ' Coffee ' },
+      notes: { label: 'Anything else?', value: '' },
+      terms: { label: 'I agree', value: true },
+    },
+    eventTitle: 'First call',
     metadata: { wacrm_appointment: 'ref-1' },
   };
 
-  it('reads who booked and when', () => {
+  it('reads who booked, when, and what they were asked', () => {
     expect(
       parseCalendarEvent({ triggerEvent: 'BOOKING_CREATED', payload })
     ).toEqual({
@@ -219,8 +225,11 @@ describe('parseCalendarEvent', () => {
       previousUid: null,
       start: '2026-12-29T11:30:00.000Z',
       reference: 'ref-1',
+      title: 'First call',
+      name: 'Marco',
       emails: ['marco@acme.it'],
       phones: ['+393331234567', '+39 333 1234567'],
+      answers: [{ question: 'What do you sell?', answer: 'Coffee' }],
     });
   });
 

@@ -188,8 +188,13 @@ export interface CalendarEvent {
   start: string;
   /** Our `reference`, when we made the booking. */
   reference: string | null;
+  /** What the call is called on the booking page. */
+  title: string | null;
+  name: string | null;
   emails: string[];
   phones: string[];
+  /** The questions the owner added to the booking page. */
+  answers: { question: string; answer: string }[];
 }
 
 const EVENT_STATUS: Record<string, CalendarEvent['status']> = {
@@ -236,6 +241,7 @@ export function parseCalendarEvent(body: unknown): CalendarEvent | null {
   const answers = object(payload.responses);
   const answer = (key: string) =>
     text(object(answers[key]).value) ?? text(answers[key]);
+  const added = Object.values(object(payload.userFieldsResponses)).map(object);
   const known = (values: (string | null)[]) => [
     ...new Set(values.filter((value) => value !== null)),
   ];
@@ -245,6 +251,8 @@ export function parseCalendarEvent(body: unknown): CalendarEvent | null {
     previousUid: text(payload.rescheduleUid),
     start: new Date(start).toISOString(),
     reference: text(object(payload.metadata)[REFERENCE_KEY]),
+    title: text(payload.eventTitle),
+    name: text(attendees[0]?.name),
     emails: known([...attendees.map((a) => text(a.email)), answer('email')]),
     phones: known([
       ...attendees.map((a) => text(a.phoneNumber)),
@@ -252,5 +260,10 @@ export function parseCalendarEvent(body: unknown): CalendarEvent | null {
       answer('phone'),
       answer('smsReminderNumber'),
     ]),
+    answers: added.flatMap((field) => {
+      const question = text(field.label);
+      const reply = text(field.value);
+      return question && reply ? [{ question, answer: reply }] : [];
+    }),
   };
 }

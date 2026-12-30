@@ -214,6 +214,9 @@ export const RATE_LIMITS = {
   /** Offer page (public, per-IP): opening, signing and declining. The
    *  link is 192 random bits, so this is against scripts, not guesses. */
   offerPage: { limit: 30, windowMs: 60_000 },
+  /** Website form (public, per-IP). Nobody asks to be called ten times in
+   *  ten minutes, and people behind one mobile address still get through. */
+  siteForm: { limit: 10, windowMs: 10 * 60_000 },
 } as const;
 
 /** Test-only helper. Clears the in-memory state so unit tests don't

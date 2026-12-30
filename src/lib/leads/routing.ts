@@ -40,12 +40,36 @@ const LIVE_FORM_STORE_RULE: AnswerRule = {
   segment: 'scale',
 };
 
+/** The same on the website, whose questions are its own. */
+const WEBSITE_STORE_RULES: AnswerRule[] = [
+  {
+    field: 'da_dove_parti',
+    equals: ['ho_gia_uno_store_ma_vendo_poco'],
+    segment: 'scale',
+  },
+  {
+    field: 'qual_e_il_tuo_obiettivo_principale',
+    equals: ['aumentare_le_vendite_di_uno_store_esistente'],
+    segment: 'scale',
+  },
+];
+
+/** What the calendar asks of who books a call. */
+export const BOOKING_FORM_ID = 'cal.com';
+
 export const LEAD_FORM_ROUTES: Readonly<Record<string, FormRoute>> = {
   '1215680477458510': {
     formKey: 'vendiora-v1',
     defaultSegment: 'ecommerce',
     answerRules: [LIVE_FORM_STORE_RULE, SCALE_ANSWER_RULE],
   },
+  // A website form goes by the host name of its site.
+  'ecomvendiora.it': {
+    formKey: 'site',
+    defaultSegment: 'ecommerce',
+    answerRules: WEBSITE_STORE_RULES,
+  },
+  [BOOKING_FORM_ID]: { formKey: 'call', defaultSegment: 'call' },
   'synthetic-form-ecommerce': { formKey: 'ecommerce-a', defaultSegment: 'ecommerce' },
   'synthetic-form-scale': {
     formKey: 'scale-b',
