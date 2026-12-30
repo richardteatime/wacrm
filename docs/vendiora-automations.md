@@ -33,33 +33,31 @@ link, then activate it.
 
 ## Meta welcome templates
 
-These bodies must be submitted to Meta and approved before the welcome
-automations can send them. `{{1}}` is the lead's first name: put
-`{{ contact.first_name }}` in it in the automation. The STOP line is part
-of the opt-out wording: from then on the CRM writes nothing more to that
-contact (see Settings → Automatic messages for an optional goodbye).
-
-### `vendiora_benvenuto_ecommerce`
-
-Suggested category: `UTILITY` if Meta accepts the lead's explicit form
-submission as the basis for the message; otherwise use `MARKETING`.
+`vendiora_benvenuto_ecommerce` and `vendiora_benvenuto_scale` must be
+submitted to Meta and approved before the welcome automations can send
+them. Suggested category: `UTILITY` if Meta accepts the lead's explicit
+form submission as the basis for the message; otherwise use `MARKETING`.
 Language: Italian.
 
-```text
-Ciao {{1}}! 👋 Sono l'assistente di VendiOra. Ho ricevuto la tua richiesta per il percorso *Store Shopify in 7 giorni + coach per 90 giorni*.
+The wording belongs to the company and is not kept in this repository.
+`{{1}}` is the lead's first name: put `{{ contact.first_name }}` in it in
+the automation. Meta refuses a body that starts or ends with a variable.
 
-Ti faccio 4 domande veloci, così arriviamo alla call già preparati. Rispondi qui sotto per iniziare. Se non vuoi più messaggi, scrivi STOP.
-```
+The text need not mention STOP. Whoever writes it, or asks in other words
+not to be written to, gets nothing more from the CRM (see Settings →
+Automatic messages for an optional goodbye).
 
-### `vendiora_benvenuto_scale`
+## How the agent presents itself
 
-Suggested category and language: same as above.
+Unless told otherwise, the agent introduces itself as the company's virtual
+assistant. The company's instructions can give it other words. If they also
+say `non dire mai che sei un assistente`, the CRM checks every reply, and the
+agent says what it is only to those who ask.
 
-```text
-Ciao {{1}}! 👋 Sono l'assistente di VendiOra. Ho ricevuto la tua richiesta: lavoriamo proprio con chi ha già uno store ma vende poco.
-
-Ti faccio 4 domande veloci per capire dove si blocca la crescita. Rispondi qui sotto per iniziare. Se non vuoi più messaggi, scrivi STOP.
-```
+No instruction changes the rest: the agent has no name, never passes for a
+person and never denies being an AI. Where it does not say so by itself,
+people must learn elsewhere, before the first message, that an AI may answer
+them (EU AI Act, article 50).
 
 ## Qualification copy
 

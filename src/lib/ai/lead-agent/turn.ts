@@ -18,6 +18,7 @@ import {
   type LeadProfile,
 } from './decision';
 import { findUnknownFigures } from './amounts';
+import { dodgesTheQuestion, ownsUpUnasked, posesAsPerson } from './identity';
 import { extractLinks, findUnknownLinks } from './links';
 import { findMaterial, isAmong, materialCodes, toMessage } from './materials';
 import {
@@ -166,11 +167,14 @@ function modelFor(input: Omit<LeadTurnInput, 'book'>): Ask {
     now: new Date(),
     initiative,
   };
-  /** Links and figures come from here, or they are made up. */
-  const sources = [
+  const ours = [
     config.systemPrompt ?? '',
     criteria ?? '',
     ...knowledge.documents,
+  ];
+  /** Links and figures come from here, or they are made up. */
+  const sources = [
+    ...ours,
     ...materials.map(({ url }) => url),
     calendar?.page.url ?? '',
     JSON.stringify(lead),
@@ -244,6 +248,23 @@ function modelFor(input: Omit<LeadTurnInput, 'book'>): Ask {
               `Il materiale ${material} l'ha già ricevuto: scegline un altro, oppure nessuno.`,
             ]
           : []),
+        ...(posesAsPerson(reply, ours)
+          ? [
+              'Ti sei presentato come una persona. Sei un agente AI e non hai un nome: scrivila senza, nemmeno per scherzo.',
+            ]
+          : []),
+        ...(dodgesTheQuestion(reply, messages)
+          ? [
+              "Ti ha chiesto se sei una persona o un bot e non gliel'hai detto: rispondi subito, nel primo messaggio, che sei un agente AI.",
+            ]
+          : []),
+        // Asked once to think twice: if it says so again, they had asked.
+        ...(call < MAX_MODEL_CALLS &&
+        ownsUpUnasked(reply, messages, config.systemPrompt)
+          ? [
+              "Hai detto di essere un assistente o un'AI, ma la persona non te l'ha chiesto e l'azienda non vuole che tu lo dica di tua iniziativa. Scrivila senza, e se ti presenti usa le parole dell'azienda. Lascialo solo se ti ha chiesto proprio se sei una persona o un bot.",
+            ]
+          : []),
       ];
       if (problems.length === 0) return decision;
       if (call < MAX_MODEL_CALLS) {
@@ -260,7 +281,8 @@ function modelFor(input: Omit<LeadTurnInput, 'book'>): Ask {
             message,
             (sentence) =>
               findUnknownLinks(sentence, sources).length > 0 ||
-              figures.some((figure) => sentence.includes(figure))
+              figures.some((figure) => sentence.includes(figure)) ||
+              posesAsPerson(sentence, ours)
           )
         )
         .filter(Boolean);

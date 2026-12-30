@@ -60,6 +60,13 @@ describe('buildLeadSystemPrompt', () => {
     }
   });
 
+  it('owns up to being an AI whatever the company asks for', () => {
+    const [, safety] = buildLeadSystemPrompt(INPUT).split('\nSICUREZZA\n');
+    const [rules] = safety.split('\nFORMATO DELLA RISPOSTA\n');
+    expect(rules).toContain('Non dire mai di essere una persona');
+    expect(rules).toContain('sei un agente AI');
+  });
+
   it('changes only at the end from one turn to the next, so providers can cache it', () => {
     const first = buildLeadSystemPrompt({ ...INPUT, calendar: CALENDAR });
     const later = buildLeadSystemPrompt({

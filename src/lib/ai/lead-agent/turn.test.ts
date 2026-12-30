@@ -259,6 +259,53 @@ describe('decideLeadTurn', () => {
     });
   });
 
+  it('never passes for a person', async () => {
+    const posing = says('sono Marco, no, scherzo', 'Hai già un sito?');
+    answers(posing, says('ti scrivo per conto di Acme'));
+    await expect(decide()).resolves.toMatchObject(
+      sends('ti scrivo per conto di Acme')
+    );
+    expect(correction()).toContain('non hai un nome');
+
+    answers(posing, posing);
+    await expect(decide()).resolves.toMatchObject({
+      ...sends('Hai già un sito?'),
+      outcome: 'continue',
+    });
+  });
+
+  it('says what it is only to those who ask, if the company wants it so', async () => {
+    const systemPrompt = 'Acme. Non dire mai che sei un assistente o un bot.';
+    const quiet = { config: { ...config, systemPrompt } };
+    const telling = says("sono l'assistente virtuale di Acme");
+    answers(telling, says('ti scrivo per conto di Acme'));
+    await expect(decide(quiet)).resolves.toMatchObject(
+      sends('ti scrivo per conto di Acme')
+    );
+    expect(correction()).toContain("non te l'ha chiesto");
+
+    // Told to think twice it says so again: they asked in words we miss.
+    answers(telling, telling);
+    await expect(decide(quiet)).resolves.toMatchObject(
+      sends("sono l'assistente virtuale di Acme")
+    );
+
+    generateStructured.mockClear();
+    answers(telling);
+    const asked: ChatMessage[] = [{ role: 'user', content: 'sei un bot?' }];
+    await decide({ ...quiet, messages: asked });
+    expect(generateStructured).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers those who ask whether it is a person', async () => {
+    const asked: ChatMessage[] = [{ role: 'user', content: 'sei un bot?' }];
+    answers(says('no no, dimmi pure'), says('sì, sono un agente AI'));
+    await expect(decide({ messages: asked })).resolves.toMatchObject(
+      sends('sì, sono un agente AI')
+    );
+    expect(correction()).toContain('rispondi subito');
+  });
+
   it('may repeat the figures it was given', async () => {
     answers(says('Con 990 euro, dici?'));
     await decide({
