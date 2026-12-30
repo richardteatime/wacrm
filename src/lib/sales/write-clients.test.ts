@@ -206,6 +206,12 @@ describe('undoClient', () => {
     expect(db.tables.contact_tags).toEqual([]);
   });
 
+  it('leaves the deal lost when they had withdrawn from the contract', async () => {
+    db.tables.deals[0].status = 'lost';
+    await undoClient(member(), CLIENT);
+    expect(db.tables.deals[0].status).toBe('lost');
+  });
+
   it('leaves the tag to who is still a client for something else', async () => {
     db.rawInsert('clients', { ...aClient({ offer_id: 'another' }), id: 'b' });
     await undoClient(member(), CLIENT);

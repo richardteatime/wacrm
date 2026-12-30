@@ -16,6 +16,7 @@ import { toast } from 'sonner';
 
 import { Button, buttonVariants } from '@/components/ui/button';
 import { zonedDayKey } from '@/lib/ai/usage-days';
+import { isOver } from '@/lib/sales/clients';
 import { useAuth } from '@/hooks/use-auth';
 import { useCan } from '@/hooks/use-can';
 import { useLoaded } from '@/hooks/use-loaded';
@@ -141,6 +142,7 @@ function ClientHeader({
 }: ClientCard & { reload: () => Promise<void> }) {
   const t = useTranslations('Sales.client');
   const { contact, offer } = client;
+  const isRefundDue = client.status === 'cancelled';
   const link = buttonVariants({ variant: 'outline' });
   return (
     <header className="space-y-4">
@@ -182,10 +184,13 @@ function ClientHeader({
           </a>
         </div>
       </div>
-      {!offer.signed_at && <Unsigned token={offer.token} />}
-      {client.status === 'cancelled' && offer.cancelled_at && (
+      {!offer.signed_at && !isOver(client.status) && (
+        <Unsigned token={offer.token} />
+      )}
+      {offer.cancelled_at && (isRefundDue || !offer.receipt_sent_at) && (
         <Cancelled
           offer={offer}
+          isRefundDue={isRefundDue}
           timeZone={account.timeZone}
           isLocked={isLocked}
           reload={reload}
@@ -226,11 +231,13 @@ function Unsigned({ token }: { token: string }) {
 /** They have withdrawn from the contract: what is left for us to do. */
 function Cancelled({
   offer,
+  isRefundDue,
   timeZone,
   isLocked,
   reload,
 }: {
   offer: ClientRow['offer'];
+  isRefundDue: boolean;
   timeZone: string;
   isLocked: boolean;
   reload: () => Promise<void>;
@@ -242,10 +249,14 @@ function Cancelled({
   return (
     <div className={NOTICE}>
       <p className="max-w-prose min-w-0 leading-relaxed">
-        {t('cancelled', {
-          day: longDay(zonedDayKey(at, timeZone)),
-          refund: longDay(refundDay(at, timeZone)),
-        })}
+        {isRefundDue
+          ? t('cancelled', {
+              day: longDay(zonedDayKey(at, timeZone)),
+              refund: longDay(refundDay(at, timeZone)),
+            })
+          : tOffers('story.cancelled', {
+              day: longDay(zonedDayKey(at, timeZone)),
+            })}
         {!offer.receipt_sent_at && ` ${tOffers('receiptDue')}`}
       </p>
       {!offer.receipt_sent_at && (

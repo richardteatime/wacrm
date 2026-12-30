@@ -1,3 +1,4 @@
+import { isOver, type ClientStatus } from './clients';
 import { BUYER_FIELDS } from './contract';
 import type { Day } from './days';
 import { asFields, readText } from './input';
@@ -91,11 +92,14 @@ type OfferDates = Pick<
 export function offerStatus(
   offer: OfferDates,
   today: Day,
-  /** Whoever paid it is a client. */
-  isPaid = false
+  /** Whoever paid it. */
+  client: { status: ClientStatus } | null = null
 ): OfferStatus {
   if (offer.cancelled_at) return 'cancelled';
-  if (isPaid) return 'paid';
+  if (client) {
+    // Once they have left, there is nothing more to sign.
+    return offer.signed_at || !isOver(client.status) ? 'paid' : 'withdrawn';
+  }
   if (offer.withdrawn_at) return 'withdrawn';
   if (offer.signed_at) return 'signed';
   if (!offer.sent_at && !offer.declined_at) return 'draft';

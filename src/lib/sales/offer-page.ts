@@ -5,12 +5,8 @@ import { zonedDayKey } from '@/lib/ai/usage-days';
 import { getT } from '@/lib/i18n/translate';
 import { alertAboutContact } from '@/lib/notifications/contact-alert';
 import { usableTimeZone } from '@/lib/whatsapp/sending-rules';
-import {
-  fillContract,
-  missingFields,
-  usesField,
-  withBlanks,
-} from './contract';
+import type { Client } from './clients';
+import { fillContract, missingFields, usesField, withBlanks } from './contract';
 import { longDay, longMoment, type Day } from './days';
 import { InputError } from './input';
 import { offerContract } from './offer-text';
@@ -79,7 +75,7 @@ const sha256 = (text: string) =>
 export interface FoundOffer {
   offer: Offer;
   /** Once it is paid. */
-  client: { id: string; name: string } | null;
+  client: Pick<Client, 'id' | 'name' | 'status'> | null;
   view: OfferView;
   timeZone: string;
 }
@@ -92,7 +88,7 @@ export async function findOffer(
 ): Promise<FoundOffer | null> {
   const { data, error } = await db
     .from('offers')
-    .select('*, account:accounts(name, time_zone), clients(id, name)')
+    .select('*, account:accounts(name, time_zone), clients(id, name, status)')
     .eq('token', token)
     .maybeSingle();
   if (error) throw error;
@@ -112,7 +108,7 @@ export async function findOffer(
   const { price_cents, vat_rate, currency, installments } = offer;
   const { signature, cancelled_at, cancellation } = offer;
   const { name, tax_id, email, privacy_url } = settings.seller;
-  const status = offerStatus(offer, today, client !== null);
+  const status = offerStatus(offer, today, client);
   const signedOn = signature && zonedDayKey(offer.signed_at!, timeZone);
 
   return {
@@ -193,8 +189,8 @@ export async function markViewed(
   db: SupabaseClient,
   found: FoundOffer
 ): Promise<void> {
-  const { offer } = found;
-  if (offer.viewed_at || offer.withdrawn_at) return;
+  const { offer, view } = found;
+  if (offer.viewed_at || view.status === 'withdrawn') return;
   const now = new Date().toISOString();
   const { data, error } = await db
     .from('offers')
@@ -223,7 +219,7 @@ export async function declineOffer(
 ): Promise<void> {
   const { offer, view } = found;
   if (view.status === 'declined') return;
-  if (offer.signed_at || offer.withdrawn_at || view.status === 'paid') {
+  if (offer.signed_at || ['withdrawn', 'paid'].includes(view.status)) {
     throw new InputError('offerClosed', undefined, 409);
   }
   const { data, error } = await db
@@ -331,20 +327,22 @@ export async function signOffer(
   if (error) throw error;
   if (data.length === 0) throw new InputError('offerChanged', undefined, 409);
   await leaveToPeople(db, offer);
-  await takeBackOthers(db, offer, at);
+  // Whoever had paid it had chosen then: what came later is one more offer.
+  if (!found.client) await takeBackOthers(db, offer);
   await tellTeam(db, found, 'offer_signed');
 }
 
 /**
- * They have chosen: of the other offers they were sent, none can be signed
- * any more. One they have paid stays. Best effort, the signature is there.
+ * They have chosen, by signing or by paying: of the other offers they were
+ * sent, none can be signed any more. One they have paid stays. Best effort,
+ * their choice is recorded.
  */
-async function takeBackOthers(
+export async function takeBackOthers(
   db: SupabaseClient,
-  { id, account_id, contact_id }: Offer,
-  at: string
+  { id, account_id, contact_id }: Offer
 ): Promise<void> {
   if (!contact_id) return;
+  const at = new Date().toISOString();
   const { data, error } = await db
     .from('offers')
     .select('id, clients(id)')

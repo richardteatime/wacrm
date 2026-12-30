@@ -235,6 +235,28 @@ describe('signing it', () => {
     expect(closed).toEqual(['sent', 'declined']);
   });
 
+  it('leaves open what we have sent since they paid', async () => {
+    Object.assign(offer(), { clients: [{ id: 'c' }] });
+    db.rawInsert('offers', {
+      ...anOffer({ id: 'b', token: 'b' }),
+      clients: [],
+    });
+    await sign();
+    expect(db.tables.offers[1].withdrawn_at).toBeNull();
+  });
+
+  it('is no longer for whoever had their money back', async () => {
+    Object.assign(offer(), { clients: [{ id: 'c', status: 'refunded' }] });
+    expect((await find()).view.status).toBe('withdrawn');
+    await expect(sign()).rejects.toEqual(refused('offerClosed'));
+    await expect(declineOffer(client(), await find())).rejects.toEqual(
+      refused('offerClosed')
+    );
+    await markViewed(client(), await find());
+    expect(offer()).toMatchObject({ signed_at: null, viewed_at: null });
+    expect(told()).toEqual([]);
+  });
+
   it('is for good where nobody may withdraw', async () => {
     db.tables.sales_settings[0].withdrawal_days = 0;
     await sign();

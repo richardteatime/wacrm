@@ -218,7 +218,9 @@ export async function undoClient(member: Member, id: string): Promise<void> {
     const { error } = await db
       .from('deals')
       .update({ status: 'open' })
-      .eq('id', client.deal_id);
+      .eq('id', client.deal_id)
+      // Lost, with whoever withdrew from the contract.
+      .eq('status', 'won');
     if (error) throw error;
   }
   const contactId = client.contact_id;

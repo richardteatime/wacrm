@@ -612,7 +612,7 @@
       "deleteBulkDesc": "Eliminare {count, plural, =1 {il contatto selezionato} other {i # contatti selezionati}}? Non si potrà tornare indietro.",
       "toastFailedLoad": "Caricamento dei contatti non riuscito",
       "toastFailedDelete": "Eliminazione del contatto non riuscita",
-      "toastSignedOffer": "Ha firmato un’offerta ancora da chiudere: segnala il pagamento o ritirala dalla sua scheda, poi elimina il contatto.",
+      "toastSignedOffer": "Ha firmato un’offerta ancora da chiudere: dalla sua scheda segnala il pagamento, ritirala o manda la ricevuta del recesso, poi elimina il contatto.",
       "toastDeleted": "Contatto eliminato",
       "toastBulkFailedDelete": "Eliminazione dei contatti non riuscita",
       "toastBulkSignedOffer": "Non ho eliminato nessuno: tra questi c’è chi ha firmato un’offerta ancora da chiudere.",
@@ -3774,6 +3774,7 @@
         "paid": "Firmata il {day} e pagata.",
         "paidUnsigned": "Pagata, ma non ancora firmata: rimanda il link per farla firmare.",
         "withdrawn": "Ritirata il {day}: chi apre il link legge che non è più disponibile.",
+        "over": "Mai firmata, e il cliente non è più attivo: chi apre il link legge che non è più disponibile.",
         "cancelled": "Il {day} il cliente ha receduto dal contratto."
       },
       "refundBy": "Se ha firmato come privato e ha già pagato, va rimborsato entro il {day}.",

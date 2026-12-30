@@ -16,10 +16,7 @@ interface Person {
 }
 
 /** An offer in a list. The text that was signed is on its page. */
-export type OfferRow = Omit<
-  Offer,
-  'account_id' | 'signature' | 'updated_at'
-> & {
+export type OfferRow = Omit<Offer, 'account_id' | 'signature'> & {
   contact: Person | null;
   /** Once it is paid. */
   client: { id: string; status: ClientStatus } | null;
@@ -29,7 +26,7 @@ const OFFER_COLUMNS =
   'id, contact_id, number, token, package, currency, price_cents, ' +
   'vat_rate, installments, message, payment_url, valid_until, buyer, ' +
   'sent_at, viewed_at, declined_at, withdrawn_at, signed_at, cancelled_at, ' +
-  'cancellation, receipt_sent_at, created_at, ' +
+  'cancellation, receipt_sent_at, created_at, updated_at, ' +
   'contact:contacts(id, name, phone), client:clients(id, status)';
 
 /** Enough to scroll through; the others are with their contact. */

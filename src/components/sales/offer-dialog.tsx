@@ -60,12 +60,15 @@ export function OfferDialog({
   offer,
   onClose,
   onSaved,
+  onRefused,
 }: {
   contact: Contact;
   sales: ContactSales;
   offer?: OfferRow;
   onClose: () => void;
   onSaved: () => Promise<void>;
+  /** It may have been signed in the meantime. */
+  onRefused?: () => Promise<void>;
 }) {
   const t = useTranslations('Sales.offer');
   const tSales = useTranslations('Sales');
@@ -119,7 +122,7 @@ export function OfferDialog({
         buyer,
       }
     );
-    if (!isDone) return;
+    if (!isDone) return void onRefused?.();
     toast.success(offer ? tSales('saved') : t('created'));
     onClose();
     await onSaved();

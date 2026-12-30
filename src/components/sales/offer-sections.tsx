@@ -97,9 +97,12 @@ export function OfferPrice({
       {children && (
         <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
           {children}
-          <p className="text-muted-foreground text-sm">
-            {t('validUntil', { day: longDay(offer.valid_until) })}
-          </p>
+          {/* Whoever has paid may still sign it after that day. */}
+          {offer.status !== 'paid' && (
+            <p className="text-muted-foreground text-sm">
+              {t('validUntil', { day: longDay(offer.valid_until) })}
+            </p>
+          )}
         </div>
       )}
     </Section>

@@ -376,6 +376,31 @@ describe('payOffer', () => {
     expect(db.tables.contact_tags).toEqual([]);
   });
 
+  it('is for the amount on the screen', async () => {
+    add();
+    const { updated_at } = anOffer();
+    await expect(
+      payOffer(member(), OFFER, { updated_at: '2026-12-01T00:00:00.000Z' })
+    ).rejects.toEqual(refused('changedMeanwhile'));
+    expect(start).not.toHaveBeenCalled();
+    await payOffer(member(), OFFER, { updated_at });
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes the other offers, unless they had already chosen', async () => {
+    const other = (id: string) => add({ id, token: id, number: id });
+    const isOpen = (id: string) =>
+      db.tables.offers.find((one) => one.id === id)?.withdrawn_at === null;
+    add();
+    other('at-once');
+    await payOffer(member(), OFFER, {});
+    expect(isOpen('at-once')).toBe(false);
+    other('since');
+    db.rawInsert('clients', { id: CLIENT, offer_id: OFFER, account_id: 'acc' });
+    await payOffer(member(), OFFER, {});
+    expect(isOpen('since')).toBe(true);
+  });
+
   it('works for a contact who is no longer there', async () => {
     add({ contact_id: null });
     await payOffer(member(), OFFER, {});

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { ClientStatus } from './clients';
 import {
   canBeSigned,
   isSameName,
@@ -11,8 +12,8 @@ import { anOffer, TODAY } from './testing/samples';
 const AT = '2026-12-28T12:00:00.000Z';
 
 describe('offerStatus', () => {
-  const status = (over: Partial<Offer>, isPaid = false) =>
-    offerStatus(anOffer(over), TODAY, isPaid);
+  const status = (over: Partial<Offer>, client?: ClientStatus) =>
+    offerStatus(anOffer(over), TODAY, client ? { status: client } : null);
   const expired = { valid_until: '2026-12-28' };
 
   it('follows the offer from the draft to the payment', () => {
@@ -20,9 +21,9 @@ describe('offerStatus', () => {
     expect(status({})).toBe('sent');
     expect(status({ viewed_at: AT })).toBe('viewed');
     expect(status({ viewed_at: AT, signed_at: AT })).toBe('signed');
-    expect(status({ signed_at: AT }, true)).toBe('paid');
+    expect(status({ signed_at: AT }, 'active')).toBe('paid');
     // Paid before it was signed, or although it had been taken back.
-    expect(status({ withdrawn_at: AT }, true)).toBe('paid');
+    expect(status({ withdrawn_at: AT }, 'paused')).toBe('paid');
   });
 
   it('lasts until the end of its last day', () => {
@@ -44,7 +45,13 @@ describe('offerStatus', () => {
   it('is over once the client withdraws, paid or not', () => {
     const cancelled = { signed_at: AT, cancelled_at: AT };
     expect(status(cancelled)).toBe('cancelled');
-    expect(status(cancelled, true)).toBe('cancelled');
+    expect(status(cancelled, 'cancelled')).toBe('cancelled');
+  });
+
+  it('has nothing left to sign for whoever has left', () => {
+    expect(status({}, 'refunded')).toBe('withdrawn');
+    expect(status({ viewed_at: AT }, 'cancelled')).toBe('withdrawn');
+    expect(status({ signed_at: AT }, 'refunded')).toBe('paid');
   });
 });
 

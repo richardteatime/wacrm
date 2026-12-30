@@ -65,7 +65,7 @@ export function OfferList({
                 </div>
                 <div className="shrink-0 text-right">
                   <OfferBadge
-                    status={offerStatus(offer, today, offer.client !== null)}
+                    status={offerStatus(offer, today, offer.client)}
                   />
                   <p className="text-muted-foreground mt-1 text-xs tabular-nums">
                     {shortDay(zonedDayKey(new Date(last), timeZone))}

@@ -612,7 +612,7 @@
       "deleteBulkDesc": "Tem certeza de que deseja excluir os {count} contatos selecionados? Esta ação não pode ser desfeita.",
       "toastFailedLoad": "Falha ao carregar os contatos",
       "toastFailedDelete": "Falha ao excluir o contato",
-      "toastSignedOffer": "Assinou uma proposta que ainda está em aberto: marque como paga ou retire pela ficha do contato, depois exclua.",
+      "toastSignedOffer": "Assinou uma proposta que ainda está em aberto: pela ficha do contato, marque como paga, retire ou envie o comprovante da desistência, depois exclua.",
       "toastDeleted": "Contato excluído",
       "toastBulkFailedDelete": "Falha ao excluir os contatos",
       "toastBulkSignedOffer": "Ninguém foi excluído: entre eles há quem assinou uma proposta ainda em aberto.",
@@ -3774,6 +3774,7 @@
         "paid": "Assinada em {day} e paga.",
         "paidUnsigned": "Paga, mas ainda sem assinatura: envie o link de novo para que seja assinada.",
         "withdrawn": "Retirada em {day}: quem abre o link lê que não está mais disponível.",
+        "over": "Nunca foi assinada e já não é cliente: quem abre o link lê que não está mais disponível.",
         "cancelled": "Em {day} o cliente desistiu do contrato."
       },
       "refundBy": "Se assinou como pessoa física e já pagou, precisa ser reembolsado até {day}.",

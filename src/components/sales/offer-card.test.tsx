@@ -39,6 +39,15 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+it('no longer asks whoever has left to sign it', () => {
+  const paid = (status: 'active' | 'refunded') =>
+    card({ sent_at: AT, client: { id: CLIENT, status } });
+  const { story } = messages.Sales.offers;
+  expect(paid('active').text).toContain(story.paidUnsigned);
+  expect(paid('refunded').text).toContain(story.over);
+  expect(paid('refunded').buttons).not.toContain(actions.copy);
+});
+
 describe('an offer the client has withdrawn from', () => {
   it('asks for the receipt until they have it', () => {
     const due = card(CANCELLED);

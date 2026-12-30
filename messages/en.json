@@ -612,7 +612,7 @@
       "deleteBulkDesc": "Are you sure you want to delete {count} selected contacts? This action cannot be undone.",
       "toastFailedLoad": "Failed to load contacts",
       "toastFailedDelete": "Failed to delete contact",
-      "toastSignedOffer": "They signed an offer that is still open: mark it as paid or withdraw it from their page, then delete the contact.",
+      "toastSignedOffer": "They signed an offer that is still open: from their page mark it as paid, withdraw it or send the receipt of their withdrawal, then delete the contact.",
       "toastDeleted": "Contact deleted",
       "toastBulkFailedDelete": "Failed to delete contacts",
       "toastBulkSignedOffer": "Nobody was deleted: some of them signed an offer that is still open.",
@@ -3774,6 +3774,7 @@
         "paid": "Signed on {day} and paid.",
         "paidUnsigned": "Paid, but not signed yet: send the link again to have it signed.",
         "withdrawn": "Withdrawn on {day}: the link says it is no longer available.",
+        "over": "Never signed, and they are no longer a client: the link says it is no longer available.",
         "cancelled": "On {day} the client withdrew from the contract."
       },
       "refundBy": "If they signed as a private person and have already paid, refund them by {day}.",

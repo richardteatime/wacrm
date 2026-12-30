@@ -214,8 +214,9 @@ BEGIN
 END;
 $$;
 
--- With no open deal left, the next one is made where the pipeline ends. A
--- client who had not paid after all leaves the offer as it was.
+-- With no open deal left, the next one is made where the pipeline ends. One
+-- won by hand is the same sale. A client who had not paid after all leaves
+-- the offer as it was.
 DO $$
 DECLARE
   v_a      UUID := current_setting('ci.account_a')::uuid;
@@ -234,9 +235,38 @@ BEGIN
     RAISE EXCEPTION 'the client has no deal of their own';
   END IF;
   DELETE FROM clients WHERE id = v_client;
+  v_client := start_client(v_a, v_offer, '2026-01-02', '[]', pg_temp.changed(v_offer));
+  IF (SELECT count(*) FROM deals WHERE contact_id = 'c0000000-0000-4000-8000-000000000001' AND status = 'won') <> 1
+     OR (SELECT deal_id FROM clients WHERE id = v_client) IS NULL THEN
+    RAISE EXCEPTION 'the same sale was won twice';
+  END IF;
+  DELETE FROM clients WHERE id = v_client;
   IF NOT EXISTS (SELECT 1 FROM offers WHERE number = '2026-002' AND signed_at IS NULL) THEN
     RAISE EXCEPTION 'the offer went with the client';
   END IF;
+END;
+$$;
+
+-- Whoever withdrew stays until they have the receipt, also when we had taken
+-- the offer back.
+DO $$
+DECLARE
+  v_contact UUID := 'c0000000-0000-4000-8000-000000000008';
+  v_a       UUID := current_setting('ci.account_a')::uuid;
+BEGIN
+  INSERT INTO contacts (id, user_id, account_id, phone)
+  VALUES (v_contact, 'a0000000-0000-4000-8000-000000000001', v_a, '15550000008');
+  INSERT INTO offers (account_id, contact_id, number, token, package, currency, price_cents, vat_rate, valid_until,
+                      buyer, signed_at, signature, withdrawn_at, cancelled_at, cancellation)
+  VALUES (v_a, v_contact, '2026-003', '2026-003', '{"name": "Shop"}', 'EUR', 150000, 22, current_date,
+          '{"name": "Eve"}', now(), '{"name": "Eve"}', now(), now(), '{"statement": "I withdraw"}');
+  BEGIN
+    DELETE FROM contacts WHERE id = v_contact;
+    RAISE EXCEPTION 'whoever is owed a receipt was deleted';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  UPDATE offers SET receipt_sent_at = now() WHERE contact_id = v_contact;
+  DELETE FROM contacts WHERE id = v_contact;
 END;
 $$;
 
@@ -279,7 +309,7 @@ RESET ROLE;
 DO $$
 BEGIN
   DELETE FROM contacts WHERE id = 'c0000000-0000-4000-8000-000000000001';
-  IF (SELECT string_agg(number || COALESCE(contact_id::text, ''), ' ') FROM offers) <> '2026-001' THEN
+  IF (SELECT string_agg(number || COALESCE(contact_id::text, ''), ' ' ORDER BY number) FROM offers) <> '2026-001 2026-003' THEN
     RAISE EXCEPTION 'wrong offers left after deleting the contact';
   END IF;
   IF (SELECT count(*) FROM clients WHERE contact_id IS NULL) <> 1 THEN

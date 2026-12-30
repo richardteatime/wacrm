@@ -612,7 +612,7 @@
       "deleteBulkDesc": "¿Seguro que quieres eliminar los {count} contactos seleccionados? Esta acción no se puede deshacer.",
       "toastFailedLoad": "Error al cargar los contactos",
       "toastFailedDelete": "Error al eliminar el contacto",
-      "toastSignedOffer": "Ha firmado una oferta que sigue abierta: márcala como pagada o retírala desde su ficha y luego elimina el contacto.",
+      "toastSignedOffer": "Ha firmado una oferta que sigue abierta: desde su ficha márcala como pagada, retírala o envía el acuse de recibo del desistimiento, y luego elimina el contacto.",
       "toastDeleted": "Contacto eliminado",
       "toastBulkFailedDelete": "Error al eliminar los contactos",
       "toastBulkSignedOffer": "No se ha eliminado a nadie: entre ellos hay quien ha firmado una oferta que sigue abierta.",
@@ -3774,6 +3774,7 @@
         "paid": "Firmada el {day} y pagada.",
         "paidUnsigned": "Pagada, pero aún sin firmar: vuelve a enviar el enlace para que la firme.",
         "withdrawn": "Retirada el {day}: quien abre el enlace lee que ya no está disponible.",
+        "over": "Nunca se firmó y ya no es cliente: quien abre el enlace lee que ya no está disponible.",
         "cancelled": "El {day} el cliente desistió del contrato."
       },
       "refundBy": "Si firmó como particular y ya ha pagado, hay que reembolsarle antes del {day}.",

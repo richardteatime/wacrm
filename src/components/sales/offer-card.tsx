@@ -88,6 +88,7 @@ export function OfferCard({
   offer: OfferRow;
   contact: Contact;
   sales: ContactSales;
+  /** Also when something was refused: what is on the screen may be old. */
   onChange: (isClient: boolean) => Promise<void>;
 }) {
   const t = useTranslations('Sales.offers');
@@ -96,7 +97,7 @@ export function OfferCard({
   const { isSaving, save } = useSave();
 
   const { today, timeZone } = sales.account;
-  const status = offerStatus(offer, today, offer.client !== null);
+  const status = offerStatus(offer, today, offer.client);
   const { next, more } = ACTIONS[status];
   /** Whoever withdraws is owed a receipt of it. */
   const isReceiptDue = status === 'cancelled' && !offer.receipt_sent_at;
@@ -124,8 +125,7 @@ export function OfferCard({
     const isSent = await save('PATCH', `/api/offers/${offer.id}`, {
       action: 'sent',
     });
-    if (!isSent) return;
-    toast.success(t('copiedDraft'));
+    if (isSent) toast.success(t('copiedDraft'));
     await onChange(false);
   }
 
@@ -140,8 +140,7 @@ export function OfferCard({
       ? save('DELETE', `/api/offers/${offer.id}`)
       : save('PATCH', `/api/offers/${offer.id}`, { action, signed: isSigned }));
     close();
-    if (!isDone) return;
-    toast.success(t(`${action}.done`));
+    if (isDone) toast.success(t(`${action}.done`));
     await onChange(false);
   }
 
@@ -158,7 +157,9 @@ export function OfferCard({
     paid: offer.signed_at
       ? t('story.paid', { day: dayOf(offer.signed_at) })
       : t('story.paidUnsigned'),
-    withdrawn: t('story.withdrawn', { day: dayOf(offer.withdrawn_at) }),
+    withdrawn: offer.withdrawn_at
+      ? t('story.withdrawn', { day: dayOf(offer.withdrawn_at) })
+      : t('story.over'),
     cancelled: t('story.cancelled', { day: dayOf(offer.cancelled_at) }),
   };
   const refundBy = offer.cancelled_at
@@ -259,6 +260,7 @@ export function OfferCard({
           offer={offer}
           onClose={close}
           onSaved={() => onChange(false)}
+          onRefused={() => onChange(false)}
         />
       )}
       {doing === 'send' && (
@@ -278,6 +280,7 @@ export function OfferCard({
           today={today}
           onClose={close}
           onPaid={() => onChange(true)}
+          onRefused={() => onChange(false)}
         />
       )}
       {doing === 'receipt' && (

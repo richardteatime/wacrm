@@ -18,6 +18,7 @@ import {
   readPastDay,
   readText,
 } from './input';
+import { takeBackOthers } from './offer-page';
 import { offerContract } from './offer-text';
 import { readBuyer, type Offer } from './offers';
 import { MAX_PRICE_CENTS, type PackageContent } from './packages';
@@ -285,7 +286,8 @@ export async function deleteDraft(member: Member, id: string): Promise<void> {
 
 /**
  * The first instalment is in: they are a client from that day. A second time
- * gives back the client there already is.
+ * gives back the client there already is. With `updated_at`, only if the
+ * offer is still what whoever says so has on their screen.
  */
 export async function payOffer(
   member: Member,
@@ -293,12 +295,16 @@ export async function payOffer(
   body: unknown
 ): Promise<{ client_id: string }> {
   const { db, accountId } = member;
-  const [{ offer }, { today }] = await Promise.all([
+  const { paid_on, updated_at } = asFields(body);
+  const [{ offer, isPaid }, { today }] = await Promise.all([
     loadOffer(member, id),
     loadSalesAccount(db, accountId),
   ]);
   if (offer.cancelled_at || offer.withdrawn_at) throw conflict('offerClosed');
-  const paidOn = readPastDay(asFields(body).paid_on ?? today, today);
+  if (updated_at !== undefined && updated_at !== offer.updated_at) {
+    throw conflict('changedMeanwhile');
+  }
+  const paidOn = readPastDay(paid_on ?? today, today);
   const payments = planPayments(
     offer.price_cents,
     offer.installments,
@@ -315,6 +321,7 @@ export async function payOffer(
   // The instalments are those of the offer as it was a moment ago.
   if (!clientId) throw conflict('changedMeanwhile');
 
+  if (!isPaid && !offer.signed_at) await takeBackOthers(db, offer);
   const contactId = offer.contact_id;
   if (contactId) {
     await retireLeadAgent(db, { accountId, contactId });

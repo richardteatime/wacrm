@@ -18,11 +18,13 @@ export function PaidDialog({
   today,
   onClose,
   onPaid,
+  onRefused,
 }: {
   offer: OfferRow;
   today: string;
   onClose: () => void;
   onPaid: () => Promise<void>;
+  onRefused: () => Promise<void>;
 }) {
   const t = useTranslations('Sales.offers');
   const [paidOn, setPaidOn] = useState(today);
@@ -37,8 +39,9 @@ export function PaidDialog({
     setProblem('');
     const isDone = await save('POST', `/api/offers/${offer.id}/paid`, {
       paid_on: paidOn,
+      updated_at: offer.updated_at,
     });
-    if (!isDone) return;
+    if (!isDone) return void onRefused();
     toast.success(t('paid.done'));
     onClose();
     await onPaid();

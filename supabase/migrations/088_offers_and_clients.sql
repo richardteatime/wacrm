@@ -155,7 +155,8 @@ CREATE TRIGGER keep_signed_offer
 
 -- Of a contact who is deleted, only what they signed is left: on the page of
 -- the client. So whoever has signed is there to stay until they have paid, or
--- until the offer is taken back.
+-- until the offer is taken back. Whoever withdrew from the contract, until
+-- they have the receipt we owe them.
 CREATE OR REPLACE FUNCTION public.drop_unsigned_offers()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -165,9 +166,8 @@ AS $$
 BEGIN
   IF EXISTS (
     SELECT 1 FROM offers o
-    WHERE o.contact_id = OLD.id AND o.signed_at IS NOT NULL AND o.withdrawn_at IS NULL
-      -- Whoever withdrew from the contract is owed a receipt.
-      AND (o.cancelled_at IS NULL OR o.receipt_sent_at IS NULL)
+    WHERE o.contact_id = OLD.id AND o.signed_at IS NOT NULL
+      AND CASE WHEN o.cancelled_at IS NULL THEN o.withdrawn_at IS NULL ELSE o.receipt_sent_at IS NULL END
       AND NOT EXISTS (SELECT 1 FROM clients c WHERE c.offer_id = o.id)
   ) AND EXISTS (SELECT 1 FROM accounts WHERE id = OLD.account_id) THEN
     RAISE EXCEPTION 'contact % has signed an offer', OLD.id USING ERRCODE = 'check_violation';
@@ -376,17 +376,23 @@ BEGIN
     v_offer.number
   );
 
+  -- The deal that is open. Or the one somebody has just moved to won by hand,
+  -- which no client has come from: the same sale is not won twice.
   UPDATE deals
   SET status = 'won', value = v_offer.price_cents / 100.0, currency = v_offer.currency
   WHERE id = (
-    SELECT id FROM deals
-    WHERE account_id = p_account_id AND contact_id = v_offer.contact_id AND status = 'open'
-    ORDER BY created_at DESC
+    SELECT d.id FROM deals d
+    WHERE d.account_id = p_account_id AND d.contact_id = v_offer.contact_id
+      AND (d.status = 'open' OR (
+        d.status = 'won' AND d.closed_at > v_offer.created_at - interval '30 days'
+        AND NOT EXISTS (SELECT 1 FROM clients c WHERE c.deal_id = d.id)
+      ))
+    ORDER BY d.status = 'open' DESC, d.created_at DESC
     LIMIT 1
   )
   RETURNING id INTO v_deal;
 
-  -- Without an open deal, one at the end of the first pipeline.
+  -- Without one, a new deal at the end of the first pipeline.
   IF v_deal IS NULL AND v_offer.contact_id IS NOT NULL THEN
     INSERT INTO deals (account_id, user_id, pipeline_id, stage_id, contact_id,
                        title, value, currency, status)
