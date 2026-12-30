@@ -218,13 +218,12 @@ export function optOutRequest(
   if (!all) return null;
   // In capitals it is the word they were told to write, whatever else is
   // there. Unless they always write in capitals, are open NON STOP, tell us
-  // a name or ask about something ("STOP MOTION, quanto costa?").
-  if (
-    /^\W*STOP\b(?![&-]\w)/.test(raw) &&
-    (!raw.includes('?') || /^\W*STOP\s*[^\s\w]/.test(raw))
-  ) {
-    return 'yes';
-  }
+  // a name or ask about one ("STOP MOTION, quanto costa?").
+  const asksAboutName =
+    raw.includes('?') &&
+    raw !== raw.toUpperCase() &&
+    /^\W*STOP\s+\p{Lu}{2}/u.test(raw);
+  if (/^\W*STOP\b(?![&-]\w)/.test(raw) && !asksAboutName) return 'yes';
   if (
     /(?<!\b[Nn][Oo][Nn][\s-]*)\bSTOP\W*$/.test(raw) &&
     raw !== raw.toUpperCase() &&

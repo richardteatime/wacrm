@@ -30,6 +30,8 @@ describe('optOutRequest', () => {
     'STOP. Abbiamo già scelto un altro fornitore',
     'STOP HO GIA RISOLTO',
     'STOP, perché mi scrivete?',
+    'STOP chi vi ha dato il mio numero?',
+    'STOP non mi scrivete più, chiaro?',
     'Stop alle comunicazioni',
     'Perché continuate a scrivermi? STOP',
     'stop non voglio più messaggi',
