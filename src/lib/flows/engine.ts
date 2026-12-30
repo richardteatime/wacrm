@@ -40,8 +40,10 @@ import {
   engineSendText,
 } from "./meta-send";
 import { decideFallback, resolveFallbackPolicy } from "./fallback";
+import { autoReplyMode } from "@/lib/ai/lead-agent/takeover";
 import { addContactTagAndDispatch } from "@/lib/contacts/tag-events";
 import { removeContactTag } from "@/lib/contacts/tag-write";
+import { notifyLeadOutcome } from "@/lib/notifications/lead-outcome";
 import { checkRunTimeout, markRunTimedOut, type RunTimeoutCheck } from "./timeout";
 import {
   type CollectInputNodeConfig,
@@ -492,21 +494,24 @@ async function sendListAndSuspend(
   return { outcome: "advanced", node_key: node.node_key };
 }
 
-/** They were promised a person: the AI does not answer in between. */
+/** A person takes it from here: one is told, whoever has the chat if any. */
 async function leaveToPeople(
   db: AdminClient,
-  conversationId: string,
-  assignTo?: string,
+  run: FlowRunRow,
+  update: { assigned_agent_id?: string; ai_autoreply_disabled?: true } = {},
 ): Promise<void> {
+  if (!run.conversation_id) return;
   await db
     .from("conversations")
-    .update({
-      status: "pending",
-      ai_autoreply_disabled: true,
-      updated_at: new Date().toISOString(),
-      ...(assignTo && { assigned_agent_id: assignTo }),
-    })
-    .eq("id", conversationId);
+    .update({ status: "pending", updated_at: new Date().toISOString(), ...update })
+    .eq("id", run.conversation_id);
+  if (!run.contact_id) return;
+  await notifyLeadOutcome(db, {
+    accountId: run.account_id,
+    conversationId: run.conversation_id,
+    contactId: run.contact_id,
+    alert: "lead_needs_human",
+  }).catch((err) => console.error("[flows] nobody told of a handoff:", err));
 }
 
 async function executeHandoff(
@@ -515,9 +520,13 @@ async function executeHandoff(
   node: FlowNodeRow,
 ): Promise<void> {
   const cfg = node.config as { assign_to?: string; note?: string };
-  if (run.conversation_id) {
-    await leaveToPeople(db, run.conversation_id, cfg.assign_to);
-  }
+  // They were promised a person: the AI does not answer in between. While it
+  // is off there is nothing to pause, and it would stay silent here later.
+  const mode = await autoReplyMode(db, run.account_id).catch(() => "answer");
+  await leaveToPeople(db, run, {
+    ...(cfg.assign_to && { assigned_agent_id: cfg.assign_to }),
+    ...(mode && { ai_autoreply_disabled: true }),
+  });
   // The note is an internal summary for the agent; interpolate it so a
   // `{{vars.X}}` captured earlier in the run (collect_input or a
   // send_buttons capture_var) shows its value, not the placeholder.
@@ -1220,7 +1229,8 @@ async function handleReplyForActiveRun(
     return { consumed: true, flow_run_id: run.id, outcome: "fallback_fired" };
   }
   if (action.type === "handoff") {
-    if (run.conversation_id) await leaveToPeople(db, run.conversation_id);
+    // The AI, if there is one, may well understand what they are writing.
+    await leaveToPeople(db, run);
     await logEvent(db, run.id, "handoff", run.current_node_key, {
       reason: "fallback_exhausted",
     });

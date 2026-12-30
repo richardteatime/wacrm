@@ -1,21 +1,26 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-/** Is the lead agent answering this account's chats? */
-export async function leadAgentRuns(
+/** How the AI answers this account's chats. Null when it does not. */
+export async function autoReplyMode(
   db: SupabaseClient,
   accountId: string
-): Promise<boolean> {
+): Promise<'answer' | 'qualify' | null> {
   const { data, error } = await db
     .from('ai_configs')
     .select('is_active, auto_reply_enabled, auto_reply_mode')
     .eq('account_id', accountId)
     .maybeSingle();
   if (error) throw error;
-  return Boolean(
-    data?.is_active &&
-    data.auto_reply_enabled &&
-    data.auto_reply_mode === 'qualify'
-  );
+  if (!data?.is_active || !data.auto_reply_enabled) return null;
+  return data.auto_reply_mode;
+}
+
+/** Is the lead agent the one that does? */
+export async function leadAgentRuns(
+  db: SupabaseClient,
+  accountId: string
+): Promise<boolean> {
+  return (await autoReplyMode(db, accountId)) === 'qualify';
 }
 
 /**

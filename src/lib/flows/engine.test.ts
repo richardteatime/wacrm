@@ -30,6 +30,15 @@ const h = vi.hoisted(() => ({
       args: Parameters<typeof engineSendInteractiveList>[0],
     ) => Promise<{ whatsapp_message_id: string }>
   >(async () => ({ whatsapp_message_id: "wamid.4" })),
+  autoReplyMode: vi.fn(),
+  notifyLeadOutcome: vi.fn(),
+}));
+
+vi.mock("@/lib/ai/lead-agent/takeover", () => ({
+  autoReplyMode: h.autoReplyMode,
+}));
+vi.mock("@/lib/notifications/lead-outcome", () => ({
+  notifyLeadOutcome: h.notifyLeadOutcome,
 }));
 
 vi.mock("./admin-client", () => {
@@ -679,6 +688,8 @@ function tap(reply_id: string): ParsedInbound {
 
 describe("send_buttons capture_var", () => {
   beforeEach(() => {
+    h.autoReplyMode.mockResolvedValue(null);
+    h.notifyLeadOutcome.mockResolvedValue(undefined);
     h.state.activeRuns = [
       { ...RUN, current_node_key: "ask_budget", vars: { prodotto: "Scarpe" } },
     ];
@@ -720,14 +731,6 @@ describe("send_buttons capture_var", () => {
         }),
       }),
     );
-    // They were promised a person, not the AI.
-    expect(h.state.updates).toContainEqual({
-      table: "conversations",
-      row: expect.objectContaining({
-        status: "pending",
-        ai_autoreply_disabled: true,
-      }),
-    });
   });
 
   it("without capture_var a tap advances exactly as before and leaves vars untouched", async () => {
@@ -749,5 +752,64 @@ describe("send_buttons capture_var", () => {
       }),
     );
     expect(vi.mocked(engineSendText).mock.calls[0][0].text).toBe("Budget: ");
+  });
+});
+
+describe("leaving the chat to people", () => {
+  const conversation = () =>
+    h.state.updates.filter((u) => u.table === "conversations").map((u) => u.row);
+  const TOLD = {
+    accountId: "acct-1",
+    conversationId: "cv-1",
+    contactId: "ct-1",
+    alert: "lead_needs_human",
+  };
+
+  beforeEach(() => {
+    h.state.activeRuns = [{ ...RUN, current_node_key: "ask_budget" }];
+    h.state.flows = [FLOW];
+    h.state.nodes = budgetNodes(undefined);
+    h.state.events = [];
+    h.state.updates = [];
+    h.autoReplyMode.mockReset().mockResolvedValue("qualify");
+    h.notifyLeadOutcome.mockReset().mockResolvedValue(undefined);
+  });
+
+  it("tells one, and keeps the AI out, where the flow ends with a person", async () => {
+    await dispatch(tap("alto"));
+    expect(conversation()).toEqual([
+      expect.objectContaining({ status: "pending", ai_autoreply_disabled: true }),
+    ]);
+    expect(h.notifyLeadOutcome).toHaveBeenCalledWith(expect.anything(), TOLD);
+  });
+
+  it("pauses no AI that is off: it would stay silent once it is back on", async () => {
+    h.autoReplyMode.mockResolvedValue(null);
+    await dispatch(tap("alto"));
+    expect(conversation()).toHaveLength(1);
+    expect(conversation()[0]).not.toHaveProperty("ai_autoreply_disabled");
+  });
+
+  it("leaves the AI in when nobody can follow what they write", async () => {
+    h.state.activeRuns = [
+      { ...RUN, current_node_key: "ask_budget", reprompt_count: 2 },
+    ];
+    const result = await dispatch(text("ma quanto costa?"));
+    expect(result).toMatchObject({ consumed: true, outcome: "handed_off" });
+    expect(conversation()).toEqual([
+      expect.not.objectContaining({ ai_autoreply_disabled: true }),
+    ]);
+    expect(h.notifyLeadOutcome).toHaveBeenCalledWith(expect.anything(), TOLD);
+  });
+
+  it("ends the flow even if nobody can be told", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    h.autoReplyMode.mockRejectedValue(new Error("db"));
+    h.notifyLeadOutcome.mockRejectedValue(new Error("db"));
+    await expect(dispatch(tap("alto"))).resolves.toMatchObject({
+      outcome: "handed_off",
+    });
+    expect(conversation()[0]).toMatchObject({ ai_autoreply_disabled: true });
+    log.mockRestore();
   });
 });
