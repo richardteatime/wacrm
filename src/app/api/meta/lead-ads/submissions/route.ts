@@ -11,6 +11,7 @@ import type { LeadAdsSubmission } from '@/lib/meta-lead-ads/types';
 const LIMIT = 100;
 const INTAKE_COLUMNS =
   'id, created_at, lead_created_at, form_id, form_name, campaign_id, campaign_name, ad_name, name, phone, email, segment, contact_id';
+const DEAL_COLUMNS = 'id, title, status, lead_intake_id, contact_id';
 
 interface IntakeRow {
   id: string;
@@ -32,7 +33,8 @@ interface DealRow {
   id: string;
   title: string;
   status: string;
-  lead_intake_id: string;
+  lead_intake_id: string | null;
+  contact_id: string | null;
 }
 
 function loadFailed() {
@@ -52,19 +54,25 @@ export async function GET() {
     if (error) return loadFailed();
     const intakes = (data ?? []) as IntakeRow[];
 
-    const deals = new Map<string, DealRow>();
+    // The deal a lead opened, or else the open one of the same person: a form
+    // of the website, or a booked call, joins the deal the ad had opened.
+    const own = new Map<string | null, DealRow>();
+    const open = new Map<string | null, DealRow>();
     if (intakes.length > 0) {
-      const { data: dealRows, error: dealError } = await supabase
-        .from('deals')
-        .select('id, title, status, lead_intake_id')
-        .eq('account_id', accountId)
-        .in('lead_intake_id', intakes.map((i) => i.id));
-      if (dealError) return loadFailed();
-      for (const deal of (dealRows ?? []) as DealRow[]) deals.set(deal.lead_intake_id, deal);
+      const deals = () =>
+        supabase.from('deals').select(DEAL_COLUMNS).eq('account_id', accountId);
+      const contacts = [...new Set(intakes.flatMap((i) => i.contact_id ?? []))];
+      const [byLead, byContact] = await Promise.all([
+        deals().in('lead_intake_id', intakes.map((i) => i.id)),
+        deals().eq('status', 'open').in('contact_id', contacts).order('created_at'),
+      ]);
+      if (byLead.error || byContact.error) return loadFailed();
+      for (const deal of (byLead.data ?? []) as DealRow[]) own.set(deal.lead_intake_id, deal);
+      for (const deal of (byContact.data ?? []) as DealRow[]) open.set(deal.contact_id, deal);
     }
 
     const submissions: LeadAdsSubmission[] = intakes.map((i) => {
-      const deal = deals.get(i.id);
+      const deal = own.get(i.id) ?? open.get(i.contact_id);
       return {
         id: i.id,
         submitted_at: i.lead_created_at ?? i.created_at,

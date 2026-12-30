@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
 import { FakeConfigDb, type FakeUser } from '@/lib/meta-lead-ads/testing/fake-config-db';
+import type { LeadAdsSubmission } from '@/lib/meta-lead-ads/types';
 
 // Public route tests for the in-CRM Meta Lead Ads connector (T4D).
 // The user-scoped client enforces RLS, admin writes, and column grants
@@ -708,6 +709,25 @@ describe('GET /api/meta/lead-ads/submissions — received leads', () => {
     });
     expect(text).not.toContain('do-not-leak');
     expect(text).not.toContain('intake-b');
+  });
+
+  it('shows the open deal of the person next to a form that joined it', async () => {
+    seedIntake(ACCOUNT_A, 'the-ad');
+    seedIntake(ACCOUNT_A, 'the-website');
+    seedIntake(ACCOUNT_A, 'somebody-else', { contact_id: 'contact-2' });
+    const deal = { account_id: ACCOUNT_A, contact_id: 'contact-1', lead_intake_id: null };
+    h.db.tables.deals.push(
+      { ...deal, id: 'deal-lost', title: 'Last year', status: 'lost' },
+      { ...deal, id: 'deal-ad', lead_intake_id: 'the-ad', title: 'The ad', status: 'open' },
+      { ...deal, id: 'deal-b', account_id: ACCOUNT_B, title: 'Not theirs', status: 'open' }
+    );
+    const { submissions } = await (await getSubmissions()).json();
+    const shown = submissions.map((s: LeadAdsSubmission) => [s.id, s.deal?.id]);
+    expect(shown).toEqual([
+      ['the-ad', 'deal-ad'],
+      ['the-website', 'deal-ad'],
+      ['somebody-else', undefined],
+    ]);
   });
 
   it('returns an empty list when no lead arrived', async () => {
