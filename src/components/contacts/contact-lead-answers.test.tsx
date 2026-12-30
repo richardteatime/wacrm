@@ -26,6 +26,7 @@ const newest: LeadIntakeDisplay = {
   answers: [
     { key: 'full_name', label: 'full_name', value: 'Mario Finto' },
     { key: 'qual_e_il_tuo_budget', label: 'Qual è il tuo budget?', value: 'Più di 5.000 € <b>' },
+    { key: 'quando_vorresti_iniziare', label: 'quando_vorresti_iniziare?', value: 'il_prima_possibile.' },
   ],
 }
 
@@ -56,8 +57,10 @@ describe('LeadIntakeAnswersList', () => {
     expect(html).toContain('Submitted')
     expect(html).toContain('Feb 20, 2026')
     expect(html).toContain('ecommerce')
-    expect(html).toContain('full_name')
-    expect(html).toContain('Mario Finto')
+    expect(html).toMatch(/>Name<\/dt>.*Mario Finto/)
+    expect(html).toContain('Quando vorresti iniziare?')
+    expect(html).toContain('Il prima possibile.')
+    expect(html).not.toMatch(/full_name|il_prima_possibile/)
     expect(html).toContain('Qual è il tuo budget?')
     expect(html).toContain('Più di 5.000 € &lt;b&gt;')
     expect(html.indexOf('Ecommerce form')).toBeLessThan(html.indexOf('Form ID 701'))

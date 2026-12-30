@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { createClient } from '@/lib/supabase/client';
 import {
   LEAD_INTAKE_DISPLAY_SELECT,
+  readableAnswer,
   toLeadIntakeDisplay,
   type LeadIntakeDisplay,
 } from '@/lib/leads/intake-display';
@@ -19,6 +20,13 @@ import {
 // select never includes raw payload values (see intake-display.ts).
 
 const MAX_INTAKES = 50;
+
+/** Meta's own fields, under the names the rest of the card gives them. */
+const CONTACT_FIELDS = new Map<string, 'name' | 'phone' | 'email'>([
+  ['full_name', 'name'],
+  ['phone_number', 'phone'],
+  ['email', 'email'],
+]);
 
 export interface ContactLeadIntakesResult {
   intakes: LeadIntakeDisplay[];
@@ -53,6 +61,7 @@ interface LeadIntakeAnswersListProps {
 
 export function LeadIntakeAnswersList({ intakes, error }: LeadIntakeAnswersListProps) {
   const t = useTranslations('Contacts.detailView.leadForm');
+  const tContact = useTranslations('Contacts.detailView');
   const format = useFormatter();
 
   if (!error && intakes.length === 0) return null;
@@ -111,14 +120,19 @@ export function LeadIntakeAnswersList({ intakes, error }: LeadIntakeAnswersListP
               <p className="text-xs text-muted-foreground">{t('noAnswers')}</p>
             ) : (
               <dl className="space-y-1.5 border-t border-border/50 pt-2">
-                {intake.answers.map((answer) => (
-                  <div key={answer.key}>
-                    <dt className="text-xs text-muted-foreground break-words">{answer.label}</dt>
-                    <dd className="text-sm text-foreground whitespace-pre-wrap break-words">
-                      {answer.value}
-                    </dd>
-                  </div>
-                ))}
+                {intake.answers.map((answer) => {
+                  const field = CONTACT_FIELDS.get(answer.key);
+                  return (
+                    <div key={answer.key}>
+                      <dt className="text-xs text-muted-foreground break-words">
+                        {field ? tContact(field) : readableAnswer(answer.label)}
+                      </dt>
+                      <dd className="text-sm text-foreground whitespace-pre-wrap break-words">
+                        {readableAnswer(answer.value)}
+                      </dd>
+                    </div>
+                  );
+                })}
               </dl>
             )}
           </div>

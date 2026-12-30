@@ -78,6 +78,16 @@ export function humanizeAnswerKey(key: string): string {
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : key;
 }
 
+/**
+ * Meta writes the questions of a form, and the answers picked from a list,
+ * with an underscore for every space: "voglio_partire_da_zero." reads
+ * "Voglio partire da zero.". A sentence somebody typed has its own spaces,
+ * and an address or a link is not to be touched.
+ */
+export function readableAnswer(value: string): string {
+  return value.includes('_') && !/[\s@/]/.test(value) ? humanizeAnswerKey(value) : value;
+}
+
 function text(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null;
 }

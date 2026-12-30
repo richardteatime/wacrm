@@ -6,6 +6,7 @@ import {
   MAX_LABEL_LENGTH,
   MAX_LABEL_SOURCES,
   humanizeAnswerKey,
+  readableAnswer,
   toLeadIntakeDisplay,
 } from './intake-display';
 
@@ -186,6 +187,29 @@ describe('toLeadIntakeDisplay', () => {
       { key: 'eta', label: 'Eta', value: '42' },
       { key: 'consenso', label: 'Consenso', value: 'true' },
     ]);
+  });
+});
+
+describe('readableAnswer', () => {
+  it('reads what Meta wrote with underscores for spaces', () => {
+    expect(readableAnswer('voglio_partire_da_zero.')).toBe('Voglio partire da zero.');
+    expect(readableAnswer('sì,_anche_oggi.')).toBe('Sì, anche oggi.');
+    expect(readableAnswer('da_1.000_€_a_2.000_€')).toBe('Da 1.000 € a 2.000 €');
+    expect(readableAnswer('qual_è_la_tua_situazione_attuale_nel_mondo_ecommerce?')).toBe(
+      'Qual è la tua situazione attuale nel mondo ecommerce?',
+    );
+  });
+
+  it('leaves alone what a person typed', () => {
+    for (const typed of [
+      'mario_finto@example.test',
+      'https://example.test/il_mio_shop',
+      'vendo candele, il mio shop è candele_belle',
+      'Milano',
+      '',
+    ]) {
+      expect(readableAnswer(typed)).toBe(typed);
+    }
   });
 });
 
