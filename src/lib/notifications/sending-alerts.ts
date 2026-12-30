@@ -56,7 +56,15 @@ export async function notifyWroteAgain(
 const EXCERPT_CHARS = 90;
 
 /** Whoever has one of these unread is about to open the chat anyway. */
-const LEADS_TO_CHAT = ['lead_wrote_again', 'lead_qualified', 'lead_needs_human'];
+const LEADS_TO_CHAT = [
+  'lead_wrote_again',
+  'lead_qualified',
+  'lead_needs_human',
+  'appointment_booked',
+  'conversation_assigned',
+];
+/** Whoever has just written to them sees the answer come in. */
+const STILL_THERE_MS = 15 * 60_000;
 
 /** Who has an alert like that about this chat, and has not read it yet. */
 async function yetToRead(
@@ -94,7 +102,7 @@ export async function notifyNoAnswer(
   try {
     const { data: ours, error } = await db
       .from('messages')
-      .select('created_at')
+      .select('created_at, sender_type')
       .eq('conversation_id', conversationId)
       .neq('sender_type', 'customer')
       .order('created_at', { ascending: false })
@@ -102,6 +110,12 @@ export async function notifyNoAnswer(
       .maybeSingle();
     if (error) throw error;
     const since = ours?.created_at ?? new Date(0).toISOString();
+    if (
+      ours?.sender_type === 'agent' &&
+      Date.now() - Date.parse(since) < STILL_THERE_MS
+    ) {
+      return;
+    }
     const words = text.replace(/\s+/g, ' ').trim();
     await alertAboutContact(db, {
       accountId,
@@ -134,7 +148,9 @@ export async function notifyNotDelivered(
   try {
     const { data, error } = await db
       .from('messages')
-      .select('conversation_id, error_code, conversation:conversations(contact_id)')
+      .select(
+        'conversation_id, error_code, conversation:conversations(contact_id)'
+      )
       .in('id', messageIds)
       .eq('sender_type', 'bot')
       .eq('status', 'failed');

@@ -119,25 +119,34 @@ describe('someone who writes where no bot answers any more', () => {
     await write();
     unread();
     db.tables.notifications.forEach((n) => {
-      n.created_at = new Date(Date.now() - 60_000).toISOString();
+      n.created_at = new Date(Date.now() - 60 * 60_000).toISOString();
     });
-    say('agent', 0);
+    say('agent', 20);
     await write();
     expect(told()).toHaveLength(4);
   });
 
-  it('is nothing new to who has yet to open the chat', async () => {
-    db.tables.conversations[0].assigned_agent_id = 'agent';
-    db.rawInsert('notifications', {
-      user_id: 'agent',
-      conversation_id: 'conv',
-      type: 'lead_qualified',
-      read_at: null,
-    });
+  it('is no news while somebody is chatting with them', async () => {
+    say('agent', 5);
     await write();
-    expect(told()).toEqual(['agent']);
-    expect(sendPushToUsers).not.toHaveBeenCalled();
+    expect(told()).toEqual([]);
   });
+
+  it.each(['lead_qualified', 'appointment_booked', 'conversation_assigned'])(
+    'is nothing new to who has yet to open the chat: %s',
+    async (type) => {
+      db.tables.conversations[0].assigned_agent_id = 'agent';
+      db.rawInsert('notifications', {
+        user_id: 'agent',
+        conversation_id: 'conv',
+        type,
+        read_at: null,
+      });
+      await write();
+      expect(told()).toEqual(['agent']);
+      expect(sendPushToUsers).not.toHaveBeenCalled();
+    }
+  );
 });
 
 describe('a message that WhatsApp did not deliver', () => {
